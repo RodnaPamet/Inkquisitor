@@ -188,6 +188,16 @@ export const BibleElementRepository = {
         return written;
     },
 
+    /** The book's entries of these kinds, by id, name and kind alone (12.7: the structure checks), oldest first, so a cut drops the newest; `take` bounds it. */
+    refsOfKinds(db: Db, workspaceId: string, bookId: string, kinds: readonly BibleElementKind[], take: number) {
+        return db.bibleElement.findMany({
+            where: { workspaceId, bookId, kind: { in: [...kinds] } },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take,
+            select: { id: true, kind: true, name: true },
+        });
+    },
+
     /**
      * The elements of one order holding any of `ranks` (Phase 3.H, issue #50
      * item 3): the bundle import's ORDER_TAKEN check asks for the ranks it
@@ -358,6 +368,11 @@ export const BibleElementRepository = {
              ORDER BY e."createdAt" ASC, e."id" ASC
              LIMIT 1`;
         return rows[0] ?? null;
+    },
+
+    /** Every entry the book holds, of any kind (one this version does not know included): "does it hold anything at all" (12.9). */
+    countAll(db: Db, workspaceId: string, bookId: string): Promise<number> {
+        return db.bibleElement.count({ where: { workspaceId, bookId } });
     },
 
     /** How many elements the book holds of each kind (an aggregate: no row is read out). */
@@ -593,16 +608,15 @@ export const BibleFieldRepository = {
     },
 
     /**
-     * The stored values of these keys over the book's entries of these kinds (12.4: every condition a game's entries hold),
-     * each with its entry's name. In id order; `take` bounds it. No key, no query.
+     * The stored values of these keys for these entries (12.7: the structure checks), by the ids alone and with no join: the
+     * planner answers it from the entries' own index whatever it knows of the tables, where a join to the entries went
+     * quadratic over a game written a minute ago. An entry holds a key once, so the ids times the keys bound it.
      */
-    async listOfKeys(db: Db, workspaceId: string, bookId: string, kinds: readonly BibleElementKind[], keys: readonly string[], take: number) {
-        if (keys.length === 0 || kinds.length === 0) return [];
+    valuesOfKeys(db: Db, workspaceId: string, elementIds: readonly string[], keys: readonly string[]) {
         return db.bibleField.findMany({
-            where: { workspaceId, key: { in: [...keys] }, element: { workspaceId, bookId, kind: { in: [...kinds] } } },
-            orderBy: [{ elementId: 'asc' }, { key: 'asc' }],
-            take,
-            select: { elementId: true, key: true, value: true, element: { select: { name: true, kind: true } } },
+            where: { workspaceId, elementId: { in: [...elementIds] }, key: { in: [...keys] } },
+            select: { elementId: true, key: true, value: true },
+            take: elementIds.length * keys.length,
         });
     },
 
@@ -689,6 +703,16 @@ export const BibleRelationRepository = {
             },
         });
         return row && relationEndsKnown(row) ? row : null;
+    },
+
+    /** The book's links of these types by their ends alone (12.7: the structure checks), oldest first, so a cut drops the newest; `take` bounds it. */
+    endsOfTypes(db: Db, workspaceId: string, bookId: string, types: readonly string[], take: number) {
+        return db.bibleRelation.findMany({
+            where: { workspaceId, bookId, type: { in: [...types] } },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take,
+            select: { id: true, type: true, fromElementId: true, toElementId: true },
+        });
     },
 
     /** The kinds at the ends of these relations of the book, whatever they are (12.2: what an interview's start asks before it reads one). */
@@ -922,14 +946,22 @@ export const BibleRelationFieldRepository = {
         });
     },
 
-    /** `BibleFieldRepository.listOfKeys` for the book's links of these types (12.4), each with its two ends' names. */
-    async listOfKeys(db: Db, workspaceId: string, bookId: string, types: readonly string[], keys: readonly string[], take: number) {
-        if (keys.length === 0 || types.length === 0) return [];
+    /** `BibleFieldRepository.valuesOfKeys` for these links (12.7): by the ids alone, with no join. */
+    valuesOfKeys(db: Db, workspaceId: string, relationIds: readonly string[], keys: readonly string[]) {
         return db.bibleRelationField.findMany({
-            where: { workspaceId, key: { in: [...keys] }, relation: { workspaceId, bookId, type: { in: [...types] } } },
-            orderBy: [{ relationId: 'asc' }, { key: 'asc' }],
-            take,
-            select: { relationId: true, key: true, value: true, relation: { select: { type: true, fromElementId: true, from: { select: { name: true, kind: true } }, to: { select: { name: true } } } } },
+            where: { workspaceId, relationId: { in: [...relationIds] }, key: { in: [...keys] } },
+            select: { relationId: true, key: true, value: true },
+            take: relationIds.length * keys.length,
+        });
+    },
+
+    /** The stored values of these keys of the relations asked for (12.6: what a game map's edges show): at most one row a relation and key. */
+    listOfKeysForRelations(db: Db, workspaceId: string, relationIds: readonly string[], keys: readonly string[]) {
+        if (relationIds.length === 0 || keys.length === 0) return Promise.resolve([]);
+        return db.bibleRelationField.findMany({
+            where: { workspaceId, relationId: { in: [...relationIds] }, key: { in: [...keys] } },
+            select: { relationId: true, key: true, value: true },
+            take: relationIds.length * keys.length,
         });
     },
 
@@ -1115,6 +1147,12 @@ export const BibleVersionRepository = {
             select: { versionNumber: true },
         });
         return row?.versionNumber ?? 0;
+    },
+
+    /** The newest version's id (14.1: what an asset was made for, and whether the entry has moved since); null for an entry that is gone. */
+    async latestId(db: Db, workspaceId: string, elementId: string): Promise<string | null> {
+        const row = await db.bibleEntryVersion.findFirst({ where: { workspaceId, elementId }, orderBy: { versionNumber: 'desc' }, select: { id: true } });
+        return row?.id ?? null;
     },
 
     /** The latest version number of each element asked for (12.4); one with none is absent. Bounded by the elements asked for. */

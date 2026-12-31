@@ -7,7 +7,7 @@
  * proposals, a rephrase, a research brief, an attached file, a fetched page
  * and its findings, a model answer that fails validation, and an unexpected
  * error whose message carries it, (Phase 5.1) a manuscript's titles, a scene's text, story time and note, an
- * import's file and a research note on a scene, (Phase 13.2) an engine project's folder, a run's goal and an object's
+ * import's file and a research note on a scene, (Phase 13.2) an engine project's folder, (13.3) a file of it, copied and put back, a run's goal and an object's
  * name, asked for and read back, (Phase 5.3) a scene's draft facts, plant link and card, (Phase 6.2) the exports built from them — EPUBCheck's sentences, a renderer's and a checker's error carrying it — (Phase 6.3) submission materials: answers, a draft and its refused sentence, an edit, an agent's variant, the author bio — (Phase 5.2) a scene's prose check, its notes and a style sheet's
  * words, a model-call rate-limit refusal of a
  * request about it, and a word search for it (Phase 3.4: the query, and the
@@ -43,7 +43,8 @@ jest.mock('@/auth', () => ({
     auth: async () => (session.userId ? { user: { id: session.userId, email: 'x@example.test', name: null }, expires: '' } : null),
 }));
 
-import { rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { NextRequest } from 'next/server';
 import { context, trace } from '@opentelemetry/api';
@@ -124,21 +125,36 @@ import { executeDraftRead } from '@/app-layer/usecases/draft-read';
 import { getSceneDraftNotes } from '@/app-layer/usecases/draft-mismatches';
 import { decideThreadSceneLink } from '@/app-layer/usecases/thread-scene-links';
 import { saveSceneCard } from '@/app-layer/usecases/scene-card';
+import { getGameReadiness } from '@/app-layer/usecases/game-readiness';
+import { deleteGameMilestone, getMilestoneChanges, markGameMilestone } from '@/app-layer/usecases/game-milestones';
 import { createQueryVariant, draftAuthorBio, draftMaterial, editMaterial, getAuthorBio, getMaterialsPage, saveAuthorBioAnswers, saveMaterialAnswers } from '@/app-layer/usecases/materials';
 import { materialDeps, materialModel } from '../helpers/materials';
 import { getExportsPage, issueExportDownload, requestExport, serveExportDownload, uploadExportCover } from '@/app-layer/usecases/exports';
 import { executeExportBuild } from '@/app-layer/usecases/export-build';
 import { LocalStorageProvider } from '@/lib/storage/local-provider';
 import { fakeEpubcheck, png, withTempStorageRoot } from '../helpers/exports';
-import { closeUnknownCall, createAgentRun, getAgentRun, startAgentRun, stopAgentRun } from '@/app-layer/usecases/agent-runs';
-import { linkGameProject, listGameProjects, setProjectFolder, writeBibleToProject } from '@/app-layer/usecases/game-projects';
+import { executeAssetFile } from '@/app-layer/tool-host/assets';
+import { askForAssetFiles } from '@/app-layer/usecases/asset-files';
+import { decideAssetVersion, getGameAsset, registerAssetVersion } from '@/app-layer/usecases/game-assets';
+import { closeUnknownCall, createAgentRun, decideToolCall, getAgentRun, startAgentRun, stopAgentRun } from '@/app-layer/usecases/agent-runs';
+import { rollBackRun } from '@/app-layer/usecases/run-rollback';
+import { getGameEconomy, getGameStructure } from '@/app-layer/usecases/game-structure';
+import { linkGameProject, listGameProjects, setCheckpointFolder, setProjectFolder, writeBibleToProject } from '@/app-layer/usecases/game-projects';
 import { settleReadCall } from '@/app-layer/usecases/tool-call-steps';
 import { fakeCommand } from '@/lib/tools/fake';
+import { executeToolsDiscover } from '@/app-layer/tool-host/discover';
 import { executeProjectBible, executeProjectFolder } from '@/app-layer/tool-host/folder';
+import { projectCheckpoints } from '@/app-layer/tool-host/checkpoints';
+import { executeRunRollback } from '@/app-layer/tool-host/rollback';
+import { askForLook, chooseTool, getTools } from '@/app-layer/usecases/tools';
 import { executeGameRun } from '@/app-layer/tool-host/run';
 import { inLocalLane } from '../helpers/edition';
+import { seedEvidence } from '../helpers/evidence';
+import { createGameStudy, declareGameStudy, deleteGameStudy, getGameStudy, listGameStudies } from '@/app-layer/usecases/game-studies';
+import { madeUpMachine } from '../helpers/made-up-machine';
 import { hostDeps, hostFolders } from '../helpers/tool-host';
 import { INK, makeFakeSubject } from '../helpers/fake-tool';
+import { assetEntry, file, imported, makeAsset, readyVersion } from '../helpers/game-assets';
 import { makeGame, TestHost } from '../helpers/tool-runs';
 
 /** One word that appears nowhere but in author text: any sink holding it holds author text. */
@@ -649,7 +665,24 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
             const refused = await ask();
             expect(refused.status).toBe(409);
             expect(await refused.text()).toContain(quest.id);
+            // Phase 12.7: the structure checks name the entries they are about, to the author alone.
+            expect(await (await wrapped(() => getGameStructure(ctx, game.id))).text()).toContain(MARKER);
+            const purse = await createElement(ctx, game.id, { kind: 'RESOURCE', name: marked('Purse') });
+            await addRelation(ctx, game.id, { fromElementId: purse.id, toElementId: lamp.id, type: 'pays_for' });
+            expect(await (await wrapped(() => getGameEconomy(ctx, game.id, { times: 2 }))).text()).toContain(MARKER);
             expect(await executeExportBuild({ workspaceId: ctx.workspaceId, exportId: late.id }, { storage, scan: CLEAN_SCAN })).toMatchObject({ status: 'FAILED', failureReason: 'SPEC_NOT_READY' });
+            // Phase 12.9: the checklist names the entries to work on, a milestone has a title of the author's, and the
+            // design document holds the whole game; each to the author alone. A refused title is not echoed.
+            expect(await (await wrapped(() => getGameReadiness(ctx, game.id))).text()).toContain(MARKER);
+            const milestone = (await (await wrapped(() => markGameMilestone(ctx, game.id, { stage: 'CONCEPT', title: marked('First drawn') }))).json()) as { id: string };
+            const refusedTitle = await wrapped(() => markGameMilestone(ctx, game.id, { stage: 'CONCEPT', title: `${MARKER} ${'x'.repeat(200)}` }));
+            expect([refusedTitle.status, (await refusedTitle.text()).toLowerCase().includes(MARKER.toLowerCase())]).toEqual([400, false]);
+            expect(await (await wrapped(() => getMilestoneChanges(ctx, game.id, milestone.id))).text()).toContain('"total":0');
+            const doc = (await (await wrapped(() => requestExport(ctx, game.id, { kind: 'GDD_MARKDOWN' }, { enqueue: async () => undefined }))).json()) as { id: string };
+            expect((await executeExportBuild({ workspaceId: ctx.workspaceId, exportId: doc.id }, { storage, scan: CLEAN_SCAN })).status).toBe('READY');
+            const docUrl = new URL((await issueExportDownload(ctx, game.id, doc.id, 'https://app.example')).url);
+            expect(Buffer.from((await serveExportDownload(ctx, game.id, doc.id, { expires: docUrl.searchParams.get('expires'), sig: docUrl.searchParams.get('sig') }, { storage })).bytes).toString('utf8')).toContain(MARKER);
+            await wrapped(() => deleteGameMilestone(ctx, game.id, milestone.id));
         } finally {
             if (switched === undefined) delete process.env.GAME;
             else process.env.GAME = switched;
@@ -769,6 +802,28 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
             await host.carryOut(second.held, second.call);
             expect(await prisma.agentToolCall.findUniqueOrThrow({ where: { id: second.call.id }, select: { status: true } })).toEqual({ status: 'UNKNOWN' });
             await wrapped(() => closeUnknownCall(ctx, gameId, engineRunId, second.call.id));
+            // A game's asset (Phase 14.1): its entry's name in its key, its maker, its address and its files' names marked;
+            // checked, approved, refused for another hash, and refused with a maker's name too long to keep.
+            const plain = MARKER.toLowerCase().replace(/[^a-z0-9]/g, '');
+            const assetView = await wrapped(async () => makeAsset(ctx, gameId, { elementId: await assetEntry(ctx, gameId, marked('Mill')) }));
+            expect(assetView.status).toBe(200);
+            const assetId = ((await assetView.json()) as { id: string }).id;
+            const said = { author: `Ana ${MARKER}`, sourceUrl: `https://models.example/${plain}`, representations: [file('master', plain), file('engine-unity', plain)] };
+            const longMaker = await wrapped(() => registerAssetVersion(ctx, gameId, assetId, imported({ ...said, author: `${MARKER} ${'a'.repeat(9_000)}` })));
+            expect(longMaker.status).toBe(400);
+            expect((await longMaker.text()).toLowerCase()).not.toContain(MARKER.toLowerCase());
+            const assetVersion = await readyVersion(ctx, gameId, assetId, said, plain);
+            const wrongHash = await wrapped(() => decideAssetVersion(ctx, gameId, assetId, assetVersion.id, { decision: 'APPROVED', sha256: 'f'.repeat(64) }));
+            expect(wrongHash.status).toBe(409);
+            expect((await wrapped(() => decideAssetVersion(ctx, gameId, assetId, assetVersion.id, { decision: 'APPROVED', sha256: assetVersion.sha256 }))).status).toBe(200);
+            // Files asked for by their paths: a bad one is refused without being repeated, and one that is not there is refused by code.
+            const askFor = (p: string) => wrapped(() => askForAssetFiles(ctx, gameId, assetId, { files: [{ role: 'master', path: p }], origin: 'IMPORTED', licence: null, author: `Ana ${MARKER}`, sourceUrl: null, obtainedAt: '2026-12-29' }, { send: async () => undefined }).then(() => ({ asked: true })));
+            const badPath = await askFor(`${MARKER}/mill.glb`);
+            expect(badPath.status).toBe(400);
+            expect((await badPath.text()).toLowerCase()).not.toContain(MARKER.toLowerCase());
+            expect((await askFor(`/files/${MARKER}/mill.glb`)).status).toBe(200);
+            expect(await executeAssetFile({ workspaceId: ctx.workspaceId, assetId, userId: ctx.userId }, hostDeps(`/nowhere/${MARKER}`))).toEqual({ ran: false, outcome: 'FILE_MISSING' });
+            expect(await (await wrapped(() => getGameAsset(ctx, gameId, assetId))).text()).toContain(`/files/${MARKER}`);
             expect(await (await wrapped(() => listGameProjects(ctx, gameId))).text()).toContain(MARKER);
             const sent: Array<[string, unknown]> = [];
             const send = async (name: string, payload: unknown) => void sent.push([name, payload]);
@@ -785,12 +840,58 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
                 expect(await executeProjectBible({ workspaceId: ctx.workspaceId, projectLinkId: project.id, userId: ctx.userId }, deps)).toEqual({ ran: true, outcome: 'WRITTEN' });
                 const again = await startAgentRun(ctx, gameId, { projectLinkId: project.id }, { send });
                 await executeGameRun({ workspaceId: ctx.workspaceId, runId: again.id }, deps);
+                await stopAgentRun(ctx, gameId, again.id);
+                // 13.3: copies in a folder of that name, a file of that name written while a change was made and once more
+                // after it, a yes that leaves that file out, and the way back over it.
+                const copies = path.join(path.dirname(root), `${MARKER} copies`);
+                await mkdir(copies);
+                await setCheckpointFolder(ctx, gameId, project.id, { folder: copies });
+                expect((await listGameProjects(ctx, gameId)).projects.map((p) => p.checkpointRoot)).toContain(copies);
+                const file = `${MARKER}.txt`;
+                const keeps = hostDeps(folders.appData, {
+                    checkpoints: projectCheckpoints({ appData: folders.appData }),
+                    apply: async (real) => {
+                        await writeFile(path.join(root, file), marked('one'));
+                        return real();
+                    },
+                });
+                const { id: runId } = await startAgentRun(ctx, gameId, { projectLinkId: project.id }, { send });
+                await executeGameRun({ workspaceId: ctx.workspaceId, runId }, keeps);
+                const change = (await getAgentRun(ctx, gameId, runId)).calls.at(-1)!;
+                await decideToolCall(ctx, gameId, runId, change.id, { decision: 'APPROVED', commandSha256: change.commandSha256, stateSha256: change.stateSha256, checkpointBytes: change.checkpoint!.bytes }, { send });
+                expect((await executeGameRun({ workspaceId: ctx.workspaceId, runId }, keeps)).outcome).toBe('UNDECLARED_WRITE');
+                await writeFile(path.join(root, file), marked('two'));
+                await rollBackRun(ctx, gameId, runId, { do: 'LOOK' }, { send: (payload) => send('run-rollback', payload) });
+                const { checkpointId } = sent.at(-1)![1] as { checkpointId: string };
+                await executeRunRollback({ workspaceId: ctx.workspaceId, checkpointId }, keeps);
+                const { rollback } = (await getAgentRun(ctx, gameId, runId)).checkpoints[0];
+                expect(rollback).toMatchObject({ state: 'SHOWN', shown: { conflicts: 1 } });
+                const yes = { do: 'GO_BACK', checkpointId, previewSha256: rollback!.shown!.sha256, bytes: rollback!.shown!.bytes, files: {}, others: null };
+                expect((await wrapped(() => rollBackRun(ctx, gameId, runId, yes))).status).toBe(409);
+                await rollBackRun(ctx, gameId, runId, { ...yes, files: { [file]: 'PUT_BACK' } }, { send: (payload) => send('run-rollback', payload) });
+                expect((await executeRunRollback({ workspaceId: ctx.workspaceId, checkpointId }, keeps)).outcome).toBe('DONE');
+                expect(existsSync(path.join(root, file))).toBe(false);
                 // A folder that cannot be written to is a code, in the log and to the job.
                 await rm(path.join(root, '.inkquisitor'), { recursive: true });
                 await writeFile(path.join(root, '.inkquisitor'), MARKER);
-                await stopAgentRun(ctx, gameId, again.id);
                 await executeProjectFolder({ workspaceId: ctx.workspaceId, projectLinkId: project.id, userId: ctx.userId }, deps).catch(() => undefined);
-                expect(sent.map(([name]) => name)).toEqual(['project-folder', 'project-folder', 'project-bible', 'game-run', 'game-run']);
+                // The programs of this computer (13.4): one the author names, what it answers, and a look that breaks.
+                const looks = async (payload: unknown) => void sent.push(['tools-discover', payload]);
+                const program = `/opt/${MARKER}/blender`;
+                await chooseTool(ctx, { tool: 'BLENDER', path: program }, { send: looks });
+                for (const bad of [`${MARKER}/blender`, `${folder}/blender`]) {
+                    const refused = await wrapped(() => chooseTool(ctx, { tool: 'BLENDER', path: bad }, { send: looks }));
+                    expect(refused.status).toBe(400);
+                    expect((await refused.text()).toLowerCase()).not.toContain(MARKER.toLowerCase());
+                }
+                const look = { workspaceId: ctx.workspaceId, userId: ctx.userId };
+                const machine = madeUpMachine({ platform: 'linux', files: { [program]: '' }, answers: { [program]: { exitCode: 0, text: `Blender ${MARKER}\n` } } });
+                expect(await executeToolsDiscover(look, { ...deps, computer: () => machine })).toEqual({ ran: true, outcome: 'LOOKED' });
+                expect(await (await wrapped(() => getTools(ctx))).text()).toContain(MARKER);
+                const broken = { ...deps, computer: () => { throw new Error(`no ${program}`); } };
+                await executeToolsDiscover(look, broken).catch(() => undefined);
+                await askForLook(ctx, { send: looks });
+                expect(sent.map(([name]) => name)).toEqual(['project-folder', 'project-folder', 'project-bible', 'game-run', 'game-run', 'game-run', 'game-run', 'run-rollback', 'run-rollback', 'tools-discover', 'tools-discover']);
                 expect(JSON.stringify(sent).toLowerCase()).not.toContain(MARKER.toLowerCase());
             } finally {
                 await folders.dispose();
@@ -799,6 +900,38 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
             await subject.dispose();
         }
     });
+
+    // A study of a game (Phase 17.1, D82): its title, version, platform and store, the names, parts, licence and file
+    // paths declared of it, a part, a note and a claim, each carrying the marker and each sealed under the study's own key;
+    // a title too long to keep and a declaration refused with a marked name in it; read back by its author; and deleted.
+    // The evidence room is in no sink: its audit rows hold a basis, a country, a code and counts.
+    {
+        const study = await seedEvidence(ctx, MARKER);
+        await inLocalLane(async () => {
+            const tooLong = await wrapped(() => createGameStudy(ctx, { title: `${MARKER} ${'t'.repeat(5_000)}`, version: '1', basis: 'OWN_WORK', mode: 'PLAY' }));
+            expect(tooLong.status).toBe(400);
+            expect((await tooLong.text()).toLowerCase()).not.toContain(MARKER.toLowerCase());
+            const refused = await wrapped(() =>
+                declareGameStudy(ctx, study.studyId, { lawfulCopy: false, noDuty: true, country: 'OTHER', rightsHolder: 'ME', protection: 'NO', antiCheat: 'NO', online: 'NO', termsBarAnalysis: 'NO', details: { rightsHolderName: marked('A studio'), files: [{ path: `${MARKER}/game.pak`, sha256: 'cd'.repeat(32) }] } }),
+            );
+            expect(refused.status).toBe(403);
+            const refusal = await refused.text();
+            expect(refusal).toContain('COPY_NOT_LAWFUL');
+            expect(refusal.toLowerCase()).not.toContain(MARKER.toLowerCase());
+            expect(await (await wrapped(() => getGameStudy(ctx, study.studyId))).text()).toContain(MARKER);
+            expect(await (await wrapped(() => listGameStudies(ctx))).text()).toContain(MARKER);
+        });
+        const stored = await prisma.$queryRaw<unknown[]>`SELECT row_to_json(s) AS study, (SELECT json_agg(row_to_json(d)) FROM "EvidenceDeclaration" d WHERE d."studyId" = s."id") AS declarations, (SELECT json_agg(row_to_json(u)) FROM "EvidenceUnit" u WHERE u."studyId" = s."id") AS units, (SELECT json_agg(row_to_json(i)) FROM "EvidenceItem" i WHERE i."studyId" = s."id") AS items, (SELECT json_agg(row_to_json(c)) FROM "EvidenceClaim" c WHERE c."studyId" = s."id") AS claims, (SELECT json_agg(row_to_json(k)) FROM "EvidenceKey" k WHERE k."studyId" = s."id") AS keys FROM "EvidenceStudy" s WHERE s."id" = ${study.studyId}`;
+        expect(stored).toHaveLength(1);
+        expect(JSON.stringify(stored).toLowerCase()).not.toContain(MARKER.toLowerCase());
+        const deleted = await wrapped(async () => {
+            await deleteGameStudy(ctx, study.studyId, { appData: null });
+            return { deleted: true };
+        });
+        expect(deleted.status).toBe(200);
+        const trail = await prisma.auditLog.findMany({ where: { workspaceId: ctx.workspaceId, action: { startsWith: 'GAME_STUDY_' } }, select: { action: true } });
+        expect([...new Set(trail.map((r) => r.action))].sort()).toEqual(['GAME_STUDY_CREATED', 'GAME_STUDY_DECLARED', 'GAME_STUDY_DELETED', 'GAME_STUDY_REFUSED']);
+    }
 
     // The AI-use record (Phase 7.4): the book's record, exported after every marked path above, holds counts and dates
     // only — not the marked title, entries, answers, scenes or materials — and its audit row counts.

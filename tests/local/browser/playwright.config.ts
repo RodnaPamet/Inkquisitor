@@ -17,9 +17,15 @@ const port = Number(process.env.LOCAL_E2E_PORT || 3110);
 const baseURL = `http://localhost:${port}`;
 const chromium = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
 
+/** WebGL in software (14.5): a runner has no graphics card, and Chromium draws on the processor only where it is told to. */
+const DRAWS_WITHOUT_A_CARD = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+
 // One folder for the server and the tool host. This file is read again by each worker, which finds it named already.
 process.env.LOCAL_E2E_APP_DATA ||= fs.mkdtempSync(path.join(os.tmpdir(), 'inkq-local-browser-'));
-const env = localServerEnv(port, process.env.LOCAL_E2E_APP_DATA, { INKQUISITOR_LOCAL_TEST_LANE: '1', AUTH_TEST_SIGN_IN: '1', AI_MODEL_STUB: '1' }) as Record<string, string>;
+// Every spec signs up an account of its own, and the sign-in tier allows one address ten sign-in starts in fifteen minutes
+// (`LOGIN_LIMIT`): an eleventh spec was refused and stayed on /signup. As the hosted E2E servers (`tests/e2e/server-env.ts`),
+// these run with the rate-limit tiers off unless the shell turns them on.
+const env = localServerEnv(port, process.env.LOCAL_E2E_APP_DATA, { INKQUISITOR_LOCAL_TEST_LANE: '1', AUTH_TEST_SIGN_IN: '1', AI_MODEL_STUB: '1', RATE_LIMIT_ENABLED: process.env.RATE_LIMIT_ENABLED || '0' }) as Record<string, string>;
 
 export default defineConfig({
     testDir: '.',
@@ -31,7 +37,7 @@ export default defineConfig({
     retries: process.env.CI ? 2 : 0,
     reporter: 'list',
     use: { baseURL, trace: 'retain-on-failure' },
-    projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], ...(chromium ? { launchOptions: { executablePath: chromium } } : {}) } }],
+    projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions: { args: DRAWS_WITHOUT_A_CARD, ...(chromium ? { executablePath: chromium } : {}) } } }],
     webServer: [
         // By NAME, never `-H 127.0.0.1` (dast.yml says why).
         { name: 'local server', cwd: REPO_ROOT, command: `node node_modules/next/dist/bin/next start -H localhost -p ${port}`, env, url: `${baseURL}/api/health`, reuseExistingServer: false, timeout: 120_000 },

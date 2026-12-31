@@ -99,10 +99,10 @@ apply before anything is migrated). `deploy/backup/backup.sh <env>` writes, unde
 | --- | --- |
 | `db.dump.age` | `pg_dump --format=custom` of the environment's database, encrypted with [age](https://age-encryption.org) to the recipients file |
 | `storage.tar.age` | the `storage` volume (exports, covers), encrypted the same way |
-| `manifest.json` | counts and hashes only: each file's size and SHA-256, the applied migrations, and the row count of every table **in the dump's own snapshot** |
+| `manifest.json` | counts and hashes only: each file's size and SHA-256, the applied migrations, and the row count of every table but the evidence room's (below) **in the dump's own snapshot** |
 
 The counts are exactly the dump's rows: one session opens a REPEATABLE READ transaction, exports its snapshot, and
-counts every table while `pg_dump --snapshot` reads under the same snapshot. Nothing in the manifest or the output is
+counts every table but the evidence room's while `pg_dump --snapshot` reads under the same snapshot. Nothing in the manifest or the output is
 author text, an id or a value.
 
 Then it copies the directory to the **S3-compatible remote** with `rclone copy --immutable`, deletes remote backups
@@ -115,6 +115,9 @@ no heartbeat is sent: a VM-only backup is not a backup.
 
 **What the backups do not hold**, on purpose: `DATA_ENCRYPTION_KEY` and the env files (in the owner's password
 manager), the roles (recreated by the image's init script and the migrations), Redis and the images.
+Nor the ROWS of the evidence room's tables (`Evidence…`, a study of a game, 17.1, D82): the dump keeps their
+structure and none of their rows (`EVIDENCE_DUMP_EXCLUDE` in `src/lib/game/evidence/room.ts`, spelt the same in the
+script), and the manifest counts none of them. The hosted service refuses every study, so they are empty there anyway.
 
 ### Setting up
 
@@ -147,7 +150,7 @@ newest backup can be restored, without touching anything that serves:
 2. Decrypts the dump with the drill's key and restores it into a **scratch** Postgres: the production Postgres image,
    on its own internal network, with an anonymous volume.
 3. Runs `dist/restore-verify.mjs` from the **backup's own app image** against it, with the environment's
-   `DATA_ENCRYPTION_KEY`: every migration of the manifest applied; every table's row count equal to the manifest's;
+   `DATA_ENCRYPTION_KEY`: every migration of the manifest applied; every table the manifest counts holding its count;
    for every workspace (up to `RESTORE_VERIFY_WORKSPACES_MAX`, 500, then the cut is named) its data key unwraps and
    its audit chain verifies (`verifyAuditChain`). It prints counts and `VERIFIED`, never a row.
 4. Lists the stored-objects archive (it decrypts and every entry reads).

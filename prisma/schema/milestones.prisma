@@ -1,0 +1,46 @@
+// ─────────────────────────────────────────────────────────────────
+//  A game's milestones (Phase 12.9, D74, D77;
+//  docs/game/phases/12-game-bible.md, "Milestones").
+//
+//    GameMilestone   "the design as it stood": a stage of the game's
+//                    checklist, a title of the author's, and the recorded
+//                    GAME version (`ExportSnapshot`) the whole bible was
+//                    read into when it was marked.
+//
+//  It locks nothing: work goes on, and the page says what changed since.
+//  APPEND-ONLY but for its deletion (the OWNER's, and its book's or its
+//  workspace's cascade): the trigger refuses every change of a row except
+//  the account's deletion clearing `createdById`, and app_user holds no
+//  UPDATE. The recorded version is kept while a milestone names it: the
+//  export retention asks, and the foreign key refuses any other deletion.
+//
+//  Workspace-scoped (FORCE RLS, `workspace_isolation`, `superuser_bypass`)
+//  and book-scoped (RESTRICTIVE `book_scope`). The title is encrypted.
+// ─────────────────────────────────────────────────────────────────
+
+/// One marked moment of a game's design.
+model GameMilestone {
+  id          String   @id @default(cuid())
+  workspaceId String
+  bookId      String
+  /// A stage of the game's checklist (`GAME_STAGES`; TEXT under a CHECK).
+  stage       String
+  /// The author's name for it (encrypted, at most 120 characters after sanitising).
+  title       String
+  /// The recorded GAME version of the same project (trigger). NoAction: it goes only with the book, in the same cascade.
+  snapshotId  String
+  /// The SHA-256 of the spec's JSON built from that version (English, no design notes), in hex (CHECK).
+  specSha256  String
+  /// Who marked it. SET NULL with the account, so no CHECK asks for it.
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  book      Book           @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+  snapshot  ExportSnapshot @relation(fields: [workspaceId, snapshotId], references: [workspaceId, id], onDelete: NoAction)
+  createdBy User?          @relation("GameMilestoneCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  /// The page's list, newest first.
+  @@index([workspaceId, bookId, createdAt])
+  @@index([workspaceId, snapshotId])
+  @@index([createdById])
+}

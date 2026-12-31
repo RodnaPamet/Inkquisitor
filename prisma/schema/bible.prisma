@@ -139,6 +139,8 @@ model Book {
   projectLinks       GameProjectLink[]
   gameDocuments      GameDocument[]
   agentRuns          AgentRun[]
+  gameAssets         GameAsset[]
+  gameMilestones     GameMilestone[]
   @@unique([workspaceId, id])
   /// The books list: a workspace's live books, most recently updated first.
   @@index([workspaceId, updatedAt])
@@ -213,6 +215,7 @@ model BibleElement {
   /// Phase 7.3 (D46): comment threads on this element; editor questions about it.
   commentThreads  CommentThread[]
   editorQuestions EditorQuestion[]
+  gameAssets      GameAsset[]
   @@unique([bookId, slug])
   @@unique([bookId, id])
   @@unique([workspaceId, id])

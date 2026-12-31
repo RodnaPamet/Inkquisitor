@@ -4,6 +4,8 @@
 //
 //    ToolConnection    a tool found on this computer. The WORKSPACE's: no
 //                      `bookId`, and no key to a book's row.
+//    ToolLook          when somebody last looked for them (13.4). One a
+//                      workspace, and no `bookId` either.
 //    GameProjectLink   one engine folder, linked to one game.
 //    GameDocument      a spec or a layout as it was exported. Append-only,
 //                      so a run can name the exact text it used.
@@ -13,9 +15,15 @@
 //                      of it.
 //    ToolApproval      the author's yes or no to one call, or to BUILD for
 //                      one run. Used at most once.
+//    ProjectCheckpoint the copy of a project from before a batch, and what
+//                      became of a rollback to it (13.3). The copy itself,
+//                      with its own note of its state, is on the disk; a
+//                      row only mirrors it.
+//    EngineReceipt     what is in the engine now, and which document it
+//                      came from (13.3). Append-only but for its rollback.
 //
 //  EVERY MODEL HERE IS WORKSPACE-SCOPED (FORCE RLS, `workspace_isolation`,
-//  `superuser_bypass`), and every one but `ToolConnection` carries its
+//  `superuser_bypass`), and every one but the first two carries its
 //  `bookId` and the RESTRICTIVE `book_scope`. All of them go with their book
 //  or their workspace; the files of a project in the app data are removed by
 //  the two purges (`src/lib/tools/app-data.ts`).
@@ -39,18 +47,42 @@ model ToolConnection {
   adapterVersion String?
   /// The hash of what the tool's side offers. Another one is a new look by the author.
   toolListSha256 String?
-  /// FOUND | READY | NEEDS_REVIEW | UNSUPPORTED | OFF (CHECK; READY needs a tool-list hash).
+  /// FOUND | READY | NEEDS_REVIEW | UNSUPPORTED | NOT_FOUND | OFF (CHECK; READY needs a tool-list hash). NOT_FOUND: it is
+  /// not where it was, and the row stays. OFF is the author's own, whatever is found later.
   state          String    @default("FOUND")
+  /// When the program was last there.
   lastSeenAt     DateTime?
-  /// A code of `ADAPTER_ERRORS`. Never the tool's own words.
+  /// A code of `ADAPTER_ERRORS` or of `FIND_PROBLEMS`. Never the tool's own words.
   lastErrorCode  String?
   createdAt      DateTime  @default(now())
+  /// AUTHOR | VENDOR | FILE | REGISTRY | FOLDER | PATH (CHECK; `FOUND_BY`). Null: nobody looked for it, an adapter has it.
+  foundBy        String?
+  /// Its maker's signature was on it when it was last looked at. Always no on Linux, which has none.
+  publisherChecked Boolean @default(false)
+  /// The author named this very file.
+  chosenByAuthor Boolean   @default(false)
+  /// When its add-on last answered; null: never.
+  lastAnswerAt   DateTime?
 
   workspace    Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   projectLinks GameProjectLink[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId, tool, createdAt])
+}
+
+/// When the tools of this computer were last looked for (13.4), and what could not be read then. One row a workspace.
+model ToolLook {
+  workspaceId String    @id
+  /// QUEUED | RUNNING | DONE | FAILED (CHECK).
+  status      String
+  askedAt     DateTime
+  /// When the last look ended; it stays while the next one waits.
+  finishedAt  DateTime?
+  /// Codes of `LOOK_NOTES` (CHECK: codes alone). Never a path or a tool's words.
+  notes       String[]  @default([])
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 }
 
 /// One engine folder, linked to one game. A folder is one book's: `GameProjectLink_one_live_folder` (migration only).
@@ -76,12 +108,22 @@ model GameProjectLink {
   bibleAllowed   Boolean   @default(false)
   /// When the tool host last wrote it there.
   bibleWrittenAt DateTime?
+  /// The folder the author chose for this project's copies (encrypted); null: the app's own data. Each copy keeps its own.
+  checkpointRoot String?
+  /// The author's yes to trusting the project's files (13.6): until then Git is not started on it. Since 13.3's last part it
+  /// covers the mark a checkpoint writes into its `.git` as well, and a yes from before that was taken back.
+  filesTrusted   Boolean   @default(false)
+  /// What the tool host read of its version control: counts and file names, JSON (encrypted). CHECK: with its moment.
+  versionControl       String?
+  versionControlReadAt DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
   book       Book            @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
   connection ToolConnection? @relation(fields: [workspaceId, connectionId], references: [workspaceId, id], onDelete: NoAction)
   runs       AgentRun[]
+  checkpoints ProjectCheckpoint[]
+  receipts    EngineReceipt[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, bookId, id])
@@ -107,8 +149,9 @@ model GameDocument {
   body           String
   createdAt      DateTime @default(now())
 
-  book Book       @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
-  runs AgentRun[]
+  book     Book            @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+  runs     AgentRun[]
+  receipts EngineReceipt[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, bookId, id])
@@ -125,6 +168,8 @@ model AgentRun {
   specDocumentId   String?
   /// What the author asked for, in their words (encrypted); null for a plan code made.
   goal             String?
+  /// What they asked for by pressing a button (14.3, `run-asked.ts`): ids and codes, an object (CHECK). Null for a trial.
+  asked            Json?
   /// `COMMAND_CATALOGUE_VERSION` when it was made: a plan made under other rules is told apart.
   catalogueVersion Int
   /// The version of the loop that drives it (13.5); null for a run code drives.
@@ -153,6 +198,7 @@ model AgentRun {
   steps        AgentStep[]
   toolCalls    AgentToolCall[]
   approvals    ToolApproval[]
+  checkpoints  ProjectCheckpoint[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, bookId, id])
@@ -219,8 +265,11 @@ model AgentToolCall {
   verdict        String?
   /// What the tool answered, and what was read back (encrypted; tool text).
   result         String?
-  /// 13.3's checkpoint. No foreign key until its table is there.
-  checkpointId   String?
+  /// The copy it was sent under (13.3). The foreign key is checked at the commit: both rows go with their run.
+  checkpointId    String?
+  /// What that copy was measured to hold when the plan was made: the author says yes to it. Null: it needs none.
+  checkpointFiles Int?
+  checkpointBytes BigInt?
   createdAt      DateTime  @default(now())
   /// Written, and committed, before the tool is asked to change anything.
   intendedAt     DateTime?
@@ -229,13 +278,16 @@ model AgentToolCall {
 
   run       AgentRun       @relation(fields: [workspaceId, bookId, runId], references: [workspaceId, bookId, id], onDelete: Cascade)
   step      AgentStep?     @relation(fields: [workspaceId, bookId, stepId], references: [workspaceId, bookId, id], onDelete: NoAction)
+  checkpoint ProjectCheckpoint? @relation(fields: [workspaceId, bookId, checkpointId], references: [workspaceId, bookId, id], onDelete: NoAction)
   approvals ToolApproval[]
+  receipts  EngineReceipt[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, bookId, id])
   @@unique([runId, position])
   @@index([workspaceId, bookId, runId])
   @@index([workspaceId, bookId, stepId])
+  @@index([workspaceId, bookId, checkpointId])
 }
 
 /// The author's decision on one call, or on BUILD for one run. Fixed but for its one use (trigger).
@@ -269,4 +321,91 @@ model ToolApproval {
   @@index([workspaceId, bookId, runId])
   @@index([workspaceId, bookId, toolCallId])
   @@index([decidedById])
+}
+
+/// The copy of a project taken before a batch, or just before a rollback, as the row says it (13.3). What is true is
+/// `checkpoint.json` beside the copy (`src/lib/tools/checkpoint/store.ts`); the tool host brings the row up to it.
+model ProjectCheckpoint {
+  /// The store's own id: the name of the folder. Made by the tool host.
+  id             String    @id
+  workspaceId    String
+  bookId         String
+  projectLinkId  String
+  /// The run whose batch it stands before. A copy taken before a rollback is filed under the run that was taken back.
+  runId          String
+  /// BATCH | UNDO (CHECK). UNDO: taken just before a rollback, so that the rollback can be taken back too.
+  kind           String
+  /// The folder the author had chosen when it was taken (encrypted); null: the app's own data.
+  storeRoot      String?
+  /// Of the list of every file as it was before.
+  manifestSha256 String?
+  /// Which files the batch changed (encrypted; paths), at most a page of them. The whole list is beside the copy.
+  manifest       String?
+  /// NONE | GIT | PERFORCE | OTHER (CHECK). What the project is under, by its marks on the disk.
+  vcsKind        String    @default("NONE")
+  /// The commit that holds the files its copies leave out, kept by a mark of ours; null: everything is in the copies.
+  vcsBase        String?
+  files          Int       @default(0)
+  bytes          BigInt    @default(0)
+  /// WRITING | READY | INCOMPLETE | ROLLED_BACK | PRUNED (CHECK; READY needs `verifiedAt`).
+  state          String    @default("WRITING")
+  /// Why it is INCOMPLETE, a code.
+  why            String?
+  createdAt      DateTime  @default(now())
+  verifiedAt     DateTime?
+  rolledBackAt   DateTime?
+  /// The newest rollback asked for: ASKED | SHOWN | APPROVED | RUNNING | UNFINISHED | REFUSED | DONE (CHECK); null: none.
+  rollbackState  String?
+  /// What it would do, why it was refused, or what it did (encrypted; paths).
+  rollback       String?
+  /// Who asked. Cleared with the account.
+  rollbackById   String?
+  /// When it came to that state.
+  rollbackAt     DateTime?
+
+  projectLink GameProjectLink @relation(fields: [workspaceId, bookId, projectLinkId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  run         AgentRun        @relation(fields: [workspaceId, bookId, runId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  rollbackBy  User?           @relation("ProjectCheckpointRollbackBy", fields: [rollbackById], references: [id], onDelete: SetNull)
+  toolCalls   AgentToolCall[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, bookId, id])
+  @@index([workspaceId, bookId, projectLinkId, createdAt])
+  @@index([workspaceId, bookId, runId, createdAt])
+  @@index([rollbackById])
+}
+
+/// What was put into the engine and read back there, and the document it came from (13.3; written from 14.1 on).
+model EngineReceipt {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  bookId         String
+  projectLinkId  String
+  toolCallId     String
+  /// SPEC | LAYOUT | ASSET_VERSION (CHECK). Exactly one subject id, the one of its kind (CHECK).
+  subject        String
+  documentId     String?
+  assetVersionId String?
+  /// Where it is in the project (encrypted).
+  enginePath     String
+  settingsSha256 String?
+  /// Numbers, by name.
+  measured       Json?
+  /// MATCHED | MISMATCHED | NOT_ASSESSED (CHECK).
+  verdict        String
+  stateSha256    String
+  createdAt      DateTime  @default(now())
+  /// Once, from null (trigger): the batch it came from was taken back.
+  rolledBackAt   DateTime?
+
+  projectLink  GameProjectLink   @relation(fields: [workspaceId, bookId, projectLinkId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  toolCall     AgentToolCall     @relation(fields: [workspaceId, bookId, toolCallId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  document     GameDocument?     @relation(fields: [workspaceId, bookId, documentId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  assetVersion GameAssetVersion? @relation(fields: [workspaceId, bookId, assetVersionId], references: [workspaceId, bookId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, bookId, projectLinkId, createdAt])
+  @@index([workspaceId, bookId, toolCallId])
+  @@index([workspaceId, bookId, documentId])
+  @@index([workspaceId, bookId, assetVersionId])
 }

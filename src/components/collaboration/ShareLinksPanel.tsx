@@ -23,8 +23,10 @@ import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
 import { formatDate } from '@inkquisitor/ui/lib/format-date';
 import { COLLAB_API, type ShareLinkView } from '@/lib/collaboration/api-client';
 import { SHARE_INCLUDE_RELATION_NOTES_DEFAULT, SHARE_INCLUDE_STICKY_NOTES_DEFAULT, SHARE_LINK_TTL_DAYS_DEFAULT, SHARE_LINK_TTL_DAYS_MAX } from '@/lib/collaboration/vocabulary';
-import { SHIPPED_MAP_KINDS, type ShippedMapKind } from '@/lib/canvas/map-kinds';
+import { mapsForMedium, type ShippedMapKind } from '@/lib/canvas/map-kinds';
+import type { ProjectMedium } from '@/lib/bible/kinds';
 import type { Plan } from '@/lib/billing/plans';
+import { useMapLabel } from '@/components/canvas/use-map-label';
 
 const KNOWN_REASONS = ['SAMPLE_BOOK_NOT_SHAREABLE', 'SHARE_LINKS_FULL', 'PLAN_FEATURE_REQUIRED', 'STICKY_NOTES_NOT_A_MAP'];
 
@@ -32,15 +34,17 @@ export interface ShareLinksPanelProps {
     workspaceSlug: string;
     bookId: string;
     sample: boolean;
+    /** 12.6: the maps offered are the project's own. */
+    medium: ProjectMedium;
     initial: ShareLinkView[];
     allowed: boolean;
     unlockedBy: Plan;
     canManageBilling: boolean;
 }
 
-export function ShareLinksPanel({ workspaceSlug, bookId, sample, initial, allowed, unlockedBy, canManageBilling }: ShareLinksPanelProps) {
+export function ShareLinksPanel({ workspaceSlug, bookId, sample, medium, initial, allowed, unlockedBy, canManageBilling }: ShareLinksPanelProps) {
     const t = useTranslations('collaboration.sharing');
-    const tCanvas = useTranslations('canvas');
+    const mapLabel = useMapLabel();
     const tCollab = useTranslations('collaboration');
     const planText = usePlanRefusalText();
     const triggerUndo = useToastWithUndo();
@@ -56,7 +60,7 @@ export function ShareLinksPanel({ workspaceSlug, bookId, sample, initial, allowe
 
     const subjectOptions: ComboboxOption[] = [
         { value: 'BIBLE', label: t('subjects.BIBLE') },
-        ...SHIPPED_MAP_KINDS.map((k) => ({ value: k, label: `${t('subjects.MAP')}: ${tCanvas(`kinds.${k}`)}` })),
+        ...mapsForMedium(medium).map((k) => ({ value: k, label: `${t('subjects.MAP')}: ${mapLabel(k)}` })),
     ];
     const dayOptions: ComboboxOption[] = [1, SHARE_LINK_TTL_DAYS_DEFAULT, 14, SHARE_LINK_TTL_DAYS_MAX]
         .filter((d, i, all) => all.indexOf(d) === i && d <= SHARE_LINK_TTL_DAYS_MAX)
@@ -65,7 +69,7 @@ export function ShareLinksPanel({ workspaceSlug, bookId, sample, initial, allowe
         const reason = reasonOf(err);
         return planText(err) ?? (reason && KNOWN_REASONS.includes(reason) ? t(`reasons.${reason}`) : t('reasons.unknown'));
     };
-    const labelOf = (l: ShareLinkView) => (l.subject === 'MAP' ? (l.mapKind ? `${t('subjects.MAP')}: ${tCanvas(`kinds.${l.mapKind}`)}` : t('subjects.MAP')) : t('subjects.BIBLE'));
+    const labelOf = (l: ShareLinkView) => (l.subject === 'MAP' ? (l.mapKind ? `${t('subjects.MAP')}: ${mapLabel(l.mapKind)}` : t('subjects.MAP')) : t('subjects.BIBLE'));
 
     async function reload() {
         const r = await bibleFetch<{ links: ShareLinkView[] }>(COLLAB_API.shareLinks(workspaceSlug, bookId));

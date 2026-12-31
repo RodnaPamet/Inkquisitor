@@ -263,7 +263,7 @@ const GATES: Record<string, readonly string[]> = {
     typecheck: ['node scripts/check-lock.js', 'npm run typecheck'],
     test: ['node scripts/check-lock.js', 'npm test -- --ci', 'npm run migrate:deploy', 'npm run test:integration -- --ci'],
     build: ['node scripts/check-lock.js', 'npm run build:check', 'npm run build:worker'],
-    security: ['node scripts/check-lock.js', 'npm audit --omit=dev --audit-level=moderate', 'bash scripts/detect-secrets.sh --all'],
+    security: ['node scripts/check-lock.js', 'npm audit --omit=dev --audit-level=moderate', 'bash scripts/detect-secrets.sh --all', 'node scripts/audit-python-locks.js'],
     codeql: ['node scripts/sarif-gate.js codeql-results'],
     docker: ['node scripts/check-lock.js', 'deploy/postgres/smoke.sh "inkquisitor-postgres:ci-${{ github.sha }}"'],
     e2e: ['node scripts/check-lock.js', 'npm run migrate:deploy', 'npm run build', 'npm run test:e2e'],
@@ -386,6 +386,9 @@ const STEP_RUNS: Record<string, readonly string[]> = {
         'run: npm ci',
         'run: npm audit --omit=dev --audit-level=moderate',
         'run: bash scripts/detect-secrets.sh --all',
+        'uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0',
+        "run: python -m pip install --require-hashes --only-binary ':all:' -r bridges/audit.lock",
+        'run: node scripts/audit-python-locks.js',
     ],
     codeql: [
         'uses: actions/checkout@v7',
@@ -455,6 +458,9 @@ const STEP_SCRIPTS: Readonly<Record<string, string>> = {
     'deploy/postgres/smoke.sh': 'ee22234cd272a547d043398cccba717faf5350bc382e722cc8c1438a95c5b06b',
     'deploy/postgres/start.sh': '972b93e78b10b0b3aa291c5782dd65145a0b1cf03e3e164f594e4a66fd804d2b',
     'scripts/fetch-bubblewrap.sh': '201404713a16674adb75baffc0548c64f653de5c637e878924286075dc1b0abc',
+    // what pip-audit is installed from, and the scan that runs before it
+    'bridges/audit.lock': '1497ff105fb106bc7530b7253b2c58f4c3f5f2effdbe4b00cb13d26cb9541e15',
+    'scripts/detect-secrets.sh': 'aa4399a2cdb3618e6e735551968199abc315fcbb4fd3c2a3c2e54fad92663682',
     'scripts/fetch-epubcheck.sh': 'b5f09eb4ee482ec11551e4269ae73d80bf1c4533b28b041322c863be7f31ef7a',
 };
 
@@ -550,11 +556,11 @@ const STEP_INPUTS: Record<string, ReadonlyArray<Inputs | null>> = {
         null,
         { name: 'bundle-budget-measured', path: 'bundle-budget-measured/bundle-budget.json', 'if-no-files-found': 'error', 'retention-days': 30 },
     ],
-    security: [null, NODE, null, null, null, null],
+    security: [null, NODE, null, null, null, null, { 'python-version': '3.13' }, null, null],
     codeql: [
         null,
-        { languages: 'javascript-typescript', queries: 'security-and-quality' },
-        { category: '/language:javascript-typescript', output: 'codeql-results', upload: "${{ vars.CODE_SCANNING_ENABLED == 'true' && 'always' || 'never' }}" },
+        { languages: 'javascript-typescript,python', queries: 'security-and-quality' },
+        { category: '/language:all', output: 'codeql-results', upload: "${{ vars.CODE_SCANNING_ENABLED == 'true' && 'always' || 'never' }}" },
         { name: 'codeql-sarif', path: 'codeql-results', 'if-no-files-found': 'error', 'retention-days': 30 },
         { 'node-version': '${{ env.NODE_VERSION }}' },
         null,
@@ -1382,7 +1388,7 @@ describe('.github/workflows/ci.yml', () => {
             ['a stub written by the bubblewrap fetcher', STEP_RUNS, (f) => (f === 'scripts/fetch-bubblewrap.sh' ? Buffer.concat([read(f) ?? Buffer.alloc(0), Buffer.from(stub)]) : read(f)), 'scripts/fetch-bubblewrap.sh: sha256'],
             ['a setting written to the job’s environment by the EPUBCheck fetcher', STEP_RUNS, (f) => (f === 'scripts/fetch-epubcheck.sh' ? Buffer.from(`${read(f)?.toString('utf8')}\necho npm_config_script_shell=/bin/true >> "$GITHUB_ENV"\n`) : read(f)), 'scripts/fetch-epubcheck.sh: sha256'],
             ['the smoke test turning the later Trivy gates off', STEP_RUNS, (f) => (f === 'deploy/postgres/smoke.sh' ? Buffer.from(`${read(f)?.toString('utf8')}\necho TRIVY_EXIT_CODE=0 >> "$GITHUB_ENV"\n`) : read(f)), 'deploy/postgres/smoke.sh: sha256'],
-            ['a new script run before a gate', { ...STEP_RUNS, lint: [...STEP_RUNS.lint.slice(0, 3), 'run: bash scripts/detect-secrets.sh --all', ...STEP_RUNS.lint.slice(3)] }, read, 'scripts/detect-secrets.sh: run before a gate of lint, held by no hash'],
+            ['a new script run before a gate', { ...STEP_RUNS, lint: [...STEP_RUNS.lint.slice(0, 3), 'run: bash scripts/fetch-blender.sh', ...STEP_RUNS.lint.slice(3)] }, read, 'scripts/fetch-blender.sh: run before a gate of lint, held by no hash'],
             ['a held script no step runs any more', { ...STEP_RUNS, docker: STEP_RUNS.docker.filter((step) => !step.includes('smoke.sh')) }, read, 'deploy/postgres/smoke.sh: held, but no step runs it before a gate'],
             ['a held script removed from the tree', STEP_RUNS, (f) => (f === 'deploy/postgres/start.sh' ? undefined : read(f)), 'deploy/postgres/start.sh: sha256 null'],
         ];
@@ -1490,14 +1496,15 @@ describe('.github/workflows/ci.yml', () => {
         }
     });
 
-    it('Security gates npm audit at moderate on production deps and runs the secret scan', () => {
+    it('Security gates npm audit at moderate on production deps, runs the secret scan and audits the Python of the bridges', () => {
         expect(all.security).toMatch(/run: npm audit --omit=dev --audit-level=moderate$/m);
         expect(all.security).toMatch(/run: bash scripts\/detect-secrets\.sh --all$/m);
+        expect(all.security).toMatch(/run: node scripts\/audit-python-locks\.js$/m);
     });
 
-    it('CodeQL analyses javascript-typescript with github/codeql-action', () => {
+    it('CodeQL analyses javascript-typescript and python with github/codeql-action', () => {
         expect(all.codeql).toMatch(/uses: github\/codeql-action\/init@v\d+/);
-        expect(all.codeql).toMatch(/languages: javascript-typescript/);
+        expect(all.codeql).toMatch(/languages: javascript-typescript,python\n/);
         expect(all.codeql).toMatch(/uses: github\/codeql-action\/analyze@v\d+/);
     });
 

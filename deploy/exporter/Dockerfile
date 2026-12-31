@@ -67,9 +67,11 @@ WORKDIR /app
 ENV NODE_ENV=production
 
 # The same floors as the app image, plus the JRE and Chromium. `--upgrade`
-# takes every fixed version the index holds.
+# takes every fixed version the index holds of a package it is NAMED, never of
+# one pulled in as a dependency: so a dependency with an advisory gets a floor
+# of its own (sqlite-libs, Chromium's: CVE-2026-154739, fixed in 3.54.1-r2).
 RUN apk add --no-cache --upgrade "openssl>=3.5.10-r0" "busybox>=1.38.0-r12" \
-        openjdk21-jre-headless chromium bubblewrap
+        "sqlite-libs>=3.54.1-r2" openjdk21-jre-headless chromium bubblewrap
 
 RUN rm -rf /usr/local/lib/node_modules/npm \
            /usr/local/lib/node_modules/corepack \

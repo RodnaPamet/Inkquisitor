@@ -31,7 +31,11 @@ import { recordNewSession, verifySession } from '@/lib/security/session-tracker'
 import { buildWorkspaceObjectKey, getStorageProvider } from '@/lib/storage';
 import { ForbiddenError, NotFoundError } from '@/lib/errors/types';
 import { parseSchemaModels } from '../helpers/prisma-schema-models';
+import { CHOSEN_CHECKPOINTS } from '@/lib/tools/root-path';
 import { seedEngineRows } from '../helpers/engine-rows';
+import { seedMilestone } from '../helpers/milestones';
+import { seedEvidence } from '../helpers/evidence';
+import { EVIDENCE_TABLES } from '@/lib/game/evidence/room';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
 
 const queueName = `inkquisitor-wsdel-test-${process.pid}-${Date.now()}`;
@@ -75,9 +79,12 @@ async function populated() {
     const map = await getStoryMap(ctx, book.id, 'plot');
     await saveStoryMap(ctx, book.id, 'plot', { expectedVersion: map.version, nodes: [{ elementId: beat.id, x: 0, y: 0, w: 200, h: 88, lane: null }], edges: [], freeform: [] });
     await seedEngineRows(ctx, book.id, 'salt');
+    await seedMilestone(ctx, book.id, 'The salt roads, as first drawn');
+    // 17.1: a study of a game, with a row in every table of the evidence room, and a folder of its own on the disk.
+    const study = await seedEvidence(ctx, 'salt');
     const other = await createBook(ctx, { title: 'Draft two' });
     await deleteBook(ctx, other.id);
-    return { owner, ctx, bookIds: [book.id, other.id] };
+    return { owner, ctx, bookIds: [book.id, other.id], studyFolder: study.folderId };
 }
 
 async function backdate(workspaceId: string, days = 31) {
@@ -174,11 +181,11 @@ describe('restoring it', () => {
 
 describe('the purge, 30 days on', () => {
     it('leaves ZERO rows of the workspace in every workspace-scoped table — its audit trail included — nothing in storage, no job; one platform record', async () => {
-        const { owner, ctx, bookIds } = await populated();
+        const { owner, ctx, bookIds, studyFolder: mine } = await populated();
         const neighbour = await populated();
         const before = await rowsOf(owner.workspaceId);
         // The fixture is not empty where it matters (a purge over nothing proves nothing).
-        for (const t of ['Book', 'BibleElement', 'BibleEntryVersion', 'ManuscriptScene', 'SceneVersion', 'SceneElementLink', 'SceneBeatLink', 'MapSnapshot', 'WorkspaceMembership', 'ToolConnection', 'GameProjectLink', 'GameDocument', 'AgentRun', 'AgentStep', 'AgentToolCall', 'ToolApproval']) expect(before[t]).toBeGreaterThan(0);
+        for (const t of ['Book', 'BibleElement', 'BibleEntryVersion', 'ManuscriptScene', 'SceneVersion', 'SceneElementLink', 'SceneBeatLink', 'MapSnapshot', 'WorkspaceMembership', 'ToolConnection', 'ToolLook', 'GameProjectLink', 'GameDocument', 'AgentRun', 'AgentStep', 'AgentToolCall', 'ToolApproval', 'ProjectCheckpoint', 'EngineReceipt', 'GameAsset', 'GameAssetVersion', 'GameMilestone', ...EVIDENCE_TABLES]) expect(before[t]).toBeGreaterThan(0);
         expect(SCOPED.length).toBeGreaterThanOrEqual(60);
 
         const storage = getStorageProvider();
@@ -194,12 +201,27 @@ describe('the purge, 30 days on', () => {
             await fs.writeFile(path.join(kept(id), 'checkpoints', 'tower.blend'), 'a scene');
         }
 
+        // 17.1: what a study keeps on this computer, under a random name that no row of a book holds.
+        const studyFolder = (id: string) => path.join(appData, 'evidence', id);
+        for (const id of [mine, neighbour.studyFolder]) {
+            await fs.mkdir(path.join(studyFolder(id), 'captures'), { recursive: true });
+            await fs.writeFile(path.join(studyFolder(id), 'captures', 'raw.bin'), 'a large raw file');
+        }
+
+        // 13.3: and copies in a folder the author chose, beside something of their own.
+        const chosen = await fs.mkdtemp(path.join(os.tmpdir(), 'ink-chosen-'));
+        await fs.writeFile(path.join(chosen, 'my own.txt'), 'the author’s');
+        const more = await createBook(ctx, { title: 'Copies elsewhere', medium: 'GAME' });
+        const { projectLinkId } = await seedEngineRows(ctx, more.id, 'chosen', chosen);
+        await fs.mkdir(path.join(chosen, CHOSEN_CHECKPOINTS, projectLinkId), { recursive: true });
+
         const name = (await prisma.workspace.findUniqueOrThrow({ where: { id: owner.workspaceId } })).name;
         await requestWorkspaceDeletion(ctx, { confirmName: name, deleteAccount: true }, { removeJobs });
         // Not due yet: the purge leaves it.
         await purgeDeletedWorkspaces({ removeJobs, appData });
         expect((await rowsOf(owner.workspaceId)).Workspace).toBe(1);
         expect((await fs.readdir(path.join(appData, 'projects'))).length).toBe(4);
+        expect((await fs.readdir(path.join(appData, 'evidence'))).length).toBe(2);
 
         await enqueue('prose-check', { workspaceId: owner.workspaceId, sceneId: 'sc_late' }, { queueName, delay: 600_000 });
         // Its job cursors are global rows no cascade reaches (7.4 review): one for it, one for the neighbour.
@@ -227,7 +249,11 @@ describe('the purge, 30 days on', () => {
         await storage.delete(neighbourKey);
         // The computer's disk: neither book's folder; the neighbour's stand.
         expect((await fs.readdir(path.join(appData, 'projects'))).sort()).toEqual([...neighbour.bookIds].sort());
+        // Nor the study's folder (17.1): the purge read where it was before the rows went. The neighbour's stands.
+        expect(await fs.readdir(path.join(appData, 'evidence'))).toEqual([neighbour.studyFolder]);
         await fs.rm(appData, { recursive: true });
+        expect(await fs.readdir(chosen)).toEqual(['my own.txt']);
+        await fs.rm(chosen, { recursive: true });
         // Jobs: none names it.
         const named = (await getQueue(queueName).getJobs(['delayed', 'waiting', 'completed', 'failed'], 0, 500)).filter((j) => (j.data as { workspaceId?: string }).workspaceId === owner.workspaceId);
         expect(named).toEqual([]);

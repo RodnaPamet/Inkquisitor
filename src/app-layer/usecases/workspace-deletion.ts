@@ -42,15 +42,17 @@ import { assertPermission, denyPermission } from '@/app-layer/policies/permissio
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
 import { WorkspaceDeletionRepository } from '@/app-layer/repositories/workspace-deletion.repository';
 import { workspaceKeys } from '@/lib/db';
-import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
+import { jobScope, runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { safeErrorMessage } from '@/lib/observability/safe-error';
 import { getPermissionsForRole, hasPermission } from '@/lib/permissions';
 import { deleteWorkspaceObjects } from '@/lib/storage';
+import { removeEvidenceFolder } from '@/lib/game/evidence/folders';
 import { appDataRoot, removeProjectData } from '@/lib/tools/app-data';
 import { workspaceRestorableUntil, workspaceRestoreCutoff } from '@/lib/workspace/workspace-retention';
 import { WorkspaceDeletionRequest } from '@/app-layer/schemas/your-data';
+import { chosenCheckpointPlaces, clearChosenCheckpoints } from '@/app-layer/usecases/checkpoint-purge';
 import { BillingRepository, StripeCustomerCleanupRepository } from '@/app-layer/repositories/billing.repository';
 import { env } from '@/env';
 import { billingMode } from '@/lib/billing/billing-config';
@@ -330,15 +332,30 @@ export async function purgeDeletedWorkspaces(deps: WorkspacePurgeDeps = {}): Pro
     result.customersFailed = customers.failed;
     return result;
 
-    /** 13.2: each book's folder under the app data (no cascade takes a file), a page of ids at a time. */
+    /** 13.2: each book's folder under the app data (no cascade takes a file), a page of ids at a time. 13.3: and the copies in a folder the author chose. */
     async function removeEngineFiles(workspaceId: string): Promise<void> {
         const appData = deps.appData === undefined ? appDataRoot() : deps.appData;
         if (appData === null) return;
         for (let after = ''; ; ) {
             const page = await runWithoutRls({ reason: 'workspace-purge' }, (db) => WorkspaceDeletionRepository.bookIds(db, workspaceId, after, BOOK_IDS_PAGE));
-            for (const id of page) await removeProjectData(id, appData);
+            for (const id of page) {
+                await removeProjectData(id, appData);
+                await clearChosenCheckpoints(await runInWorkspaceContext(jobScope(workspaceId), (db) => chosenCheckpointPlaces(db, workspaceId, id)), { workspaceId, bookId: id });
+            }
             if (page.length < BOOK_IDS_PAGE) return;
             after = page[page.length - 1];
+        }
+    }
+
+    /** 17.1: each study's folder of evidence (no cascade takes a file), a page of ids at a time; the rows go with the workspace. */
+    async function removeEvidenceFiles(workspaceId: string): Promise<void> {
+        const appData = deps.appData === undefined ? appDataRoot() : deps.appData;
+        if (appData === null) return;
+        for (let after = ''; ; ) {
+            const page = await runWithoutRls({ reason: 'workspace-purge' }, (db) => WorkspaceDeletionRepository.evidenceFolders(db, workspaceId, after, BOOK_IDS_PAGE));
+            for (const study of page) await removeEvidenceFolder(study.folderId, appData);
+            if (page.length < BOOK_IDS_PAGE) return;
+            after = page[page.length - 1].id;
         }
     }
 
@@ -347,6 +364,7 @@ export async function purgeDeletedWorkspaces(deps: WorkspacePurgeDeps = {}): Pro
         try {
             const objects = await deleteObjects(ws.id);
             await removeEngineFiles(ws.id);
+            await removeEvidenceFiles(ws.id);
             const jobs = await removeJobs(ws.id);
             const purged = await runWithoutRls({ reason: 'workspace-purge' }, (db) =>
                 db.$transaction(

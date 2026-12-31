@@ -619,7 +619,8 @@
                 "MANIFEST_MISSING": "manifest.json is missing: this is not an exported bundle.",
                 "MANIFEST_INVALID": "manifest.json is not a bundle manifest.",
                 "FORMAT_VERSION_UNSUPPORTED": "This bundle's format version is not supported.",
-                "BUNDLE_MEDIUM_MISMATCH": "This bundle was exported from the other kind of project. A game's bible imports into a game, and a book's into a book.",
+                "BUNDLE_MEDIUM_MISMATCH": "This bundle was exported from a game. A game's bible imports into a game, never into a book.",
+                "GAME_NOT_EMPTY": "A book's bible can be copied only into a game that holds no entry yet. This game already has entries, so nothing was imported.",
                 "BOOK_INVALID": "book.md's details are not valid.",
                 "BOOK_FILE_MISSING": "book.md is missing, so the book's details cannot be applied.",
                 "UNEXPECTED_ENTRY": "This file is not part of a bundle.",
@@ -3532,7 +3533,7 @@
             "priceUnknown": "Price shown at checkout",
             "current": "Current plan",
             "upgrade": "Upgrade to {plan}",
-            "everyExport": "Markdown manuscript and bible exports"
+            "everyExport": "Markdown exports of the manuscript, the bible and a game's design document"
         },
         "feature": {
             "EXPORTS_ALL": "Every export (DOCX, EPUB, print PDF, the bible as PDF)",
@@ -3561,7 +3562,7 @@
                 "QUESTIONS_PER_MONTH": "Your {plan} plan's {allows} generated questions for this month are used up ({current} so far). They renew on the first of the month, or the {unlockedBy} plan allows more."
             },
             "feature": {
-                "EXPORTS_ALL": "This export is part of the {unlockedBy} plan. Your {plan} plan exports the manuscript and the bible as Markdown.",
+                "EXPORTS_ALL": "This export is part of the {unlockedBy} plan. Your {plan} plan exports the manuscript, the bible and a game's design document as Markdown.",
                 "DEEP_TIER": "Deep checks are part of the {unlockedBy} plan.",
                 "STRESS_TEST": "The stress test is part of the {unlockedBy} plan.",
                 "PANEL": "The reader panel is part of the {unlockedBy} plan.",

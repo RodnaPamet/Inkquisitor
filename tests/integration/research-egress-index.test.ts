@@ -41,6 +41,7 @@ import { INDEX_TEXT_MAX_CHARS } from '@/lib/research/query-egress';
 import { fakeGenerator, fakeQuestion } from '../helpers/fake-question-generator';
 import { stubQuestionEmbedder } from '../helpers/interview';
 import { seedMaterials } from '../helpers/materials';
+import { seedMilestone } from '../helpers/milestones';
 import { seedSourceLibrary } from '../helpers/sources';
 import { createAccount, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
 import { indexedColumns } from '../helpers/research-egress-classification';
@@ -69,6 +70,7 @@ const DELETED_CHAPTER = 'Lanterns over the drowned orchard';
 const THREAD_TITLE = 'Who carved the walnut chess pieces';
 const THREAD_NOTE = 'The carver signed every bishop with a crescent moon.';
 const DROP_REASON = 'Cut with the abandoned glassblower subplot entirely.';
+const MILESTONE_TITLE = 'Vertical slice before the lantern festival deadline';
 const STICKY = 'Remember the falconer hides the treaty inside the drum.';
 const FRAME = 'Smugglers tunnel beneath the abbey cellars';
 const ARROW = 'bribes the harbourmaster with forged pearls';
@@ -115,6 +117,7 @@ it('refuses a brief quoting any of the book’s stored author text, and passes o
     await deleteChapter(ctx, bookId, emptyChapter.id);
 
     await createThread(ctx, bookId, { kind: 'CLUE', title: THREAD_TITLE, note: THREAD_NOTE });
+    await seedMilestone(ctx, bookId, MILESTONE_TITLE);
     await createThread(ctx, bookId, { kind: 'PROMISE', title: 'A second lamp', state: 'DROPPED', dropReason: DROP_REASON });
     await saveStoryMap(ctx, bookId, 'relationship', {
         expectedVersion: 0,
@@ -149,7 +152,7 @@ it('refuses a brief quoting any of the book’s stored author text, and passes o
     // What the author asked of a run on a game's engine project (13.2). A novel holds none today; the read is one for both.
     const link = await prisma.gameProjectLink.create({ data: { workspaceId: ctx.workspaceId, bookId, tool: 'BLENDER', rootPath: '/projects/chapel', rootKey: 'f'.repeat(64) } });
     await runInWorkspaceContext(ctx, (db) =>
-        AgentRunRepository.create(db, ctx.workspaceId, { bookId, projectLinkId: link.id, specDocumentId: null, goal: RUN_GOAL, catalogueVersion: 1, maxCalls: 10, maxMinutes: 10, requestedById: ctx.userId }),
+        AgentRunRepository.create(db, ctx.workspaceId, { bookId, projectLinkId: link.id, specDocumentId: null, goal: RUN_GOAL, asked: null, catalogueVersion: 1, maxCalls: 10, maxMinutes: 10, requestedById: ctx.userId }),
     );
 
     // In the author's own words: nothing of the stored text, so nothing is refused (the index is not refusing everything).
@@ -176,6 +179,7 @@ it('refuses a brief quoting any of the book’s stored author text, and passes o
         ['StoryThread.title', 'threadTitle', `${THREAD_TITLE}?`],
         ['StoryThread.note', 'threadNote', `Did ${THREAD_NOTE}`],
         ['StoryThread.dropReason', 'dropReason', `${DROP_REASON}`],
+        ['GameMilestone.title', 'milestoneTitle', `${MILESTONE_TITLE}: is that realistic?`],
         ['StoryMap.freeformJson', 'stickyNote', `${STICKY}`],
         ['StoryMap.freeformJson', 'frameTitle', `${FRAME}: did they exist?`],
         ['StoryMap.freeformJson', 'arrowLabel', `Could a smuggler who ${ARROW} escape?`],

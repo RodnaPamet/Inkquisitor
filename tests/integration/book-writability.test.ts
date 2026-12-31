@@ -31,12 +31,14 @@ import { startInterview } from '@/app-layer/usecases/interviews';
 import { searchBook } from '@/app-layer/usecases/book-search';
 import { requestExport } from '@/app-layer/usecases/exports';
 import { getBillingPage, setWritableBooks } from '@/app-layer/usecases/billing';
-import { assertBookWritable } from '@/app-layer/usecases/book-writability';
+import { assertBookWritable, bookEditAccess } from '@/app-layer/usecases/book-writability';
 import { executeDraftRead } from '@/app-layer/usecases/draft-read';
 import { executeDraftReadDispatch } from '@/app-layer/usecases/draft-read-dispatch';
 import { ageExtractor, extractPending } from '../helpers/facts';
 import { runNight, nextTestNight } from '../helpers/continuity';
 import { seedManuscript } from '../helpers/manuscript';
+import { deleteGameMilestone, listGameMilestones, markGameMilestone } from '@/app-layer/usecases/game-milestones';
+import { seedGame } from '../helpers/game-bible';
 import { setFakeApiKey } from '../helpers/fake-anthropic';
 import { FakeStripe, TEST_BILLING_ENV } from '../helpers/fake-stripe';
 import { addMember, createAccount, createBareUser, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
@@ -296,6 +298,32 @@ describe('a read-only book may lose parts to make room (owner decision 2026-12-0
         await setWritableBooks(ctx, { bookIds: [book.id] });
         await restoreScene(ctx, book.id, m.sceneId);
         expect((await prisma.manuscriptScene.findUniqueOrThrow({ where: { id: m.sceneId } })).deletedAt).toBeNull();
+    });
+});
+
+describe('a read-only game may lose a milestone to make room (owner, 2026-12-30)', () => {
+    it('the OWNER deletes one; marking one stays refused; an EDITOR still may not delete', async () => {
+        const owner = await createAccount();
+        const ctx = workspaceCtx(owner);
+        await setPlan(ctx.workspaceId, 'PRO');
+        const game = await seedGame(ctx);
+        const first = await markGameMilestone(ctx, game.gameId, { stage: 'CONCEPT', title: 'First' });
+        const second = await markGameMilestone(ctx, game.gameId, { stage: 'SYSTEMS', title: 'Second' });
+        const editorUser = await createBareUser(uniqueEmail('milestone-editor'));
+        await addMember(ctx.workspaceId, editorUser.id, 'EDITOR');
+        const editor = workspaceCtx({ userId: editorUser.id, workspaceId: ctx.workspaceId, workspaceSlug: ctx.workspaceSlug }, 'EDITOR');
+        const other = await createBook(ctx, { title: 'Kept writable' });
+        await setPlan(ctx.workspaceId, 'FREE');
+        await setWritableBooks(ctx, { bookIds: [other.id] });
+
+        // Marking writes to the game: refused by name, nothing written.
+        expect(await refusal(markGameMilestone(ctx, game.gameId, { stage: 'CONTENT', title: 'Third' }))).toMatchObject({ status: 403, details: { reason: 'BOOK_READ_ONLY_ON_PLAN' } });
+        // Deleting one makes room, as deleting a part of a read-only book does; still the OWNER's alone.
+        expect((await refusal(deleteGameMilestone(editor, game.gameId, first.id))).status).toBe(403);
+        await deleteGameMilestone(ctx, game.gameId, first.id);
+        expect((await listGameMilestones(ctx, game.gameId)).milestones.map((m) => m.id)).toEqual([second.id]);
+        // The page keeps the delete control for the OWNER while marking is gone.
+        expect(await bookEditAccess(ctx, game.gameId)).toMatchObject({ canEdit: false, canDeleteParts: true });
     });
 });
 

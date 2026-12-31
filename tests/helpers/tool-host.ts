@@ -6,11 +6,14 @@ import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { ToolHostDeps } from '@/app-layer/tool-host/deps';
+import { PREFILTER_BOUNDS } from '@/lib/game/asset/check-limits';
+import { measureFile, showFile } from '@/lib/game/asset/checks/worker';
 import { trialPlan } from '@/app-layer/tool-host/trial-plan';
 import type { ApplyOutcome, Command, EditorAdapter } from '@/lib/tools/contract';
 import { offerFakeTool } from '@/lib/tools/fake';
 import { newCapabilityKey } from '@/lib/tools/host/capabilities';
 import type { MachineLock } from '@/lib/tools/host/machine-lock';
+import { NO_RECORDS } from './engine-records';
 
 /** Nothing here starts a program, so the place on the computer is never asked for. */
 export const NO_PROGRAMS: MachineLock = {
@@ -73,11 +76,16 @@ export function hostDeps(appData: string, over: Partial<ToolHostDeps> & { apply?
         capabilities: newCapabilityKey(),
         offer: (asked) => {
             const { adapter } = offerFakeTool({ allowFake: true, ...asked })!;
-            return { adapter: apply ? withApply(adapter, apply) : adapter, fake: true };
+            return { adapter: apply ? withApply(adapter, apply) : adapter, fake: true, ours: true };
         },
         planner: trialPlan,
         checkpoints: null,
+        // Its worker is `check-worker.test.ts`'s; here a file is measured where it stands.
+        measure: (file) => measureFile({ ...file, bounds: PREFILTER_BOUNDS }),
+        show: (file) => showFile({ ...file, bounds: PREFILTER_BOUNDS }),
         signal: new AbortController().signal,
+        // Never the repository's own folder: a test that means a record hands one over (`seenToWork`).
+        records: NO_RECORDS,
         ...rest,
     };
 }

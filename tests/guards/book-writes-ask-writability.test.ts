@@ -32,6 +32,7 @@ const EXEMPT: Readonly<Record<string, string>> = {
     [`DELETE ${W}books/[bookId]/route.ts`]: 'Deleting the book itself stays allowed (owner decision 2026-12-05): a read-only book can be deleted to make room.',
     [`POST ${W}books/[bookId]/search/route.ts`]: 'Word search is a read (a POST so the query never sits in a URL); it stores nothing.',
     [`POST ${W}books/[bookId]/elements/page/route.ts`]: 'A page of the element list is a read (a POST so the pickers’ name search never sits in a URL, audit A-117); it stores nothing.',
+    [`POST ${W}books/[bookId]/structure/economy/route.ts`]: 'Playing a game’s rounds is a read (Phase 12.7; a POST, since each press asks for new figures): it stores nothing, not the number of times either.',
     [`POST ${W}books/[bookId]/exports/route.ts`]: 'Exports stay allowed (owner decision 2026-12-05): an export reads the book and writes only its own file.',
     [`POST ${W}books/[bookId]/exports/[exportId]/rebuild/route.ts`]: 'Rebuilding an export: an export, which stays allowed.',
     [`POST ${W}books/[bookId]/exports/[exportId]/download/route.ts`]: 'Issuing an export’s download link: a read of a built file.',
@@ -42,6 +43,7 @@ const EXEMPT: Readonly<Record<string, string>> = {
     [`DELETE ${W}books/[bookId]/relations/[relationId]/route.ts`]: 'Deleting part of a read-only book makes room (owner decision 2026-12-05, the review’s question 4): a relation is removed as it always is.',
     [`DELETE ${W}books/[bookId]/manuscript/scenes/[sceneId]/route.ts`]: 'Deleting part of a read-only book makes room (owner decision 2026-12-05, the review’s question 4): the soft delete, restorable for 30 days — but its restore asks the seam.',
     [`DELETE ${W}books/[bookId]/manuscript/chapters/[chapterId]/route.ts`]: 'Deleting part of a read-only book makes room (owner decision 2026-12-05, the review’s question 4): the soft delete, restorable for 30 days — but its restore asks the seam.',
+    [`DELETE ${W}books/[bookId]/milestones/[milestoneId]/route.ts`]: 'Deleting a milestone of a read-only game makes room as deleting a part of a book does (owner, 2026-12-30): the OWNER’s alone; marking one asks the seam.',
     [`POST ${W}books/[bookId]/presence/route.ts`]: 'Presence (Phase 7.3, D46) is a heartbeat: it writes nothing to the database, only the viewer’s id to a short-lived store.',
     [`POST ${W}books/[bookId]/share-links/route.ts`]: 'A read-only share link (Phase 7.3, D46) writes nothing of the book; a book read-only on the plan may still be shared (the owner question the note lists).',
     [`DELETE ${W}books/[bookId]/share-links/[linkId]/route.ts`]: 'Revoking a share link only takes access away; it changes nothing of the book.',
@@ -51,6 +53,7 @@ const EXEMPT: Readonly<Record<string, string>> = {
     [`POST ${W}books/[bookId]/engine/runs/[runId]/stop/route.ts`]: 'Stopping a run (13.2) must always be possible, a game that became read-only while it ran included; it changes nothing of the book.',
     [`POST ${W}books/[bookId]/engine/runs/[runId]/calls/[callId]/close/route.ts`]: '"I have looked" (13.2) records that the author accounted for a call nobody else can; it starts nothing and changes nothing of the book.',
     [`POST ${W}books/[bookId]/engine/runs/[runId]/calls/[callId]/check/route.ts`]: '"Check what happened" (13.2) asks the tool host to look at a change whose answer was lost; it changes nothing, and what it finds is said of the call.',
+    [`POST ${W}books/[bookId]/engine/runs/[runId]/rollback/route.ts`]: 'Going back to the copy before a change (13.3) must stay possible for a game that became read-only since: it takes a change out of the project folder and changes nothing of the book.',
 };
 
 function inScope(file: string): boolean {
@@ -198,9 +201,11 @@ it('THE SAMPLE BOOK: every seam refuses it, and the writes exempt for a plan-rea
         expect([name, fn !== null && /assertNotSampleBook\(|book\.sample|BookRepository\.isSample\(/.test(fn.getText())]).toEqual([name, true]);
     }
     // Deleting ONE PART of a book stays allowed on a plan-read-only book (the exemptions above) and is NOT allowed on
-    // the sample book: each of those usecases asks `assertNotSampleBook` itself.
+    // the sample book: each of those usecases asks `assertNotSampleBook` itself. A game's milestone is one of them
+    // (owner, 2026-12-30).
     const partDeletes = Object.keys(EXEMPT).filter((k) => k.startsWith('DELETE ') && !k.endsWith('books/[bookId]/route.ts') && !k.includes('/exports/') && !k.includes('/share-links/'));
-    expect(partDeletes).toHaveLength(5);
+    expect(partDeletes).toHaveLength(6);
+    expect(partDeletes).toContain(`DELETE ${W}books/[bookId]/milestones/[milestoneId]/route.ts`);
     for (const key of partDeletes) {
         const c = cases.find((x) => x.key === key)!;
         expect(c.calls.length).toBeGreaterThan(0);

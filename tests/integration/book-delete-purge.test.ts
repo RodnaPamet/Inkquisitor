@@ -26,17 +26,23 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/db';
 import { executorRegistry } from '@/app-layer/jobs/executor-registry';
 import { purgeDeletedBooks } from '@/app-layer/usecases/book-purge';
-import { getBookBoard, getElement } from '@/app-layer/usecases/bible-elements';
+import { createElement, getBookBoard, getElement } from '@/app-layer/usecases/bible-elements';
 import { createBook, deleteBook, getBook, listBooks, listDeletedBooks, restoreBook } from '@/app-layer/usecases/books';
 import { ForbiddenError, NotFoundError } from '@/lib/errors/types';
 import { createChapter, createScene, getManuscriptOutline } from '@/app-layer/usecases/manuscript';
 import { saveSceneText } from '@/app-layer/usecases/manuscript-scenes';
 import { runStressTest, scriptedTester } from '../helpers/interrogation';
-import { exportsOf, readRoute, routeHandlerFiles, urlAndParamsFor } from '../helpers/api-routes';
+import { exportsOf, isToolRoute, readRoute, routeHandlerFiles, urlAndParamsFor } from '../helpers/api-routes';
 import { seedInterview } from '../helpers/interview';
 import { seedBible } from '../helpers/bible';
 import { inLocalLane } from '../helpers/edition';
+import { CHOSEN_CHECKPOINTS } from '@/lib/tools/root-path';
 import { seedEngineRows } from '../helpers/engine-rows';
+import { seedPreview } from '../helpers/game-assets';
+import sharp from 'sharp';
+import { writeErrand } from '@/lib/game/asset/intake/errands';
+import { setLibraryOn } from '@/lib/game/asset/library/setting';
+import { appDataRoot } from '@/lib/tools/app-data';
 import { seedStoryMap } from '../helpers/canvas';
 import { seedResearchRun } from '../helpers/research';
 import { REPO_ROOT } from '../helpers/repo-files';
@@ -44,6 +50,7 @@ import { seedVectors } from '../helpers/vectors';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
 import { seedDraftMismatch } from '../helpers/manuscript';
 import { seedMaterials } from '../helpers/materials';
+import { seedMilestone } from '../helpers/milestones';
 import { seedExports, withTempStorageRoot } from '../helpers/exports';
 import { issueExportDownload } from '@/app-layer/usecases/exports';
 
@@ -129,10 +136,24 @@ describe('a deleted book', () => {
         const signed = new URL((await issueExportDownload(ctx, seeded.bookId, exportId, 'http://localhost')).url).search;
         // Materials (Phase 6.3): a query letter's version 1 and an agent's variant, so their routes have rows to read.
         const { variantId } = await seedMaterials(ctx, seeded.bookId, 'routes');
-        // The engine routes (Phase 13.2) are a game's alone, so a game of its own answers for them.
+        // The tools' routes (Phase 13.2, and a level's layout, 14.3) are a game's alone, so a game of its own answers for them.
         const game = await createBook(ctx, { title: 'A game', medium: 'GAME' });
         const engine = await seedEngineRows(ctx, game.id, 'routes');
-        const engineValue = (p: string) => ({ bookId: game.id, runId: engine.runId, callId: engine.callId, projectLinkId: engine.projectLinkId })[p] ?? value(p);
+        const level = await createElement(ctx, game.id, { kind: 'LEVEL', name: 'The cellar' });
+        const preview = await inLocalLane(() => seedPreview(ctx, game.id, engine.versionId));
+        // Bringing files in (14.6): something that was asked, for its route to answer for; and the free library turned on, with
+        // a made-up server behind the one request its picture route makes. No test asks the real one.
+        const errandId = await writeErrand(appDataRoot()!, game.id, { askedById: owner.userId, ask: { do: 'FOLDER', path: '/files/models', handle: null } });
+        await setLibraryOn(appDataRoot()!, owner.workspaceId, true);
+        const smallPng = await sharp({ create: { width: 8, height: 8, channels: 3, background: 'grey' } }).png().toBuffer();
+        const realFetch = globalThis.fetch;
+        const library = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => (String(input).startsWith('https://cdn.polyhaven.com/') ? new Response(new Uint8Array(smallPng), { status: 200 }) : realFetch(input, init)));
+        const engineValue = (p: string) => ({ bookId: game.id, elementId: level.id, runId: engine.runId, callId: engine.callId, projectLinkId: engine.projectLinkId, assetId: engine.assetId, versionId: engine.versionId, file: preview, errandId, id: 'oak_planks' })[p] ?? value(p);
+        // What is one step from an entry (12.6) is asked of a game's maps alone, and in every edition.
+        const isGameMapRoute = (f: string) => f.includes('/maps/[kind]/neighbours/');
+        // A milestone (12.9) is a game's too, in every edition: one that stands answers for its routes.
+        const milestone = await seedMilestone(ctx, game.id, 'routes');
+        const isMilestoneRoute = (f: string) => f.includes('/books/[bookId]/milestones/');
         const routes = routeHandlerFiles().filter((f) => f.startsWith('src/app/api/w/[workspaceSlug]/books/[bookId]/'));
         expect(routes.length).toBeGreaterThanOrEqual(10);
         const value = (p: string) =>
@@ -164,7 +185,7 @@ describe('a deleted book', () => {
             // A draft mismatch's routes name a mismatch, not a research proposal (both are `proposalId`).
             // A material's `kind` is a material slug, not a map kind.
             const { url, params } = urlAndParamsFor(file, (p) =>
-                file.includes('/engine/') ? engineValue(p) : p === 'proposalId' && file.includes('/draft-mismatches/') ? mismatchId : p === 'kind' && file.includes('/materials/') ? 'query-letter' : value(p),
+                isToolRoute(file) ? engineValue(p) : isMilestoneRoute(file) ? (p === 'milestoneId' ? milestone.milestoneId : engineValue(p)) : isGameMapRoute(file) ? (p === 'kind' ? 'level-flow' : engineValue(p)) : p === 'proposalId' && file.includes('/draft-mismatches/') ? mismatchId : p === 'kind' && file.includes('/materials/') ? 'query-letter' : value(p),
             );
             // A VALID request for each: a 404 must be about the deletion, not a malformed body.
             const tail = file.replace('src/app/api/w/[workspaceSlug]/books/[bookId]/', '');
@@ -217,8 +238,24 @@ describe('a deleted book', () => {
                 'POST interviews/[sessionId]/editor-questions/route.ts': { elementId: seeded.characterId, fieldKey: 'wound', text: 'After deletion?' },
                 'POST share-links/route.ts': { subject: 'BIBLE' },
                 'POST presence/route.ts': { subject: 'map:RELATIONSHIP' },
+                'POST assets/route.ts': { elementId: seeded.characterId },
+                'POST assets/errands/route.ts': { do: 'FOLDER', path: '/files/after-deletion', handle: null },
+                'POST assets/errands/[errandId]/confirm/route.ts': { files: [{ index: 0, assetId: engine.assetId, role: 'master' }], licence: 'own-work', author: null, sourceUrl: null, obtainedAt: '2026-12-30' },
+                'PATCH assets/[assetId]/route.ts': { baseVersion: 1 },
+                'POST assets/[assetId]/files/route.ts': { files: [{ role: 'master', path: '/files/after-deletion.glb' }], origin: 'EDITED', parentVersion: 1 },
+                'POST assets/[assetId]/versions/[versionId]/decision/route.ts': { decision: 'REJECTED', sha256: '0'.repeat(64) },
+                'POST assets/versions/[versionId]/preview/route.ts': { sha256: '0'.repeat(64) },
+                'POST assets/[assetId]/versions/[versionId]/prepare/route.ts': { projectLinkId: 'anywhere', sha256: '0'.repeat(64), steps: [{ id: 'mesh.clean', version: 1, mergeMetres: 0, normals: 'KEEP' }], fbx: false },
                 'POST engine/projects/route.ts': { tool: 'BLENDER', rootPath: '/projects/after-deletion' },
+                'PUT elements/[elementId]/layout/route.ts': { baseNumber: 0, seed: 1, pieces: [], markers: [], rules: [] },
+                'POST elements/[elementId]/layout/start/route.ts': { baseNumber: 0, size: { width: 20, length: 20, height: 4 } },
+                'POST elements/[elementId]/layout/pins/route.ts': { baseNumber: 0, id: 'afterdeletion', decision: 'REJECT' },
+                'POST elements/[elementId]/layout/builds/route.ts': { projectLinkId: engine.projectLinkId, documentId: 'afterdeletion', buildPartly: false, handEdits: [] },
+                'POST structure/economy/route.ts': { times: 2 },
+                'POST milestones/route.ts': { stage: 'CONCEPT', title: 'After deletion' },
                 'PUT engine/projects/[projectLinkId]/folder/route.ts': { filesAllowed: true, bibleAllowed: true },
+                'PUT engine/projects/[projectLinkId]/checkpoints/route.ts': { folder: null },
+                'POST engine/runs/[runId]/rollback/route.ts': { do: 'LOOK' },
                 'POST engine/runs/route.ts': { projectLinkId: engine.projectLinkId },
                 'POST engine/runs/[runId]/calls/[callId]/decision/route.ts': { decision: 'APPROVED', commandSha256: '0'.repeat(64), stateSha256: '0'.repeat(64) },
             };
@@ -239,8 +276,8 @@ describe('a deleted book', () => {
                 }),
                 { params: Promise.resolve(params) },
             );
-            // The engine routes are the desktop application's: anywhere else they are a 404 before any deletion.
-            return file.includes('/engine/') ? inLocalLane(ask) : ask();
+            // The tools' routes are the desktop application's: anywhere else they are a 404 before any deletion.
+            return isToolRoute(file) ? inLocalLane(ask) : ask();
         };
         const cases = routes.flatMap((file) => exportsOf(readRoute(file), file).handlers.map((h) => ({ file, method: h.method })));
         session.userId = owner.userId;
@@ -249,6 +286,10 @@ describe('a deleted book', () => {
         await deleteBook(ctx, seeded.bookId);
         await deleteBook(ctx, game.id);
         for (const c of cases) expect([`${c.method} ${c.file}`, (await call(c.file, c.method)).status]).toEqual([`${c.method} ${c.file}`, 404]);
+        // The picture was asked for once, while the game was live; a deleted game asks nobody.
+        expect(library.mock.calls.filter(([input]) => String(input).includes('polyhaven'))).toHaveLength(1);
+        library.mockRestore();
+        await setLibraryOn(appDataRoot()!, owner.workspaceId, false);
         session.userId = null;
         // A harness bound, not a verdict: it loads every route module under a book and seeds a manuscript, a draft
         // reading and a research run, which since 5.3 passes Jest's default 5 s on an ordinary machine.
@@ -363,9 +404,19 @@ describe('the purge', () => {
             await prisma.agentStep.count({ where: { bookId } }),
             await prisma.agentToolCall.count({ where: { bookId } }),
             await prisma.toolApproval.count({ where: { bookId } }),
+            await prisma.gameAsset.count({ where: { bookId } }),
+            await prisma.gameAssetVersion.count({ where: { bookId } }),
+            await prisma.projectCheckpoint.count({ where: { bookId } }),
+            await prisma.engineReceipt.count({ where: { bookId } }), // the spec's, and the asset version's (14.1)
         ];
+        // 13.3: copies in a folder the author chose, beside something of their own.
+        const chosen = await fs.mkdtemp(path.join(os.tmpdir(), 'ink-chosen-'));
+        await fs.writeFile(path.join(chosen, 'my own.txt'), 'the author’s');
+        const links: string[] = [];
         for (const g of games) {
-            await seedEngineRows(ctx, g.id, 'purge');
+            const { projectLinkId } = await seedEngineRows(ctx, g.id, 'purge', chosen);
+            links.push(projectLinkId);
+            await fs.mkdir(path.join(chosen, CHOSEN_CHECKPOINTS, projectLinkId), { recursive: true });
             await fs.mkdir(path.join(appData, 'projects', g.id, 'checkpoints'), { recursive: true });
             await fs.writeFile(path.join(appData, 'projects', g.id, 'checkpoints', 'tower.blend'), 'a scene');
         }
@@ -378,10 +429,13 @@ describe('the purge', () => {
         const rm = jest.spyOn(jest.requireActual<typeof fs>('node:fs/promises'), 'rm').mockRejectedValueOnce(new Error('EBUSY'));
         expect((await purgeDeletedBooks({ appData })).failed).toBe(1);
         rm.mockRestore();
-        expect(await rows(due.id)).toEqual([1, 1, 1, 1, 1, 1]);
+        expect(await rows(due.id)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 2]);
         expect((await purgeDeletedBooks({ appData })).failed).toBe(0);
-        expect(await rows(due.id)).toEqual([0, 0, 0, 0, 0, 0]);
-        expect(await rows(kept.id)).toEqual([1, 1, 1, 1, 1, 1]);
+        expect(await rows(due.id)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        expect(await rows(kept.id)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 2]);
+        expect((await fs.readdir(chosen)).sort()).toEqual([CHOSEN_CHECKPOINTS, 'my own.txt']);
+        expect(await fs.readdir(path.join(chosen, CHOSEN_CHECKPOINTS))).toEqual([links[1]]);
+        await fs.rm(chosen, { recursive: true });
         expect(await fs.readdir(path.join(appData, 'projects'))).toEqual([kept.id]);
         await fs.rm(appData, { recursive: true });
     });

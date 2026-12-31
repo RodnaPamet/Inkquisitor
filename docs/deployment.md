@@ -396,6 +396,12 @@ It is **not a backup**: it sits on the same disk as the database it copies, so i
 (`age -d -i <your identity>`), restore it into the stopped database (`pg_restore --clean --if-exists -d inkquisitor`)
 and roll back.
 
+**The evidence of a studied game is in no dump** (17.1, D82): this dump and the VM's nightly backup
+(`deploy/backup/backup.sh`, whose row counts leave the same tables out) keep the `Evidence…` tables' structure and none
+of their rows (`EVIDENCE_DUMP_EXCLUDE` in `src/lib/game/evidence/room.ts`, spelt the same in both scripts and held
+equal by a test), so going back to a dump loses every study. The hosted service refuses every study
+(`STUDY_LOCAL_ONLY`), so on both hosts those tables are empty and this is the second line.
+
 ## The VM (later)
 
 Prerequisites, installed by the operator once (the preflight refuses without them): Docker Engine with the Compose
@@ -570,7 +576,7 @@ The rules every release follows (the launch checklist's `release-procedure` gate
   The main Worker moves a long or nightly job the older release queued on `inkquisitor-jobs` to its own queue. A
   rollback to that release or a later one strands nothing on them.
 - **The tool host's queue is not a hosted one** (Phase 13.2). `inkquisitor-game-runs` (`game-run`, `tool-call-check`,
-  `project-folder`, `project-bible`) is drained by `scripts/tool-host.ts`, a process of the desktop application alone:
+  `project-folder`, `project-bible`, `run-rollback`, `tools-discover`, `asset-file`, `asset-check`, `asset-preview`, `asset-errand`) is drained by `scripts/tool-host.ts`, a process of the desktop application alone:
   no image holds it and it refuses to start in the online edition, where the tools are not offered, so the hosted
   service sends nothing there. A workspace's deletion clears it like the others. Never add a consumer of it here.
 - **A rollback is the previous release's images and files, with no migration**: `ACTION=rollback CONFIRM=1

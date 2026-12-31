@@ -1,0 +1,33 @@
+# The checks over this folder, run from the repository's root by .github/workflows/bridges.yml. The caches go to the
+# repository's ignored .tools/: a leftover in here would move the hash an engine record holds of this folder.
+[tool.ruff]
+target-version = "py313"
+line-length = 160
+cache-dir = "../../.tools/bridges/ruff"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "C4", "PIE", "RUF", "S", "PLE", "PLW"]
+
+[tool.ruff.lint.per-file-ignores]
+# asserts are what a test is; it starts Blender, and says where things are
+"tests/**" = ["S101", "S108", "S603"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+mypy_path = ["runner", "tests"]
+explicit_package_bases = true
+files = ["runner", "tests"]
+cache_dir = "../../.tools/bridges/mypy"
+
+# Blender's own modules carry no types, and the check that reads this file has no Blender, nor what comes in its Python.
+[[tool.mypy.overrides]]
+module = ["bpy.*", "bmesh.*", "mathutils.*", "zstandard"]
+ignore_missing_imports = true
+follow_imports = "skip"
+
+[tool.pytest.ini_options]
+addopts = "-p no:cacheprovider --import-mode=importlib --strict-markers -ra"
+pythonpath = ["runner", "tests"]
+testpaths = ["tests/unit"]
+xfail_strict = true

@@ -1,12 +1,12 @@
 # Phase 12 — The game bible
 
-*Status: 12.1, 12.2 and 12.3 are built (2026-12-29); the rest is planned. Part of [the game and desktop roadmap](../ROADMAP.md); where the two disagree that file wins, and `docs/ROADMAP.md`'s decisions win over both.*
+*Status: 12.1, 12.2, 12.3 and 12.4 are built (2026-12-29), 12.6 and 12.7 too (2026-12-30); the rest is planned. Part of [the game and desktop roadmap](../ROADMAP.md); where the two disagree that file wins, and `docs/ROADMAP.md`'s decisions win over both.*
 
 **Goal.** A person can start a game project, fill its bible with levels, items, enemies, quests and rules beside its characters and places, and be interviewed about all of it. They can see whether the design hangs together. They can export it as one checked file that engines read, as a design document, and as dialogue source.
 
 **Depends on.** 12.1 needs 10.0. 12.2 and 12.3 need 12.1. 12.4 needs both. 12.5, 12.6 and 12.7 need 12.4. 12.8 and 12.10 need 12.5. 12.9 needs 12.6 and 12.7. 12.H needs all of them, but for the first release it closes over what ships in it: 12.1 to 12.5.
 
-**Unblocks.** 12.1: 15.1, and the pages of 13. 12.4: 14.1, 14.3, 15.2, 17.1 and the first slice. 12.5: 17.3, 17.4, 19.1 and the first release. 12.7: 15.7, which moves its judging of a condition into a file both use. 12.9: 16.2 onward, the script in 15.4, and 15.7. 12.H: 17.7.
+**Unblocks.** 12.1: 15.1, and the pages of 13. 12.4: 14.1, 14.3, 15.2, 17.1 and the first slice. 12.5: 17.3, 17.4, 19.1 and the first release. 12.7: 15.7, which judges one condition by itself and takes from 12.7 the reading of what opens a way or a quest. 12.9: 16.2 onward, the script in 15.4, and 15.7. 12.H: 17.7.
 
 **Exit test.**
 
@@ -216,6 +216,7 @@ TESTS
 ### 12.4 The first eleven kinds, and a draft of the game spec (D74, D75, D77)
 
 *Needs: 12.2, 12.3 · Owner: Q8, Q29 and D75 are answered (2026-12-29) · Two pull requests: (a) templates and relations, (b) spec and export · Reads: game-spec-and-bridge-contract §1, §3.3, §3.4, §9.*
+*[Built 2026-12-29: #221, #222]*
 
 ```text
 Ship the first wave of game kinds as templates an author can fill by hand, then the file every engine bridge reads. No pack, no model call, no engine.
@@ -251,7 +252,7 @@ PLAYER TEXT. In this wave `playerText` is set on `shown_name` and `shown_text` o
 
 TOOLS THAT READ A WHOLE BIBLE WITH A MODEL were judged on stories only. From the day a game entry can exist, the stress test and the gap hunt are refused for a GAME, 409 `NOT_FOR_GAMES_YET`, before anything is charged, and their page says so. A research brief may name story entries only: a game kind in its scope is the same refusal. 12.10 takes each away.
 
-THE PAGES. The board for a game shows two groups, "The game" and "The story". An empty game kind says what it is for. `CreateElementModal`, `RelationsPanel` and `ElementPage` need no change beyond their lists. Word search, comments, share links and history work through 12.2 and 12.3. The help guide is `docs/user/game.md`. A demonstration fixture, `tests/helpers/game-bible.ts` (`seedGame`), holds one level, its setting, two characters, one item, one ability and one locked door: 12.7, 14.3 and the slice use the same one.
+THE PAGES. The board for a game shows two groups, "The game" and "The story". An empty game kind says what it is for. `CreateElementModal`, `RelationsPanel` and `ElementPage` need no change beyond their lists. Word search, comments, share links and history work through 12.2 and 12.3. The help guide is `docs/user/game.md`. A demonstration fixture, `tests/helpers/game-bible.ts` (`seedGame`), holds two levels, the Drowned Vault (where play begins, with its setting) and the Bell Gallery (an ending) behind its locked door, two characters, one item and one ability. Two, because `leads_to` links a level to a level. 12.7, 14.3 and the slice use the same one.
 
 ────────── PULL REQUEST (b): THE DRAFT SPEC ──────────
 
@@ -268,7 +269,7 @@ WHAT GOES IN.
 - `tags`: `ink.kind.<kind>`, and `ink.<tagKey>.<option>` for a choice whose template names a `tagKey`, a new optional member of a choice field in `template-schema.ts`: `role` on `item_role`, `size_role` and `quest_role`, `rarity` on `rarity`, `type` on `asset_type`, `place_type` and `encounter_type`. The author's own become `own.<words>`. A tag that leaves nothing after folding to `[a-z0-9_]` is counted in `leftOut`, never sent empty.
 - `refs`: a story entry that a game row points at gives its id, kind, key and name. Nothing else.
 - A `related_to` link is not written: it says nothing an engine can use.
-- `leftOut`: DESIGN_TEXT, SUMMARY, UNLINKED_STORY_ENTRY, CUSTOM_ENTRY, UNWRITABLE_TAG, RELATED_LINK, each with its count. `detail: "WITH_DESIGN_TEXT"` puts design prose in. It is off by default (Q29).
+- `leftOut`: DESIGN_TEXT, SUMMARY, UNLINKED_STORY_ENTRY, CUSTOM_ENTRY, UNWRITABLE_TAG, RELATED_LINK and NOT_KNOWN (an entry or link this version does not know), each with its count. `detail: "WITH_DESIGN_TEXT"` puts design prose in. It is off by default (Q29).
 
 THE EXPORT (6.2's path: `src/lib/export/options.ts`, `export-build.ts`, the exporter). `GAME_SPEC_JSON` and `GAME_SPEC_MARKDOWN` are offered for a GAME beside the four kinds 12.1 left it, and for a BOOK never. Both take `language` (default `en`) and `detail`. They are built from a recorded GAME snapshot: every live entry, game and story, with id, version, summary, fields and links. The spec takes only what the list above allows; 12.9's document needs the rest. Its reader is a module of its own, `src/app-layer/usecases/game-snapshot.ts`, since 12.9 records one in a request and nothing on the request path may import `export-build.ts`. Today every kind that is not a manuscript's is read as a bible (`readsManuscript` in `exports.ts` and `export-build.ts`): give each such branch a third case. The Markdown is made from the spec object alone: a table a kind, then the links. Permission `books.export`. Both need the plan feature `EXPORTS_ALL`, as any kind outside `FREE_EXPORT_KINDS` does.
 Refused at the request, nothing written:
@@ -312,9 +313,9 @@ PACKS (`src/lib/interview/packs/game/`, original wording, rule 7).
 
 VOICES AND THE DATABASE. The four keys join `PERSONA_KEYS` and the two places the database holds that list: the CHECK on `InterviewSession.personaKeys` and `interview_persona_list_ok`. `tests/unit/interview/vocabulary.test.ts` names the migration it reads: move it on. `personasFor(medium)` decides what the setup sheet offers: a game is offered the game's four with the Socratic voice, a book exactly what it is offered now. A key of the other medium in a request, or in a project's defaults, is refused 400. The workspace's defaults keep the book's voices, and `resolveDials` drops an inherited voice the medium does not have, or no game could start.
 
-MOUNTING. The eleven kinds join `INTERVIEWABLE_GAME_KINDS` here. Production needs a real model's record for each (D11), and one missed case a pack is allowed. A whole-game session pins 16 story packs, 11 game packs and both relation packs.
+MOUNTING. The eleven kinds join `INTERVIEWABLE_GAME_KINDS` (`src/lib/bible/kinds.ts`) here. The interview buttons, and the linked entries shown to the question call, follow that list by themselves: a kind there, with its pack, is enough. The tests in `tests/integration/game-bible.test.ts` that say no game kind is asked about or shown change with it. So does what 12.6's four maps say while their entries cannot be asked about: `tests/unit/canvas/game-maps.test.ts` fails on purpose once a kind those maps draw has a pack, `tests/e2e/game-maps.spec.ts` looks for "cannot be asked about yet", the words are `grillWaits` under `game.maps` in `messages/game/en.json`, and the help says it under "What does not work yet" in `docs/user/how-to/game-maps.md`. The maps' "Grill this" button follows `isInterviewableKind` and needs no code change. Production needs a real model's record for each (D11), and one missed case a pack is allowed. A whole-game session pins 16 story packs, 11 game packs and both relation packs.
 
-THE GAME'S RECONCILE (`src/lib/game/reconcile/`: `prompt.ts`, `schema.ts`, `model-seam.ts`, `record-gate.ts`, `evals/`). `reconcilerFor(medium)` picks it in `src/app-layer/usecases/enrichment-reconcile.ts`. A game uses it for ALL its rounds, story kinds too, so that one round never needs two calls. Everything else is today's: claim, run, statuses, review page, `enrichment-review.ts` as the only writer. One thing the review page lacks: `src/components/enrichment/SessionReview.tsx` words a condition with no names, so a proposed one would read as "something that was deleted". Give it the names of the entries a condition names.
+THE GAME'S RECONCILE (`src/lib/game/reconcile/`: `prompt.ts`, `schema.ts`, `model-seam.ts`, `record-gate.ts`, `evals/`). `reconcilerFor(medium)` picks it in `src/app-layer/usecases/enrichment-reconcile.ts`. A game uses it for ALL its rounds, story kinds too, so that one round never needs two calls. The names block does not widen by itself: `enrichment-reconcile.ts` lists `BOOK_KINDS` alone, for a game too. When a game goes to its own reconcile, list every kind of the medium, a fair share for each (`readElementsUnderCap`). Everything else is today's: claim, run, statuses, review page, `enrichment-review.ts` as the only writer. One thing the review page lacks: `src/components/enrichment/SessionReview.tsx` words a condition with no names, so a proposed one would read as "something that was deleted". Give it the names of the entries a condition names.
 - Template `game.reconcile`, tier balanced, version `game-reconcile.12.5.0`. Budget 150,000 micro-dollars, ENFORCED: halve the names block, then `CALL_OVER_BUDGET` with nothing sent. That code joins the CHECK `ReconcileRun_outcome_known`.
 - The output adds two shapes. An operation's value may be any finite number. A condition is flat: `{ join: "all" | "any", atoms: [{ is, elementId, atLeast }] }`. The structured-output feature takes no recursion, so a deeper condition is written by hand. A new relation's fields may carry a number or a condition.
 - `NewElement.kind` offers the shipped game kinds and the story kinds but CUSTOM. So a later kind changes this schema and needs a new record. 12.8 plans for that.
@@ -352,6 +353,8 @@ TESTS
 ### 12.6 Four game maps on the present canvas (D84)
 
 *Needs: 12.4 · Owner: Q8 (map kinds, watermark) is answered (2026-12-29) · Reads: game-dimension-fit §6, narrative-game-tools §9.*
+
+*[Built 2026-12-30: #244]*
 
 ```text
 Draw the game on the canvas that exists. Four new maps, no second graph library, no new way to save. The fifth, ASSET_USE, waits for 12.8.
@@ -407,6 +410,8 @@ TESTS
 ### 12.7 Does it hang together? Structure checks and a small economy simulator
 
 *Needs: 12.4 · Two pull requests: (a) the set, the walks, the locks and the page, (b) the economy · Reads: narrative-game-tools §6 and §7, game-dimension-fit §6.*
+
+*[Built 2026-12-30: #239, #241]*
 
 ```text
 Check a game's design with plain code: can every place be reached, is a key locked behind its own door, does the money add up. No model, no new table, no new dependency. Nothing is stored: like readiness, it is computed when the page is read.
@@ -493,15 +498,17 @@ RELATIONS, from the report's §3.4. They use the same four keys, so the `game-re
 - ART_STYLE: `governs` LEVEL, ASSET; `carries` TEXTURE, MOOD.
 Every one is declared on an earlier kind than its target, so no first-wave template changes. ART_STYLE is how the game looks. STYLE stays the prose style sheet: say so in both help texts.
 
-THE FIVE KINDS JOIN `SHIPPED_GAME_KINDS` with their packs, and `INTERVIEWABLE_GAME_KINDS`. `GAME_SPEC_JSON` carries them from that day, since its field shapes are generated from the templates. Run `npm run game:schemas`. Before 12.9 the spec is still version 0; after it, version 1 already allows a row of a new kind.
+THE FIVE KINDS JOIN `SHIPPED_GAME_KINDS` with their packs, and `INTERVIEWABLE_GAME_KINDS`. `tests/integration/game-kinds.test.ts` and `tests/rendered/unknown-kinds.test.tsx` use UI_SCREEN as the kind this version does not know. Once all sixteen are shipped, give those tests another way to make an unknown kind. `GAME_SPEC_JSON` carries them from that day, since its field shapes are generated from the templates. Run `npm run game:schemas`. Before 12.9 the spec is still version 0; after it, version 1 already allows a row of a new kind.
 
 PACKS. Five craft packs, 12 cases each, in 12.5's form. `game-producer` gets situations about budgets.
 THE RECONCILE RECORD MUST BE MADE AGAIN. `NewElement.kind` in the game's schema gains five values, so its hash moves and production refuses the old record. So keep it all on one branch, run the Evals workflow from that branch, and merge only with the new records in the same pull request. Otherwise every game loses its proposals in between. Version `game-reconcile.12.8.0`, with at least ten new cases (a limit in the wrong unit, a sound against a mood, an art style against a prose style).
 THE ROUND: about 60 question calls and 50 reconcile calls. The owner approves it first.
 
-THE ASSET MAP. `ASSET_USE` joins `SHIPPED_MAP_KINDS`: `assets`, "Assets and limits", draws ASSET, ART_STYLE, TECH_BUDGET, free, arranged top to bottom. AN ASSET IS A DESIGNED THING, "the lighthouse", never a file. A game has thousands of files, and those belong to 14.1's `GameAsset`. Say so in the help and in the empty state. A filter shows one `asset_type` at a time; it hides nodes and never removes them from the map.
+THE ASSET MAP. `ASSET_USE` joins `GAME_MAP_KINDS` (`src/lib/canvas/map-kinds.ts`): `assets`, "Assets and limits", draws ASSET, ART_STYLE, TECH_BUDGET, free, arranged top to bottom. `SHIPPED_MAP_KINDS` is made from the story's list and that one, and a map put into the shipped list alone would have no edge labels, no direction and no words of a game's map. With it go its row in `MAP_ELEMENT_KINDS`, its slug, its direction (TB) in `GAME_MAP_DIRECTION`, its words under `game.maps` in `messages/game/en.json` and its line in `.zap/seeds.txt`. Three tests hold ASSET_USE as a map this version does not draw, and move with it: `tests/integration/game-kinds.test.ts`, `tests/unit/canvas/map-state.test.ts` and `tests/unit/canvas/game-maps.test.ts`. AN ASSET IS A DESIGNED THING, "the lighthouse", never a file. A game has thousands of files, and those belong to 14.1's `GameAsset`. Say so in the help and in the empty state. A filter shows one `asset_type` at a time; it hides nodes and never removes them from the map.
 
-CHECKS (12.7's page, its set extended first).
+CHECKS (12.7's page, its set extended first). The set judges the structure's findings and the economy's together (`SET_FINDINGS` in `src/lib/game/structure/evals/eval-set.ts`): each new finding joins one of the two lists, and its reader learns the new kinds and fields.
+- THE READ is 12.7's, `readStructureGame` in `src/app-layer/usecases/game-structure.ts`: entries and links first, then their fields by the ids just read (`valuesOfKeys` of `BibleFieldRepository` and `BibleRelationFieldRepository`), in one REPEATABLE READ transaction. Read the new fields the same way, never through `listOfKeys` or a join to the entries, which goes quadratic over a game the planner has no statistics for. The new kinds join `STRUCTURE_KINDS` and the new link types `STRUCTURE_LINK_TYPES` (`src/lib/game/structure/vocabulary.ts`). A link's `amount` is read only for the types of `ECONOMY_FLOW_TYPES`: OVER_BUDGET needs it for `appears_in` and the other links it counts, so ask for those too, by link id. No bound is left on the fields of links; the bounds are on levels, other entries and links.
+- A finding that says a link is missing (NO_ENGINE, UNHEARD, NO_WAY_BACK) joins `RESTS_ON_A_MISSING_LINK` in `src/lib/game/structure/checks.ts`, so that it is not made over a cut read.
 - OVER_BUDGET: what is in a level is the level itself, the encounters it `holds`, the items `found_in` and the enemies `appears_in` either. For a budget that `limits` a level, add `triangle_limit` over the assets those are `shown_by`, each times its `amount` (1 when it is empty), and compare with `triangle_total`. The same for `asset_total`. A sum with missing numbers says "at least N; M assets have no number", and is a finding only when what is known is already over.
 - NO_ENGINE: an ASSET that no ENGINE_TARGET `ships`, only when the game has an engine target.
 - UNHEARD: a `must_hear` cue with neither `plays_in` nor `signals`.
@@ -540,9 +547,10 @@ THE CHECKLIST (`src/lib/game/readiness/`: `vocabulary.ts`, `read-model.ts`, `che
 | Content | levels' core fields; every level set in a setting; a start and an ending marked; quests' core fields; every item, ability, enemy, level and quest has its shown name |
 | Production | assets' core fields; every item, enemy and level is shown by an asset; budgets not passed (12.8); no stale entry |
 | Vertical slice | one level is SETTLED, with its setting, one encounter and everything in it SETTLED and shown by an asset; 12.7 found nothing certain, over a full read |
-An item over nothing is NOT_ASSESSED with its reason. "12.7 was cut" is a reason too.
+An item over nothing is NOT_ASSESSED with its reason. "12.7 was cut" is a reason too, and a read is also cut when a link ends at an entry of a kind this version does not know.
+FOR THE LAST ITEM read the game once, as 12.7's page does (the read in `src/app-layer/usecases/game-structure.ts`), and call `checkStructure` (`src/lib/game/structure/checks.ts`). Never call `getGameStructure`: it also plays the economy's rounds, up to 10,000,000 counted steps, one game at a time in a process (`playEconomyInTurn`). "Certain" means the findings of `CERTAIN_FINDINGS` and no other. No finding of the economy is certain.
 
-MILESTONES. "Mark a milestone" records the design as it stands: table `GameMilestone` (THE NEW-TABLE CHECKLIST): `stage` (TEXT, CHECK, the five above), `title` (encrypted, 120), `snapshotId`, `specSha256`, `createdById`. `bible.edit` marks one, behind the writability seam; an empty game is `EMPTY_GAME`. Append-only, but the OWNER may delete one (`books.delete`). The GAME snapshot is recorded in the request through `ExportSnapshotRepository` and its content lock, by the reader of 12.4, and kept while the milestone stands: the export retention asks. A spec request may name a `milestoneId` and is then built from that snapshot. The page lists what changed since, by comparing two specs row by row WITHOUT `source`, which also moves for a design note. It locks nothing: work goes on. Audit `GAME_MILESTONE_MARKED`, `_DELETED`.
+MILESTONES. "Mark a milestone" records the design as it stands: table `GameMilestone` (THE NEW-TABLE CHECKLIST): `stage` (TEXT, CHECK, the five above), `title` (encrypted, 120), `snapshotId`, `specSha256`, `createdById`. `bible.edit` marks one, behind the writability seam; an empty game is `EMPTY_GAME`. Append-only, but the OWNER may delete one (`books.delete`). The GAME snapshot is recorded in the request. 12.4's `readGameSnapshot` reads it first, in a `runInWorkspaceContext(…, { isolationLevel: 'RepeatableRead' })` of its own, or a save made during the read files old words under a new version. Then `ExportSnapshotRepository` stores it under its content lock. It is kept while the milestone stands: the export retention asks. A spec request may name a `milestoneId` and is then built from that snapshot. The page lists what changed since, by comparing two specs row by row WITHOUT `source`, which also moves for a design note. It locks nothing: work goes on. Audit `GAME_MILESTONE_MARKED`, `_DELETED`.
 
 THE DESIGN DOCUMENT (`src/lib/game/document/`: `headings.ts`, `model.ts`, `markdown.ts`, `docx.ts`, `pdf.ts`). It is a printed view of the bible, never a second document to keep in step. One pure model, three renderers: `docx` as `src/lib/export/manuscript-docx.ts` uses it, and the PDF on `src/lib/pdf/` with its bounds and its font. Kinds GDD_MARKDOWN, GDD_DOCX, GDD_PDF, from the recorded GAME snapshot; no game entry is `EMPTY_GAME`. Sections, in our own words: What this game is · What the player does again and again · Systems and rules · What is counted · Abilities and items · Enemies · Places and the ways through · Encounters and quests · The world and its people · How it looks and sounds · What must be made · Limits · Still open. A section with nothing says "Not written yet"; it is never left out. "Still open" lists required fields that are empty and doors that are not decided. Every entry carries its version. Numbers carry their units. No sentence is written by the product beyond labels.
 
@@ -559,7 +567,7 @@ INK SOURCE (`src/lib/game/ink/`: `write.ts`, `escape.ts`, `check.ts`; kind INK_S
 - An INK_SOURCE export is built from a GAME_SCRIPT snapshot (12.2), which lists its `sceneIds` and `structureIds`, so a purged scene takes it (D36). A GAME snapshot holds no scene.
 - Credit inkjs in NOTICE. Goldens of ten small games in `tests/fixtures/game-ink/`.
 
-THE FREEZE. `GAME_SPEC_FORMAT_VERSION` becomes 1. The schema file becomes `docs/game/schemas/game-spec.v1.schema.json`. A test pins a hash of the frame and one of each kind's own field shape, so a new kind adds a hash and moves none. From now on a new member, a new code in a closed list or a changed meaning is version 2. A row's `kind` and a `leftOut` code are open: a reader leaves out a row of a kind it has no type for, without judging its fields, and says how many. So 12.8 may land after the freeze. No reader for version 0 is kept: "Export this again" is the answer. Read the reports of whatever 13, 14 and 15 have built by then, and put what they lacked in BEFORE freezing.
+THE FREEZE. `GAME_SPEC_FORMAT_VERSION` becomes 1. The schema file becomes `docs/game/schemas/game-spec.v1.schema.json`: rename its key in `GAME_SCHEMAS` (`src/lib/game/schemas.ts`). The committed `docs/game/schemas/game-spec.example.json` moves to version 1 with it, and so does the test in `tests/unit/game/spec-schema.test.ts` that refuses `formatVersion` 1. A test pins a hash of the frame and one of each kind's own field shape, so a new kind adds a hash and moves none. From now on a new member, a new code in a closed list or a changed meaning is version 2. `leftOut` has seven codes now, NOT_KNOWN among them: entries and links the version that writes does not know. A row's `kind` and a `leftOut` code are open: a reader leaves out a row of a kind it has no type for, without judging its fields, and says how many. So 12.8 may land after the freeze. No reader for version 0 is kept: "Export this again" is the answer. Read the reports of whatever 13, 14 and 15 have built by then, and put what they lacked in BEFORE freezing.
 
 WAITS: a copy that follows its book. Yarn, Twee and Arcweave. A voice sheet: it needs lines with ids of their own. Playing real states with counters. An editor for branches deeper than one choice.
 
@@ -599,11 +607,11 @@ RULE FOR ALL FOUR. The medium picks the prompt (`forMedium`), in the usecase, be
 2. THE STRESS TEST (`game.stress-test`, deep tier, 1,250,000 micro-dollars, enforced by `fitStressInput`).
 - Same input builder with the fair share of 12.2, same citation tags, same rules: questions or nothing, never a rewrite, never an invented name.
 - `GAME_WEAK_POINT_KINDS`: NO_REASON_TO_RETURN, CHOICE_WITHOUT_COST, RULE_NEVER_TAUGHT, STRENGTH_WITHOUT_LIMIT, STORY_AND_PLAY_DISAGREE, OTHER. The CHECK `StressWeakPoint_kind_known` is widened. Labels are in `messages/game/en.json`.
-- It may be shown 12.7's findings as a data block, and may not repeat one as its own discovery: `REPEATS_A_CHECK` refuses it.
+- It may be shown 12.7's findings as a data block, and may not repeat one as its own discovery: `REPEATS_A_CHECK` refuses it. The economy's findings go into that block with what they rest on. Only NO_SOURCE is said of what is written (`ECONOMY_WRITTEN_FINDINGS`); the other four are said of the runs, and the block says so. A NO_SOURCE finding's `start` is null where no start amount is written: the block says that, and never a 0 nobody wrote.
 
 3. THE GAP HUNT (`game.gap-rank`, balanced, 250,000 micro-dollars). Scoring is `src/lib/gap-hunt/candidates.ts` unchanged: it walks the medium's kinds, skips a kind with no entry and breaks ties by kind order. The prompt orders the list and gives a reason that names a candidate. No valid answer: the code's order, marked as not ranked, as today.
 
-4. THE FIT STEP OF RESEARCH (`game.research-fit`, balanced). Only the fit step changes, because only its schema lists kinds. The gathering and findings steps stay the book's, with their record. The brief's rules are untouched: nothing of the bible goes to the web step. For a game kind it may propose a number only with its quoted source (12.3 refuses every figure and condition with `TYPE_NOT_SUPPORTED` through `modelMayPropose`: lift that for a game's numbers here, never for a book), and never a `playerText` field.
+4. THE FIT STEP OF RESEARCH (`game.research-fit`, balanced). Only the fit step changes, because only its schema lists kinds. Lifting `NOT_FOR_GAMES_YET` is not enough: three filters keep a game's entries out and go in the same change. They are the brief's entry picker (`storyKindsOnly` in `src/app-layer/usecases/research-pages.ts`), and in `research-common.ts` the related entries of `scopeOf` and the names of `readBookText`. The gathering and findings steps stay the book's, with their record. The brief's rules are untouched: nothing of the bible goes to the web step. For a game kind it may propose a number only with its quoted source (12.3 refuses every figure and condition with `TYPE_NOT_SUPPORTED` through `modelMayPropose`: lift that for a game's numbers here, never for a book), and never a `playerText` field.
 
 CARDS FROM STUDYING A GAME come through 17.4, as questions, and as an entry the author names. Nothing here reads them.
 
@@ -659,7 +667,7 @@ Report what you could not verify.
 | Q22 | May a user pick a model with no record? | No |
 | Q29 | May the spec hold names and player text? | Yes, design prose off, said at the first export. Answered (2026-12-29) |
 
-Three smaller ones for the owner: which game-design methods the wording must never name (12.1); the fields of the second wave (12.8); whether the spec's two export kinds are free on every plan (12.4).
+Two smaller ones for the owner: which game-design methods the wording must never name (12.1); the fields of the second wave (12.8). (Which plans export the spec is decided: Author and Pro, 2026-12-29.)
 
 **Risks, worst first**
 

@@ -146,6 +146,15 @@ test('axe finds no WCAG 2.1 AA violation on the bible pages and dialogs', async 
     await page.goto(`/w/${slug}/books/${bookId}/readiness`);
     await expect(main.getByRole('heading', { level: 1, name: 'Readiness' })).toBeVisible();
     await expectNoAxeViolations(page, 'book readiness');
+    // Phase 12.9: a game's Readiness page is its own checklist, with a milestone marked and what changed since open.
+    const game = ((await (await page.request.post(`/api/w/${slug}/books`, { data: { title: 'The Drowned Bell', medium: 'GAME' } })).json()) as { book: { id: string } }).book;
+    expect((await page.request.post(`/api/w/${slug}/books/${game.id}/elements`, { data: { kind: 'LEVEL', name: 'The Drowned Vault' } })).status()).toBe(201);
+    expect((await page.request.post(`/api/w/${slug}/books/${game.id}/milestones`, { data: { stage: 'CONCEPT', title: 'First drawing' } })).status()).toBe(201);
+    await page.goto(`/w/${slug}/books/${game.id}/readiness`);
+    await expect(main.getByTestId('game-readiness-item')).toHaveCount(15);
+    await main.getByRole('button', { name: 'What changed since' }).click();
+    await expect(main.getByTestId('milestone-changes')).toBeVisible();
+    await expectNoAxeViolations(page, 'game readiness');
 
     // Phase 4.3: the Interrogate page with the model off (the stubbed-model test below runs a stress test and opens the panel).
     await page.goto(`/w/${slug}/books/${bookId}/interrogate`);
@@ -191,6 +200,35 @@ test('axe finds no WCAG 2.1 AA violation on the manuscript, its prose-check sett
         await main.getByRole('radio', { name: tab }).click();
         await expectNoAxeViolations(page, `scene editor, ${tab}`);
     }
+});
+
+test('axe finds no WCAG 2.1 AA violation on a game’s structure checks, with a path, a ring and the economy’s figures on show (Phase 12.7)', async ({ page }) => {
+    const slug = await signUp(page);
+    const post = async (path: string, data: object) => (await page.request.post(`/api/w/${slug}/books${path}`, { data })).json();
+    const game = (await post('', { title: 'The Lamp Keeper', medium: 'GAME' })).book.id as string;
+    const level = async (name: string, role: string) => (await post(`/${game}/elements`, { kind: 'LEVEL', name, fields: [{ key: 'flow_role', value: role }] })).element.id as string;
+    const link = (fromElementId: string, type: string, toElementId: string) => post(`/${game}/relations`, { fromElementId, toElementId, type });
+    const [quay, stair, lamp] = [await level('The Quay', 'start'), await level('The Stair', 'between'), await level('The Lamp Room', 'ending')];
+    const key = (await post(`/${game}/elements`, { kind: 'ITEM', name: 'Brass Key' })).element.id as string;
+    for (const [from, type, to] of [[quay, 'leads_to', stair], [quay, 'leads_to', lamp], [key, 'opens', lamp], [key, 'found_in', lamp]] as const) await link(from, type, to);
+    const thing = async (kind: string, name: string) => (await post(`/${game}/elements`, { kind, name })).element.id as string;
+    const [round, coin, wood, gull, ship] = [await thing('CORE_LOOP', 'Light the lamp'), await thing('RESOURCE', 'Coin'), await thing('RESOURCE', 'Wood'), await thing('ENEMY', 'Gull'), await thing('ITEM', 'Ship')];
+    for (const [from, type, to, fields] of [
+        [round, 'pays_out', wood, { amount: 2 }],
+        [coin, 'earned_from', gull, { amount: 1, chance: 40 }],
+        [coin, 'pays_for', ship, { amount: 1_000 }],
+    ] as const) {
+        const { id } = (await link(from, type, to)).relation as { id: string };
+        await page.request.put(`/api/w/${slug}/books/${game}/relations/${id}/fields`, { data: { baseVersion: 1, fields: Object.entries(fields).map(([key, value]) => ({ key, value })) } });
+    }
+    await page.goto(`/w/${slug}/books/${game}/structure`);
+    await expect(page.getByRole('list', { name: 'How it goes round' })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'One way the player may come here' })).toBeVisible();
+    await expect(page.getByTestId('economy-spread')).toBeVisible();
+    await expect(page.getByRole('group', { name: 'It piles up for ever' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'No run can pay this price' })).toBeVisible();
+    await page.getByText('The same figures as a table').click();
+    await expectNoAxeViolations(page, 'structure checks');
 });
 
 test('axe finds no WCAG 2.1 AA violation on the story maps, the type picker, the element sheet and the embedded maps (Phase 3.2)', async ({ page }) => {

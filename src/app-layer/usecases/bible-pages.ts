@@ -54,9 +54,10 @@ export async function loadElementPage(ctx: WorkspaceRequestContext, bookId: stri
         getElement(ctx, bookId, elementId),
         listVersions(ctx, bookId, elementId, { take: VERSION_PAGE_SIZE }),
     ]);
-    // The maps that draw this kind (a character: the relationship map; a beat: the plot board; an event: the timeline).
+    // The maps that draw this kind (a character: the relationship map; a beat: the plot board; an event: the timeline;
+    // 12.6: a level: what opens what and the ways through).
     const maps: Array<{ kind: ShippedMapKind; map: StoryMapView }> = await Promise.all(
-        mapsDrawingKind(element.kind).map(async (kind) => ({ kind, map: await getStoryMap(ctx, bookId, mapKindSlug(kind)) })),
+        mapsDrawingKind(element.kind).map(async (kind) => ({ kind, map: await getStoryMap(ctx, bookId, mapKindSlug(kind), { forPreview: true }) })),
     );
     return { book, element, versions, maps };
 }

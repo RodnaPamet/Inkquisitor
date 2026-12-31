@@ -1,6 +1,6 @@
 /**
- * The tools' tables (Phase 13.2, D77): connections, linked projects, exported documents, runs, their steps and calls,
- * and the approvals. Every query filters by workspace, and by book where the table has one (the RLS policies hold both
+ * The tools' tables (Phase 13.2, D77): connections, the look for them (13.4), linked projects, exported documents, runs, their steps and calls,
+ * the approvals, and since 13.3 the checkpoints and the receipts. Every query filters by workspace, and by book where the table has one (the RLS policies hold both
  * again); every list is bounded. Paths, plans, arguments and answers are encrypted by the extension; their writers make
  * them fit to store first (`src/lib/tools/storage.ts`, `encrypted-field-sanitiser-coverage`).
  *
@@ -11,11 +11,17 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import type { Tool } from '@/lib/tools/contract';
-import { LIVE_RUN_STATUSES, type ApprovalDecision, type CallStatus, type ConnectionState, type DocumentKind, type LinkState, type RunStatus, type RunStopReason, type Verdict } from '@/lib/tools/run-vocabulary';
+import type { FindProblem, FoundBy, LookNote, LookStatus } from '@/lib/tools/found-vocabulary';
+import type { RunAsked } from '@/lib/tools/run-asked';
+import { LIVE_RUN_STATUSES, OPEN_ROLLBACK_STATES, type ApprovalDecision, type CallStatus, type CheckpointKind, type ConnectionState, type DocumentKind, type LinkState, type RollbackState, type RunStatus, type RunStopReason, type Verdict } from '@/lib/tools/run-vocabulary';
 
 type Db = PrismaTx;
 
 export const ToolLocks = {
+    /** The tools of a workspace: what a look, a connection and the author write of one program, one at a time. Taken alone. */
+    async connections(db: Db, workspaceId: string): Promise<void> {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'tool-connections:' + workspaceId}))`;
+    },
     /** The folders of a workspace are compared with each other, so one is linked at a time; taken before any other here. */
     async folders(db: Db, workspaceId: string): Promise<void> {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'game-folders:' + workspaceId}))`;
@@ -42,7 +48,7 @@ export const ToolLocks = {
 
 // ─── Connections (the workspace's) ─────────────────────────────────
 
-const CONNECTION_SELECT = { id: true, tool: true, toolVersion: true, executable: true, adapterVersion: true, toolListSha256: true, state: true, lastSeenAt: true, lastErrorCode: true } as const;
+const CONNECTION_SELECT = { id: true, tool: true, toolVersion: true, executable: true, adapterVersion: true, toolListSha256: true, state: true, lastSeenAt: true, lastErrorCode: true, foundBy: true, publisherChecked: true, chosenByAuthor: true, lastAnswerAt: true } as const;
 export type ToolConnectionRow = Prisma.ToolConnectionGetPayload<{ select: typeof CONNECTION_SELECT }>;
 /** The programs one tool may be found as on a computer. */
 export const TOOL_CONNECTIONS_READ_MAX = 50;
@@ -57,18 +63,91 @@ export const ToolConnectionRepository = {
     async create(
         db: Db,
         workspaceId: string,
-        data: { tool: Tool; toolVersion: string; executable: string; adapterVersion: string | null; toolListSha256: string | null; state: ConnectionState; lastSeenAt: Date },
+        data: { tool: Tool; toolVersion: string; executable: string; adapterVersion: string | null; toolListSha256: string | null; state: ConnectionState; lastSeenAt: Date | null } & Partial<HowFound>,
     ): Promise<ToolConnectionRow> {
-        return db.toolConnection.create({ data: { workspaceId, tool: data.tool, toolVersion: data.toolVersion, executable: data.executable, adapterVersion: data.adapterVersion, toolListSha256: data.toolListSha256, state: data.state, lastSeenAt: data.lastSeenAt }, select: CONNECTION_SELECT });
+        return db.toolConnection.create({
+            data: {
+                workspaceId,
+                tool: data.tool,
+                toolVersion: data.toolVersion,
+                executable: data.executable,
+                adapterVersion: data.adapterVersion,
+                toolListSha256: data.toolListSha256,
+                state: data.state,
+                lastSeenAt: data.lastSeenAt,
+                lastAnswerAt: data.toolListSha256 ? data.lastSeenAt : null,
+                foundBy: data.foundBy ?? null,
+                publisherChecked: data.publisherChecked ?? false,
+                chosenByAuthor: data.chosenByAuthor ?? false,
+                lastErrorCode: data.problem ?? null,
+            },
+            select: CONNECTION_SELECT,
+        });
     },
+    /** An adapter has it: what its side said. */
     async seen(db: Db, workspaceId: string, id: string, data: { toolVersion: string; adapterVersion: string | null; toolListSha256: string | null; state: ConnectionState; lastSeenAt: Date }): Promise<void> {
-        await db.toolConnection.updateMany({ where: { workspaceId, id }, data: { toolVersion: data.toolVersion, adapterVersion: data.adapterVersion, toolListSha256: data.toolListSha256, state: data.state, lastSeenAt: data.lastSeenAt, lastErrorCode: null } });
+        await db.toolConnection.updateMany({
+            where: { workspaceId, id },
+            data: { toolVersion: data.toolVersion, adapterVersion: data.adapterVersion, toolListSha256: data.toolListSha256, state: data.state, lastSeenAt: data.lastSeenAt, lastAnswerAt: data.toolListSha256 ? data.lastSeenAt : undefined, lastErrorCode: null },
+        });
+    },
+    /** A look found the file (13.4), and where it really is: a link the author named is not the program. What its add-on said the last time stays. */
+    async found(db: Db, workspaceId: string, id: string, data: { executable: string; toolVersion: string; state: ConnectionState; lastSeenAt: Date } & HowFound): Promise<void> {
+        await db.toolConnection.updateMany({
+            where: { workspaceId, id },
+            data: { executable: data.executable, toolVersion: data.toolVersion, state: data.state, lastSeenAt: data.lastSeenAt, foundBy: data.foundBy, publisherChecked: data.publisherChecked, chosenByAuthor: data.chosenByAuthor, lastErrorCode: data.problem },
+        });
+    },
+    /** A look did not find it. The row stays; one the author turned off stays that. */
+    async gone(db: Db, workspaceId: string, id: string, problem: FindProblem): Promise<void> {
+        await db.toolConnection.updateMany({ where: { workspaceId, id, state: { not: 'OFF' } }, data: { state: 'NOT_FOUND', lastErrorCode: problem } });
+        await db.toolConnection.updateMany({ where: { workspaceId, id, state: 'OFF' }, data: { lastErrorCode: problem } });
+    },
+    async setState(db: Db, workspaceId: string, id: string, data: { state: ConnectionState; chosenByAuthor?: true }): Promise<void> {
+        await db.toolConnection.updateMany({ where: { workspaceId, id }, data: { state: data.state, chosenByAuthor: data.chosenByAuthor } });
+    },
+    /** What the author typed and nobody ever found: it stands for no program, so the next choice takes its place. */
+    async forgetUnseenChoices(db: Db, workspaceId: string, tool: Tool, keep: string | null): Promise<void> {
+        await db.toolConnection.deleteMany({ where: { workspaceId, tool, chosenByAuthor: true, lastSeenAt: null, ...(keep ? { id: { not: keep } } : {}) } });
+    },
+    /** One of those, by name. False for a program that was ever there: that is never deleted. */
+    async forgetUnseen(db: Db, workspaceId: string, id: string): Promise<boolean> {
+        const r = await db.toolConnection.deleteMany({ where: { workspaceId, id, lastSeenAt: null } });
+        return r.count === 1;
+    },
+};
+export interface HowFound {
+    foundBy: FoundBy;
+    publisherChecked: boolean;
+    chosenByAuthor: boolean;
+    problem: FindProblem | null;
+}
+
+// ─── The look for them (13.4) ──────────────────────────────────────
+
+const LOOK_SELECT = { status: true, askedAt: true, finishedAt: true, notes: true } as const;
+export type ToolLookRow = Prisma.ToolLookGetPayload<{ select: typeof LOOK_SELECT }>;
+
+export const ToolLookRepository = {
+    async find(db: Db, workspaceId: string): Promise<ToolLookRow | null> {
+        return db.toolLook.findUnique({ where: { workspaceId }, select: LOOK_SELECT });
+    },
+    /** One more is wanted. When the last one ended, and what it said, stays until this one ends. */
+    async ask(db: Db, workspaceId: string, at: Date): Promise<void> {
+        await db.toolLook.upsert({ where: { workspaceId }, create: { workspaceId, status: 'QUEUED', askedAt: at }, update: { status: 'QUEUED', askedAt: at } });
+    },
+    /** Only while it is still this asking's turn: one that was asked for meanwhile stays open. */
+    async turn(db: Db, workspaceId: string, askedAt: Date, status: Exclude<LookStatus, 'DONE' | 'QUEUED'>): Promise<void> {
+        await db.toolLook.updateMany({ where: { workspaceId, askedAt }, data: { status } });
+    },
+    async done(db: Db, workspaceId: string, askedAt: Date, at: Date, notes: readonly LookNote[]): Promise<void> {
+        await db.toolLook.updateMany({ where: { workspaceId, askedAt }, data: { status: 'DONE', finishedAt: at, notes: [...notes] } });
     },
 };
 
 // ─── Linked projects ───────────────────────────────────────────────
 
-const LINK_SELECT = { id: true, bookId: true, connectionId: true, tool: true, rootPath: true, rootKey: true, projectFileId: true, engineVersion: true, state: true, filesAllowed: true, bibleAllowed: true, bibleWrittenAt: true, createdAt: true } as const;
+const LINK_SELECT = { id: true, bookId: true, connectionId: true, tool: true, rootPath: true, rootKey: true, projectFileId: true, engineVersion: true, state: true, filesAllowed: true, bibleAllowed: true, bibleWrittenAt: true, checkpointRoot: true, filesTrusted: true, versionControl: true, versionControlReadAt: true, createdAt: true } as const;
 export type GameProjectLinkRow = Prisma.GameProjectLinkGetPayload<{ select: typeof LINK_SELECT }>;
 
 export const GameProjectLinkRepository = {
@@ -107,12 +186,35 @@ export const GameProjectLinkRepository = {
         return db.gameProjectLink.findMany({ where: { workspaceId, state: { not: 'UNLINKED' } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take, select: LINK_SELECT });
     },
     /** What the author allows in the project's own folder. */
-    async allow(db: Db, workspaceId: string, bookId: string, id: string, data: { filesAllowed: boolean; bibleAllowed: boolean }): Promise<boolean> {
-        const r = await db.gameProjectLink.updateMany({ where: { workspaceId, bookId, id, state: { not: 'UNLINKED' } }, data: { filesAllowed: data.filesAllowed, bibleAllowed: data.bibleAllowed } });
+    async allow(db: Db, workspaceId: string, bookId: string, id: string, data: { filesAllowed: boolean; bibleAllowed: boolean; /** Left out: it stays as it is. */ filesTrusted?: boolean }): Promise<boolean> {
+        const { filesAllowed, bibleAllowed, filesTrusted } = data;
+        const r = await db.gameProjectLink.updateMany({ where: { workspaceId, bookId, id, state: { not: 'UNLINKED' } }, data: { filesAllowed, bibleAllowed, filesTrusted } });
         return r.count === 1;
     },
     async bibleWritten(db: Db, workspaceId: string, id: string, at: Date): Promise<void> {
         await db.gameProjectLink.updateMany({ where: { workspaceId, id }, data: { bibleWrittenAt: at } });
+    },
+    /** Where the next copies go; null: the app's own data. The ones there are stay where they are, and say so themselves. */
+    async keepCopiesIn(db: Db, workspaceId: string, bookId: string, id: string, checkpointRoot: string | null): Promise<boolean> {
+        const r = await db.gameProjectLink.updateMany({ where: { workspaceId, bookId, id, state: { not: 'UNLINKED' } }, data: { checkpointRoot } });
+        return r.count === 1;
+    },
+    /** Every link of these, let go or not, in id order: whose copies the host still looks after. */
+    async listByIds(db: Db, workspaceId: string, ids: readonly string[]): Promise<GameProjectLinkRow[]> {
+        return db.gameProjectLink.findMany({ where: { workspaceId, id: { in: [...ids] } }, orderBy: { id: 'asc' }, take: ids.length, select: LINK_SELECT });
+    },
+    /** Links that were let go while a rollback of theirs was cut off. */
+    async letGoMidway(db: Db, workspaceId: string, take: number): Promise<GameProjectLinkRow[]> {
+        return db.gameProjectLink.findMany({ where: { workspaceId, state: 'UNLINKED', checkpoints: { some: { rollbackState: { in: ['RUNNING', 'UNFINISHED'] } } } }, orderBy: { id: 'asc' }, take, select: LINK_SELECT });
+    },
+    /** The folders a book's links name for their copies, a page in id order: what a purge has to clear beside the app data. */
+    async chosenRoots(db: Db, workspaceId: string, bookId: string, after: string, take: number): Promise<Array<{ id: string; checkpointRoot: string | null }>> {
+        return db.gameProjectLink.findMany({ where: { workspaceId, bookId, checkpointRoot: { not: null }, id: { gt: after } }, orderBy: { id: 'asc' }, take, select: { id: true, checkpointRoot: true } });
+    },
+    /** What the host read of its version control. Only while the author's answer is the one it was read under. */
+    async versionControlRead(db: Db, workspaceId: string, id: string, data: { filesTrusted: boolean; versionControl: string; at: Date }): Promise<boolean> {
+        const r = await db.gameProjectLink.updateMany({ where: { workspaceId, id, state: { not: 'UNLINKED' }, filesTrusted: data.filesTrusted }, data: { versionControl: data.versionControl, versionControlReadAt: data.at } });
+        return r.count === 1;
     },
     async unlink(db: Db, workspaceId: string, bookId: string, id: string): Promise<boolean> {
         const r = await db.gameProjectLink.updateMany({ where: { workspaceId, bookId, id, state: { not: 'UNLINKED' } }, data: { state: 'UNLINKED' } });
@@ -129,6 +231,13 @@ export const GameDocumentRepository = {
     /** The newest of its kind (and level), without its body. */
     async newest(db: Db, workspaceId: string, bookId: string, kind: DocumentKind, levelElementId: string | null): Promise<GameDocumentMeta | null> {
         return db.gameDocument.findFirst({ where: { workspaceId, bookId, kind, levelElementId }, orderBy: [{ number: 'desc' }], select: DOCUMENT_SELECT });
+    },
+    /** The same, with its text: decrypted, and up to `TOOL_JSON_MAX_CHARS` long, so only one is ever read. */
+    async newestWithBody(db: Db, workspaceId: string, bookId: string, kind: DocumentKind, levelElementId: string | null): Promise<(GameDocumentMeta & { body: string }) | null> {
+        return db.gameDocument.findFirst({ where: { workspaceId, bookId, kind, levelElementId }, orderBy: [{ number: 'desc' }], select: { ...DOCUMENT_SELECT, body: true } });
+    },
+    async findWithBody(db: Db, workspaceId: string, bookId: string, id: string): Promise<(GameDocumentMeta & { body: string }) | null> {
+        return db.gameDocument.findFirst({ where: { workspaceId, bookId, id }, select: { ...DOCUMENT_SELECT, body: true } });
     },
     async findMeta(db: Db, workspaceId: string, bookId: string, id: string): Promise<GameDocumentMeta | null> {
         return db.gameDocument.findFirst({ where: { workspaceId, bookId, id }, select: DOCUMENT_SELECT });
@@ -167,15 +276,27 @@ export const AgentRunRepository = {
     async create(
         db: Db,
         workspaceId: string,
-        data: { bookId: string; projectLinkId: string; specDocumentId: string | null; goal: string | null; catalogueVersion: number; maxCalls: number; maxMinutes: number; requestedById: string },
+        data: { bookId: string; projectLinkId: string; specDocumentId: string | null; goal: string | null; asked: RunAsked | null; catalogueVersion: number; maxCalls: number; maxMinutes: number; requestedById: string },
     ): Promise<AgentRunRow> {
         return db.agentRun.create({
-            data: { workspaceId, bookId: data.bookId, projectLinkId: data.projectLinkId, specDocumentId: data.specDocumentId, goal: data.goal, catalogueVersion: data.catalogueVersion, maxCalls: data.maxCalls, maxMinutes: data.maxMinutes, requestedById: data.requestedById },
+            data: { workspaceId, bookId: data.bookId, projectLinkId: data.projectLinkId, specDocumentId: data.specDocumentId, goal: data.goal, asked: data.asked ?? undefined, catalogueVersion: data.catalogueVersion, maxCalls: data.maxCalls, maxMinutes: data.maxMinutes, requestedById: data.requestedById },
             select: RUN_SELECT,
         });
     },
     async find(db: Db, workspaceId: string, id: string): Promise<AgentRunRow | null> {
         return db.agentRun.findFirst({ where: { workspaceId, id }, select: RUN_SELECT });
+    },
+    /** What the author asked it for (14.3), as it is stored: read on its own, since a list of runs has no use for it. */
+    async askedOf(db: Db, workspaceId: string, id: string): Promise<unknown> {
+        return (await db.agentRun.findFirst({ where: { workspaceId, id }, select: { asked: true } }))?.asked ?? null;
+    },
+    /** The newest run on this project that was asked to build this level. */
+    async newestForLevel(db: Db, workspaceId: string, bookId: string, projectLinkId: string, levelId: string): Promise<AgentRunRow | null> {
+        return db.agentRun.findFirst({ where: { workspaceId, bookId, projectLinkId, asked: { path: ['levelId'], equals: levelId } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: RUN_SELECT });
+    },
+    /** The newest run on this project that was asked to make a version of this asset ready. */
+    async newestForAsset(db: Db, workspaceId: string, bookId: string, projectLinkId: string, assetId: string): Promise<AgentRunRow | null> {
+        return db.agentRun.findFirst({ where: { workspaceId, bookId, projectLinkId, asked: { path: ['assetId'], equals: assetId } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: RUN_SELECT });
     },
     async findInBook(db: Db, workspaceId: string, bookId: string, id: string): Promise<AgentRunRow | null> {
         return db.agentRun.findFirst({ where: { workspaceId, bookId, id }, select: RUN_SELECT });
@@ -264,6 +385,8 @@ const CALL_LINE_SELECT = {
     errorCode: true,
     verdict: true,
     checkpointId: true,
+    checkpointFiles: true,
+    checkpointBytes: true,
     createdAt: true,
     intendedAt: true,
     settledAt: true,
@@ -287,6 +410,10 @@ export interface CallWrite {
     status: Extract<CallStatus, 'PROPOSED' | 'APPROVED' | 'REFUSED'>;
     errorCode: string | null;
     settledAt: Date | null;
+    /** What a copy of the project was measured to hold; none: it needs none, or it was refused. */
+    checkpoint?: { files: number; bytes: bigint } | null;
+    /** Why there can be no copy, for a call that is refused as it is planned. */
+    result?: string | null;
 }
 
 export const AgentToolCallRepository = {
@@ -308,6 +435,9 @@ export const AgentToolCallRepository = {
                 status: data.status,
                 errorCode: data.errorCode,
                 settledAt: data.settledAt,
+                checkpointFiles: data.checkpoint?.files ?? null,
+                checkpointBytes: data.checkpoint?.bytes ?? null,
+                result: data.result ?? null,
             },
             select: CALL_SELECT,
         });
@@ -350,6 +480,11 @@ export const AgentToolCallRepository = {
     },
     async refuse(db: Db, workspaceId: string, id: string, errorCode: string, at: Date): Promise<boolean> {
         const r = await db.agentToolCall.updateMany({ where: { workspaceId, id, status: { in: ['PROPOSED', 'APPROVED'] } }, data: { status: 'REFUSED', errorCode, settledAt: at } });
+        return r.count === 1;
+    },
+    /** No copy could be kept, so it was not sent. `result`: why, in numbers and names for the author. */
+    async refuseWithoutCopy(db: Db, workspaceId: string, id: string, errorCode: string, at: Date, result: string): Promise<boolean> {
+        const r = await db.agentToolCall.updateMany({ where: { workspaceId, id, status: { in: ['PROPOSED', 'APPROVED'] } }, data: { status: 'REFUSED', errorCode, settledAt: at, result } });
         return r.count === 1;
     },
     /** Every open plan of a run that is over: none of them was sent. */
@@ -417,5 +552,175 @@ export const ToolApprovalRepository = {
     async use(db: Db, workspaceId: string, id: string, at: Date): Promise<boolean> {
         const r = await db.toolApproval.updateMany({ where: { workspaceId, id, scope: 'CALL', decision: 'APPROVED', usedAt: null }, data: { usedAt: at } });
         return r.count === 1;
+    },
+};
+
+// ─── Checkpoints (13.3) ────────────────────────────────────────────
+
+const CHECKPOINT_SELECT = {
+    id: true,
+    bookId: true,
+    projectLinkId: true,
+    runId: true,
+    kind: true,
+    storeRoot: true,
+    vcsBase: true,
+    manifest: true,
+    files: true,
+    bytes: true,
+    state: true,
+    why: true,
+    createdAt: true,
+    verifiedAt: true,
+    rolledBackAt: true,
+    rollbackState: true,
+    rollback: true,
+    rollbackById: true,
+    rollbackAt: true,
+} as const;
+export type ProjectCheckpointRow = Prisma.ProjectCheckpointGetPayload<{ select: typeof CHECKPOINT_SELECT }>;
+
+/** What the store says of a copy that is whole. */
+export interface CheckpointFacts {
+    state: 'READY' | 'ROLLED_BACK';
+    manifestSha256: string;
+    /** The commit it leans on; null: everything is in the copies. */
+    vcsBase: string | null;
+    files: number;
+    bytes: bigint;
+    verifiedAt: Date;
+    rolledBackAt: Date | null;
+}
+/** States a copy can still be changed from. */
+const STANDING = ['WRITING', 'READY', 'ROLLED_BACK'];
+
+export const ProjectCheckpointRepository = {
+    /** Before the first byte is copied, so that a copy that was cut off is known. */
+    async create(db: Db, workspaceId: string, data: { id: string; bookId: string; projectLinkId: string; runId: string; kind: CheckpointKind; storeRoot: string | null; vcsKind: string; createdAt: Date }): Promise<void> {
+        await db.projectCheckpoint.create({
+            data: { workspaceId, id: data.id, bookId: data.bookId, projectLinkId: data.projectLinkId, runId: data.runId, kind: data.kind, storeRoot: data.storeRoot, vcsKind: data.vcsKind, createdAt: data.createdAt },
+            select: { id: true },
+        });
+    },
+    async find(db: Db, workspaceId: string, id: string): Promise<ProjectCheckpointRow | null> {
+        return db.projectCheckpoint.findFirst({ where: { workspaceId, id }, select: CHECKPOINT_SELECT });
+    },
+    /** A run's copies, newest first; `take` rows. */
+    async listForRun(db: Db, workspaceId: string, runId: string, take: number): Promise<ProjectCheckpointRow[]> {
+        return db.projectCheckpoint.findMany({ where: { workspaceId, runId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take, select: CHECKPOINT_SELECT });
+    },
+    /** It is whole, or what the store says of it has changed. */
+    async mirror(db: Db, workspaceId: string, id: string, facts: CheckpointFacts): Promise<boolean> {
+        const r = await db.projectCheckpoint.updateMany({
+            where: { workspaceId, id, state: { in: STANDING } },
+            data: { state: facts.state, manifestSha256: facts.manifestSha256, vcsBase: facts.vcsBase, files: facts.files, bytes: facts.bytes, verifiedAt: facts.verifiedAt, rolledBackAt: facts.rolledBackAt },
+        });
+        return r.count === 1;
+    },
+    /** No copy after all. */
+    async giveUp(db: Db, workspaceId: string, id: string, why: string): Promise<boolean> {
+        const r = await db.projectCheckpoint.updateMany({ where: { workspaceId, id, state: { in: STANDING } }, data: { state: 'INCOMPLETE', why, files: 0, bytes: 0 } });
+        return r.count === 1;
+    },
+    /** What the batch changed. */
+    async seen(db: Db, workspaceId: string, id: string, manifest: string): Promise<boolean> {
+        const r = await db.projectCheckpoint.updateMany({ where: { workspaceId, id, state: { in: STANDING } }, data: { manifest } });
+        return r.count === 1;
+    },
+    /** The copy is gone, and with it every path here. */
+    async pruned(db: Db, workspaceId: string, ids: readonly string[]): Promise<number> {
+        const r = await db.projectCheckpoint.updateMany({
+            where: { workspaceId, id: { in: [...ids] }, state: { in: ['READY', 'ROLLED_BACK'] } },
+            data: { state: 'PRUNED', manifest: null, files: 0, bytes: 0, rollbackState: null, rollback: null, rollbackAt: null },
+        });
+        return r.count;
+    },
+    /** From one of these states of a rollback (null: none was asked for) to another. */
+    async rollback(db: Db, workspaceId: string, id: string, data: { from: ReadonlyArray<RollbackState | null>; to: RollbackState; rollback: string | null; at: Date; byId?: string }): Promise<boolean> {
+        const states = data.from.filter((s) => s !== null);
+        const r = await db.projectCheckpoint.updateMany({
+            where: { workspaceId, id, OR: [...(states.length > 0 ? [{ rollbackState: { in: states } }] : []), ...(data.from.includes(null) ? [{ rollbackState: null }] : [])] },
+            data: { rollbackState: data.to, rollback: data.rollback, rollbackAt: data.at, rollbackById: data.byId },
+        });
+        return r.count === 1;
+    },
+    /** The rollback of this project that stands in the way of everything else; one at most (the partial unique index). */
+    async openRollback(db: Db, workspaceId: string, projectLinkId: string): Promise<ProjectCheckpointRow | null> {
+        return db.projectCheckpoint.findFirst({ where: { workspaceId, projectLinkId, rollbackState: { in: [...OPEN_ROLLBACK_STATES] } }, select: CHECKPOINT_SELECT });
+    },
+    /** A project's copies that something was under way with, or that exist: what the host brings up to the disk. Newest first. */
+    async listStanding(db: Db, workspaceId: string, projectLinkId: string, take: number): Promise<ProjectCheckpointRow[]> {
+        return db.projectCheckpoint.findMany({ where: { workspaceId, projectLinkId, state: { in: STANDING } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take, select: CHECKPOINT_SELECT });
+    },
+    /** The folders a book's copies were put in that an author had chosen, a page in id order (for the purges). */
+    async chosenRoots(db: Db, workspaceId: string, bookId: string, after: string, take: number): Promise<Array<{ id: string; projectLinkId: string; storeRoot: string | null }>> {
+        return db.projectCheckpoint.findMany({ where: { workspaceId, bookId, storeRoot: { not: null }, id: { gt: after } }, orderBy: { id: 'asc' }, take, select: { id: true, projectLinkId: true, storeRoot: true } });
+    },
+    /** Whether a link has a copy, or ever had one: whether something was changed under it. */
+    async anyOf(db: Db, workspaceId: string, projectLinkId: string): Promise<boolean> {
+        return (await db.projectCheckpoint.findFirst({ where: { workspaceId, projectLinkId }, select: { id: true } })) !== null;
+    },
+    /** Of these, the ones that can still be gone back to, outside row-level security: ids only. One whose folder was let go cannot. */
+    async stillWaysBack(db: PrismaClient, ids: readonly string[]): Promise<string[]> {
+        const rows = await db.projectCheckpoint.findMany({ where: { id: { in: [...ids] }, state: { in: STANDING }, projectLink: { state: { not: 'UNLINKED' } } }, take: ids.length, select: { id: true } });
+        return rows.map((r) => r.id);
+    },
+    /** The projects with a copy that stands, or only those something was cut off on, outside row-level security: ids only. */
+    async projectsWithCopies(db: PrismaClient, only: 'CUT_OFF' | 'ALL', after: string, take: number): Promise<Array<{ workspaceId: string; projectLinkId: string }>> {
+        const rows = await db.projectCheckpoint.groupBy({
+            by: ['projectLinkId', 'workspaceId'],
+            where: { projectLinkId: { gt: after }, ...(only === 'ALL' ? { state: { in: STANDING } } : { OR: [{ state: 'WRITING' }, { rollbackState: { in: ['RUNNING', 'UNFINISHED'] } }] }) },
+            orderBy: { projectLinkId: 'asc' },
+            take,
+        });
+        return rows.map(({ workspaceId, projectLinkId }) => ({ workspaceId, projectLinkId }));
+    },
+};
+
+// ─── Receipts (13.3; written from 14.1 on) ─────────────────────────
+
+/** What was put there: a document, or a version of an asset. The database holds one id, the one of its kind. */
+export type ReceiptSubject = { subject: DocumentKind; documentId: string } | { subject: 'ASSET_VERSION'; assetVersionId: string };
+
+export const EngineReceiptRepository = {
+    async create(
+        db: Db,
+        workspaceId: string,
+        data: { bookId: string; projectLinkId: string; toolCallId: string; enginePath: string; settingsSha256: string | null; measured: Readonly<Record<string, number | readonly number[]>> | null; verdict: Verdict; stateSha256: string } & ReceiptSubject,
+    ): Promise<{ id: string }> {
+        return db.engineReceipt.create({
+            data: {
+                workspaceId,
+                bookId: data.bookId,
+                projectLinkId: data.projectLinkId,
+                toolCallId: data.toolCallId,
+                subject: data.subject,
+                documentId: data.subject === 'ASSET_VERSION' ? null : data.documentId,
+                assetVersionId: data.subject === 'ASSET_VERSION' ? data.assetVersionId : null,
+                enginePath: data.enginePath,
+                settingsSha256: data.settingsSha256,
+                measured: data.measured ? Object.fromEntries(Object.entries(data.measured).map(([k, v]) => [k, typeof v === 'number' ? v : [...v]])) : undefined,
+                verdict: data.verdict,
+                stateSha256: data.stateSha256,
+            },
+            select: { id: true },
+        });
+    },
+    /** The last build of one level in one project that was not taken back (14.3). */
+    async newestOfLevel(db: Db, workspaceId: string, bookId: string, projectLinkId: string, levelElementId: string): Promise<{ id: string; enginePath: string; measured: unknown } | null> {
+        return db.engineReceipt.findFirst({ where: { workspaceId, bookId, projectLinkId, subject: 'LAYOUT', rolledBackAt: null, document: { levelElementId } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, enginePath: true, measured: true } });
+    },
+    /** The same for the page: when, from which number, and whether it was read back whole. */
+    async lastBuiltOfLevel(db: Db, workspaceId: string, bookId: string, projectLinkId: string, levelElementId: string): Promise<{ enginePath: string; verdict: string; createdAt: Date; document: { number: number } | null } | null> {
+        return db.engineReceipt.findFirst({ where: { workspaceId, bookId, projectLinkId, subject: 'LAYOUT', rolledBackAt: null, document: { levelElementId } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { enginePath: true, verdict: true, createdAt: true, document: { select: { number: true } } } });
+    },
+    /** Where the levels of a project were built, newest first; `take` rows. */
+    async levelPlaces(db: Db, workspaceId: string, bookId: string, projectLinkId: string, take: number): Promise<{ enginePath: string; document: { levelElementId: string | null } | null }[]> {
+        return db.engineReceipt.findMany({ where: { workspaceId, bookId, projectLinkId, subject: 'LAYOUT', rolledBackAt: null }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take, select: { enginePath: true, document: { select: { levelElementId: true } } } });
+    },
+    /** Every receipt of the batches sent under this copy: what they say is in the engine is not there any more. */
+    async rolledBack(db: Db, workspaceId: string, checkpointId: string, at: Date): Promise<number> {
+        const r = await db.engineReceipt.updateMany({ where: { workspaceId, rolledBackAt: null, toolCall: { checkpointId } }, data: { rolledBackAt: at } });
+        return r.count;
     },
 };

@@ -205,12 +205,30 @@ const CLASSIFIED: Record<string, Classification> = {
 
     // A game's engine work (13.2).
     ToolConnection: { left: 'engineConnections' },
+    ToolLook: { internal: 'When this computer was last looked through for tools (13.4), in codes: it says nothing of the author’s work.' },
     GameProjectLink: { left: 'engineConnections' },
     GameDocument: { read: ['book.gameDocuments'] },
     AgentRun: { read: ['book.agentRuns'] },
     AgentStep: { read: ['book.agentSteps'] },
     AgentToolCall: { read: ['book.agentToolCalls'] },
     ToolApproval: { read: ['book.toolApprovals'] },
+    // A game's assets (14.1).
+    GameAsset: { read: ['book.gameAssets'] },
+    GameAssetVersion: { read: ['book.gameAssetVersions'] },
+    // A game's milestones (12.9). The version each recorded is an ExportSnapshot, left out with the exports' files.
+    GameMilestone: { read: ['book.gameMilestones'] },
+    ProjectCheckpoint: { left: 'engineConnections' },
+    EngineReceipt: { read: ['book.engineReceipts'] },
+    // The evidence room (17.1, D82): what an author recorded of a game they studied is left out of EVERY copy, this one
+    // included, and the README says so. No reader names one of these tables.
+    EvidenceStudy: { left: 'evidence' },
+    EvidenceDeclaration: { left: 'evidence' },
+    EvidenceUnit: { left: 'evidence' },
+    EvidenceItem: { left: 'evidence' },
+    EvidenceClaim: { left: 'evidence' },
+    EvidenceCitation: { left: 'evidence' },
+    EvidenceRun: { left: 'evidence' },
+    EvidenceKey: { left: 'evidence' },
 
     // The platform's own bookkeeping.
     JobCursor: { internal: 'A background job’s place in its round of workspaces.' },

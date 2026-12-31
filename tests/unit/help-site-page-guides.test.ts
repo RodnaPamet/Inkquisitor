@@ -25,6 +25,8 @@ interface Guide {
     guide: string;
     /** A phrase the guide must contain: how the page is named in the product. */
     names: string;
+    /** A page that is another page for a game (12.9): the game's own guide, held the same way. */
+    forAGame?: { guide: string; names: string };
 }
 
 const W = '/w/[workspaceSlug]';
@@ -61,11 +63,12 @@ const PAGE_GUIDES: Readonly<Record<string, Guide>> = {
     [`${B}/facts`]: { guide: 'docs/user/sources-and-facts.md', names: 'Deciding facts' },
     [`${B}/continuity`]: { guide: 'docs/user/continuity.md', names: '**Continuity** page' },
     [`${B}/interrogate`]: { guide: 'docs/user/interrogate.md', names: '**Interrogate** page' },
-    [`${B}/readiness`]: { guide: 'docs/user/readiness.md', names: 'Readiness' },
+    [`${B}/readiness`]: { guide: 'docs/user/readiness.md', names: 'Readiness', forAGame: { guide: 'docs/user/how-to/game-readiness.md', names: "A game's **Readiness** page" } },
     [`${B}/materials`]: { guide: 'docs/user/materials.md', names: 'Materials' },
     [`${B}/exports`]: { guide: 'docs/user/exports.md', names: 'Exports' },
     [`${B}/comments`]: { guide: 'docs/user/collaboration.md', names: '## Comments' },
     [`${B}/sharing`]: { guide: 'docs/user/sharing.md', names: 'Making a link' },
+    [`${B}/structure`]: { guide: 'docs/user/how-to/game-structure.md', names: '**Does it hang together** page' },
 };
 
 const EXEMPT: Readonly<Record<string, string>> = {
@@ -79,6 +82,8 @@ const EXEMPT: Readonly<Record<string, string>> = {
     [`${W}/settings/prose-review`]: 'an internal review of the prose checks for the operator, off in production; not an author feature',
     [`${W}/settings/operations`]: 'operator-only; not a customer page: the switch for the nightly injection red-team, a 404 in every workspace but the operator\'s',
     [`${B}/engine`]: 'the desktop application\'s, and not released (Phase 13.2): a 404 in the hosted service, which this help site is for; its guide comes with the first real tool',
+    [`${W}/settings/tools`]: 'the desktop application\'s, and not released (Phase 13.4): a 404 in the hosted service; its guide comes with the first real tool',
+    [`${B}/assets`]: 'the desktop application\'s, and not released (Phase 14.1): a 404 in the hosted service, as the Engine page is; its guide comes with the first real tool',
     '/dev/kitchen-sink': 'a development page of the interface parts, a 404 in production',
 };
 
@@ -122,9 +127,11 @@ describe('every app page has a help guide, or a reason it needs none', () => {
     it("each guide is published and still names its page", () => {
         const published: string[] = stage.publishedDocs(stage.readManifest(), stage.listRepoFolder);
         const problems: string[] = [];
-        for (const [page, { guide, names }] of Object.entries(PAGE_GUIDES)) {
-            if (!published.includes(guide)) problems.push(`${page}: ${guide} is not published`);
-            else if (!read(guide).includes(names)) problems.push(`${page}: ${guide} no longer says "${names}"`);
+        for (const [page, entry] of Object.entries(PAGE_GUIDES)) {
+            for (const { guide, names } of [entry, ...(entry.forAGame ? [entry.forAGame] : [])]) {
+                if (!published.includes(guide)) problems.push(`${page}: ${guide} is not published`);
+                else if (!read(guide).includes(names)) problems.push(`${page}: ${guide} no longer says "${names}"`);
+            }
         }
         expect(problems).toEqual([]);
     });

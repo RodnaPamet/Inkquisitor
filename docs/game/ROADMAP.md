@@ -56,6 +56,15 @@ Not proven: anything on Windows or macOS, and anything in Unreal, Unity or Maya.
 | Q29 | What does the exported spec hold by default? | Names, numbers and player text. Design prose is off until asked, and the app says so at the first export |
 | D77, D78, D80; Q14, Q24, Q25, Q31 | How strict is the broker? | A plan and an approval before each write. Undo copies for 14 days or 20 GB, the newest five always. A write is refused with no current engine record, a read is marked. Perforce is detected only. Full members alone start a run. The Blender runner is public under the GPL, the other bridges under MIT |
 
+Later the same day, four more (the second and third are the owner's own choice, not the recommended one):
+
+| Question | Decided |
+|---|---|
+| The eight licences an asset may come under (`licences.json`, 14.1) | Reviewed and accepted on 29 December 2026. The non-commercial one and the one that leaves out the EU stay blocked |
+| Share-alike and no-derivatives licences | Share-alike (CC BY-SA) may be approved, after the page has said plainly that a changed copy of the asset may have to carry the same licence and the author has said yes to that. No-derivatives stays blocked |
+| How long does a yes to a change last? | 60 minutes, once, and never for a project that changed meanwhile |
+| Which plans export a game's spec? | Author and Pro (`EXPORTS_ALL`), as every other paid export |
+
 The rest have a default that stands until the owner says otherwise, confirmed when the subphase that needs it starts.
 
 **Three letters and three accounts in the first week.** They are slower than the code. The texts and where each stands are in [`letters/`](letters/README.md) and [`accounts.md`](accounts.md):
@@ -198,9 +207,19 @@ The prompts name these and do not repeat them. `docs/ROADMAP.md` section 3 appli
 | H9 | Version drift: an unknown tool version is refused in words |
 | H10 | Hostile text from a tool (a name, a log, an error) reaches no prompt unfenced and no log |
 | H11 | Which engine records are stale |
-| H12 | Which folder with code no guard reads |
+| H12 | Which folder with code no guard reads, and which language or package list no security check reads |
 | H13 | Which new check is ready to become required, and how near each job is to its time limit |
 | H14 | "Report what you could not verify." |
+
+**THE SECURITY CHECKS COVER WHAT WE ADD** (the owner's word, 29 December 2026). A pull request that brings a new language, a new package list or a new program into the repository brings its security check too, in the same pull request, inside a check the ruleset already requires (`Security`, `CodeQL`), so nothing merges past it. A code scan for the language; an audit of the package list for known vulnerabilities; the secret scan reads every file already. A check is only ever added. Where a scan is not possible, the pull request says so in words.
+
+| What comes in | Its check | Subphase |
+|---|---|---|
+| Python in `bridges/` | CodeQL (built, #226); the package audit in `Security` | 14.2 |
+| The desktop application's own packages, Electron among them | `npm audit` over its lock in `Security` | 11.5 |
+| C++ in `bridges/unreal/` | CodeQL `c-cpp` with no build | 15.1, or the first subphase that adds C++ |
+| C# in `bridges/unity/` | CodeQL `csharp` with no build; the audit of any NuGet package | 16.2 |
+| Python in `bridges/maya/` | Its lock joins the package audit | 18.1 |
 
 **LICENCES OF FOLDERS (D80).** The product stays under its own licence. `bridges/blender/` is GPL-3.0-or-later, because it uses Blender's Python interface, and it runs as a separate process that shares only files. `bridges/unreal/`, `bridges/unity/` and `bridges/maya/` are MIT, because they land in other people's projects. The list of such folders is closed and a guard holds it.
 
@@ -212,7 +231,7 @@ The prompts name these and do not repeat them. `docs/ROADMAP.md` section 3 appli
 
 ## How the house rules hold
 
-These wordings take effect with the decision named, not before. D68, D75, D77, D78 and D80 are decided; what they add already stands in `docs/ROADMAP.md` section 3. The rest are **proposed**.
+These wordings take effect with the decision named, not before. D68, D75, D77, D78, D80 and D84 are decided; what they add already stands in `docs/ROADMAP.md`, sections 2 and 3. The rest are **proposed**.
 
 | Rule or decision | What it has to say as well | Decision |
 |---|---|---|
@@ -363,7 +382,7 @@ At most three lanes: **app** (11), **bible** (12, 17), **tools** (13 to 16). If 
 | [12.H](phases/12-game-bible.md) | Harden Phase 12 | 12.1 to 12.10. For the first release, run it over 12.1 to 12.5 and what they touch, and run it again when the rest has landed | — |
 | [13.1](phases/13-tool-broker.md) | The adapter contract, the effect classes and the fake tool | 10.1 | — |
 | [13.2](phases/13-tool-broker.md) | The tool host, approvals and the audit trail | 13.1, 10.3 | Two PRs |
-| [13.3](phases/13-tool-broker.md) | Checkpoints and rollback | 13.1, and 13.2 for the run, the project row and the tool host | Two PRs |
+| [13.3](phases/13-tool-broker.md) | Checkpoints and rollback | 13.1, and 13.2 for the run, the project row and the tool host | Three PRs |
 | [13.4](phases/13-tool-broker.md) | Find the tools and say so in words | 13.1, and 13.2 for the rows and the tool host | — |
 | [13.5](phases/13-tool-broker.md) | The tool loop and its harness | 13.2, 13.3, 10.4 | Paid, Two PRs |
 | [13.6](phases/13-tool-broker.md) | The protocol client and the version-control reader | 13.2 | — |
@@ -383,7 +402,7 @@ At most three lanes: **app** (11), **bible** (12, 17), **tools** (13 to 16). If 
 | [15.6](phases/15-unreal.md) | Tests, pictures and a build that starts | 15.2, 15.3, 14.4; 15.5's first pull request where the project has C++ | Real, Two PRs |
 | [15.7](phases/15-unreal.md) | A small loop you can play: pick up, open, talk, finish, end, save | 12.7, 12.9, 15.4 with its script, 15.6, and 15.5's first pull request (its model half is not needed) | Real, Two PRs |
 | [15.H](phases/15-unreal.md) | Harden Phase 15 | 15.1 to 15.7 | Real |
-| [16.1](phases/16-unity.md) | The spike: connect, compile, reload, test, capture | 13.6, 14.1 (MARKER_MODEL and the transform), 14.4 (its FBX export), and the owner's written acceptance of the risk (Q10) if Unity has not answered | Real |
+| [16.1](phases/16-unity.md) | The spike: connect, compile, reload, test, capture | 13.6, 14.1 (the marker model and the transform), 14.4 (its FBX export), and the owner's written acceptance of the risk (Q10) if Unity has not answered | Real |
 | [16.2](phases/16-unity.md) | The connection: our package, the author's CLI, and nothing else | 16.1, Unity's written answer, 12.9, 13.6, 15.1 (the makers' standing, the named acts) | Real, Two PRs |
 | [16.3](phases/16-unity.md) | The bible as data in the project | 16.2, 12.9, 13.3 | Real |
 | [16.4](phases/16-unity.md) | Grey levels and approved models | 16.3, 14.3, 14.4 | Real, Two PRs |

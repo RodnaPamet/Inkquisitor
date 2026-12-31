@@ -10,7 +10,7 @@ and the work is its phases, one pull request per subphase. Phase 8 (story
 patterns: dissection, a built-in catalogue, recombination, on a Tensor Logic
 engine) keeps each subphase's full prompt and its design in
 `docs/patterns/ROADMAP.md`. Phases 10–19 (the desktop application, and game
-development with Blender, Unreal, Unity and Maya; planned, nothing built) keep
+development with Blender, Unreal, Unity and Maya; being built, nothing released) keep
 theirs in `docs/game/ROADMAP.md` and `docs/game/phases/`.
 
 Inkquisitor is carved out of inflect-compliance (same owner, same licensor,
@@ -52,15 +52,18 @@ npm run build:check       # the build, failing on any warning, a Node-only proxy
 npm start                 # next start (after build)
 npm run worker            # BullMQ worker from source (tsx; loads .env then .env.local, as next dev does)
 npm run local             # the LOCAL (desktop) edition from source: web and worker, against the compose stack (10.3; its own two secrets in .env.local; a way in only with INKQUISITOR_LOCAL_TEST_LANE=1 AUTH_TEST_SIGN_IN=1 until 11.3)
-npm run tool-host         # the TOOL HOST (13.2), local edition only, beside npm run local with the same environment: the one process that starts a tool (needs FILE_STORAGE_ROOT, and the test lane until the tools are released)
+npm run tool-host         # the TOOL HOST (13.2), local edition only, beside npm run local with the same environment: the one process that starts a tool (needs FILE_STORAGE_ROOT, and the test lane until the tools are released; there the stand-in plays every tool, and -- --real-tools takes the real ones)
+npm run test:blender      # Jest, blender project (tests/blender): our Blender adapter on a real Blender 5.2 in bubblewrap (INK_BLENDER, EXPORT_BWRAP_PATH; fails without them); nightly, never in npm test
+node scripts/audit-python-locks.js   # known vulnerabilities in every package lock under bridges/ (the Security check's; pip-audit from bridges/audit.lock)
 npm run build:worker      # esbuild → dist/worker.mjs, dist/worker-healthcheck.mjs, dist/exporter.mjs, dist/exporter-healthcheck.mjs and the operator's scripts (scripts/build-worker.mjs lists them)
 npm run exporter          # the export builder from source (tsx; needs EPUBCHECK_JAR and a Chromium, EXPORT_CHROMIUM_PATH or playwright's)
 bash scripts/fetch-epubcheck.sh .tools/epubcheck   # the pinned EPUBCheck, checksum verified (needs a JRE to run)
 bash scripts/fetch-bubblewrap.sh .tools/bubblewrap   # the pinned bubblewrap the tools' sandbox runs in (CI's; set EXPORT_BWRAP_PATH to .tools/bubblewrap/usr/bin/bwrap)
-npm run game:schemas      # regenerate the committed JSON Schemas of docs/game/schemas/ (the draft game spec, 12.4) from the templates
+npm run game:schemas      # regenerate the committed JSON Schemas of docs/game/schemas/: the draft game spec (12.4) from the templates, and an asset's file (14.1)
 npm run export:goldens    # regenerate the export goldens (DOCX, EPUB) from tests/fixtures/export-golden; -- --pdf renders the PDFs too (real tools, sandboxed)
 npm run secret-scan       # scripts/detect-secrets.sh (staged files; --all for every tracked file)
 node scripts/check-lock.js   # what npm ci would run (each lock of CHECKED_LOCKS and its package.json), checked with nothing installed: CI runs it before every install
+(cd bridges/blender && ruff check . && ruff format --check . && mypy && pytest)   # the Blender runner with no Blender (the Bridges workflow; its tools from bridges/checks.lock; the real Blender: bridges/blender/README.md)
 node scripts/compare-checkout.js   # does this checkout hold every migration and LICENSE byte for byte as git stored them (the Windows checkout workflow's)
 npm run packs:evaluate    # re-run the interview packs' evaluation sets, structural records beside the packs (2.3); every committed record is a real model's, and a structural run WITHOUT -- --out <dir> replaces it beside its set (this line and every "beside" below), so a structural replay belongs under --out
 npm run packs:evaluate -- --no-packs --reconcile   # the reconcile step's sets (2.5): its structural record beside them
@@ -87,7 +90,7 @@ npm run packs:evaluate -- --prose-judge            # the prose-usefulness judge 
 npm run records:regrade   # every committed evaluation record graded again as production judges it, read-only (D104): one line a record, ids, codes and counts; -- --extra <dir> an Evals --out too; exits 0 though a record fails (read the lines), 3 on a record or gate left ungraded, and with -- --strict 1 on a production-gated record that fails to mount
 npm run prose:usefulness  # the prose checks' usefulness over the public-domain corpus: per rule, before (the frozen sample), after, and HELD OUT (the pinned figures; 5.H-b)
 npm run launch:check -- --env-file <path>   # the launch checklist: every public-launch gate PASS / FAIL / NOT RECORDED / NOT CHECKED; exits 1 until all pass (never a required check); -- --no-config judges REPO and RECORD only (the Launch check workflow); -- --write-doc regenerates docs/launch-reviews/launch-checklist.md
-npm run engine:record -- --tool <blender|maya|unity|unreal> --role <role>   # THE BY-HAND RECORD (13.1), on a computer that has the tool: drives our adapter in a throwaway project it makes, writes docs/engine-records/; no recorder exists yet
+npm run engine:record -- --tool <blender|maya|unity|unreal> --role <role>   # THE BY-HAND RECORD (13.1), on a computer that has the tool: drives our adapter in a throwaway project it makes, writes docs/engine-records/; Blender has a recorder, the others come with their adapters
 DEPLOY_TARGET=mac ENVIRONMENT=production deploy/apply.sh   # ON THE MAC MINI: preflight HEAD's commit; CONFIRM=1 applies; ACTION=rollback (docs/deployment.md)
 DEPLOY_TARGET=mac ENVIRONMENT=production deploy/check-drift.sh   # is the Mac Mini running its commit's files? (exit 1: drift)
 ENVIRONMENT=staging VM_SSH_TARGET=<user@vm> deploy/apply.sh   # the VM (later): preflight main's HEAD over SSH; CONFIRM=1 applies
@@ -115,8 +118,10 @@ the checks **Lint**, **Typecheck**, **Test** (unit, migrations, integration
 against Postgres with pgvector, built in the job from `deploy/postgres/Dockerfile`,
 and Redis; a JRE, the pinned EPUBCheck, a headless Chromium and the pinned bubblewrap with `EXPORT_TOOLS=1`, the tools sandboxed) and **Build** (app through `npm run build:check`,
 and the worker bundle), plus
-**Security** (`npm audit --omit=dev --audit-level=moderate` and the secret
-scan), **CodeQL** (javascript-typescript; the SARIF is kept as an artifact and
+**Security** (`npm audit --omit=dev --audit-level=moderate`, the secret
+scan and, 14.2, the audit of the bridges' Python locks: `scripts/audit-python-locks.js` finds every lock under `bridges/`,
+asks `pip-audit` about every package of it, those for another system too, and fails on a finding, on a package left out and
+on an outage; an exception is a line of `bridges/audit-ignored.json`, for one package, with a reason and an end date), **CodeQL** (javascript-typescript and python; the SARIF is kept as an artifact and
 `scripts/sarif-gate.js` fails the check on a high-severity security result)
 **Docker** (the app image, the Postgres image and the exporter image: build, Trivy
 CRITICAL,HIGH, ignore-unfixed; the Postgres image is smoke-tested too) and **E2E** (Playwright against the production
@@ -167,7 +172,9 @@ dispatch only, not a check; D45) runs the launch checklist's REPO and RECORD
 gates with `--no-config`, no secrets and `contents: read`
 (`tests/unit/launch-check-workflow.test.ts`). `windows-checkout.yml` (**Windows checkout**, when `.gitattributes`, a
 migration or LICENSE changes and on dispatch, not a check; 10.1) checks out on Windows with `core.autocrlf=true` and
-compares every migration with git's own blob (`tests/unit/windows-checkout-workflow.test.ts`). `local-edition.yml` (**Local**, when the
+compares every migration with git's own blob (`tests/unit/windows-checkout-workflow.test.ts`). `bridges.yml` (**Bridges**, when `bridges/`
+changes, not a check; 14.2) runs ruff, mypy and pytest over each bridge folder with no tool started, and `blender.yml` (**Blender**, not a check)
+runs `bridges/blender` in the `bpy` wheel when it changes and in the program under bubblewrap nightly, where it also runs `npm run test:blender` and leaves the night's engine record as an artifact, and its pictures as another, for a person to look at and land; a later bridge joins `bridges.yml`'s two loops. `local-edition.yml` (**Local**, when the
 edition's own files change and on dispatch, not a check; 10.3) runs `tests/local` over the production build and the integration files that
 depend on the edition in its test lane (`tests/unit/local-edition-workflow.test.ts`). `dast.yml` (**DAST**, nightly and on dispatch, not a check;
 7.H-b) boots this commit's production build on the runner's loopback, signs in through the test sign-in and runs
@@ -1109,6 +1116,243 @@ src/lib/tools/checkpoint/    → Node only: limits (the bounds), caches (what is
                                store (takeCheckpoint, finishBatch), journal (THE swap), rollback (previewRollback, rollBack,
                                resumeRollbacks), retention, others (another program's own undo copies)
 tests/unit/tools/checkpoint/, tests/helpers/{checkpoints,checkpoint-child}.ts → real folders; a death at every step
+```
+
+Phase 14.2 (the Blender runner, part one: the program and its CI; no adapter in the app yet; D77, D80) added:
+
+```
+bridges/blender/             → A PROGRAM OF ITS OWN, GPL-3.0-or-later: runner/runner.py, runner/ink/ (job, schema + blender-job-4.schema.json,
+                               glb and blend (the pre-reads), pictures, names, ops, measure (a port), run, result, commands/); tests/{unit,blender,program}; check-libs.sh
+bridges/checks.{in,lock}, bridges/blender/requirements.{in,lock} → the checkers and what the bpy wheel needs, by hash
+scripts/fetch-bpy.sh, scripts/fetch-blender.sh → Blender 5.2.6 as a wheel and as the program, pinned by SHA-256 (they move together);
+                               the program from Blender's server or, when it refuses (it answers a GitHub runner 403), one of its mirrors: one hash for all
+.github/workflows/{bridges,blender}.yml; tests/unit/{bridges,blender}-workflow.test.ts
+```
+
+Phase 13.6 (the MCP client and the version-control reader; D77, D78, Q25) added:
+
+```
+src/lib/tools/mcp-client.ts, local-fetch.ts → THE one importer of `@modelcontextprotocol/client`; the loopback-only, pinned, bounded fetch
+src/lib/tools/vcs/           → git (THE one place that starts Git, and its list), objects (blob ids and LFS pointers, ours), detect, lfs, perforce,
+                               read (`readVersionControl`: each file's standing, and where its bytes are kept), summary (types; client-safe)
+src/lib/tools/launch.ts      → `startHelper`: a small program we talk to (input, 256 KiB, no heavy place)
+prisma/migrations/20261230120000_project_version_control → GameProjectLink.filesTrusted, .versionControl (encrypted), .versionControlReadAt
+src/components/engine/VersionControlPanel.tsx; tests/unit/tools/vcs/ (git-trial: the planted programs), tests/unit/tools/mcp-client.test.ts, tests/fixtures/mcp/
+```
+
+Phase 13.4 (the programs of this computer, found and said in words; D77, D79) added:
+
+```
+prisma/migrations/20261230110000_tools_found → ToolConnection: NOT_FOUND, foundBy, publisherChecked, chosenByAuthor, lastAnswerAt; ToolLook (RLS)
+src/lib/tools/discovery/     → index (lookForTools), machine (DiscoveryHost), host (this computer), registry, signature, start, login-path, {blender,maya,unity,unreal}
+src/lib/tools/               → found-vocabulary (codes; client-safe), tools-api, launch.ts's askTool (a program asked a question)
+src/app-layer/               → tool-host/discover.ts (the job `tools-discover`), usecases/tools.ts; tool-call-steps' takeLookErrand, recordToolsFound
+src/app/{api/w/[workspaceSlug]/tools/**,w/[workspaceSlug]/settings/tools}, src/components/tools/ToolsPage.tsx; docs/game/tool-places.md
+tests/helpers/made-up-machine.ts, tests/fixtures/tool-discovery/, tests/unit/tools/discovery/; tests/integration/tools-found.test.ts
+```
+
+Phase 13.3, second part (checkpoints in a run, the rollback and its page; D78) added:
+
+```
+prisma/migrations/20261230100000_project_checkpoints → ProjectCheckpoint (a copy's row), EngineReceipt (append-only but for rolledBackAt);
+                               GameProjectLink.checkpointRoot, AgentToolCall's size of the copy and its foreign key
+src/app-layer/tool-host/     → checkpoints (THE store in the slot; resumeAll, pruneAll), rollback (the job `run-rollback`)
+src/app-layer/usecases/      → checkpoint-steps (the host's side), run-rollback (LOOK and GO_BACK), checkpoint-purge (a folder the author chose)
+src/lib/tools/               → checkpoint-view (what the page is handed; client-safe), checkpoint/version-control-slot (13.6 fills it)
+src/app/api/w/[workspaceSlug]/books/[bookId]/engine/{projects/[projectLinkId]/checkpoints,runs/[runId]/rollback}
+src/components/engine/{CopyCard,WhyRefused}.tsx; tests/integration/tool-checkpoints.test.ts
+```
+
+Phase 14.1, first part (an asset's contract, the transforms, the licences and the two asset tables; D77, D85, D87) added:
+
+```
+src/lib/game/                → transform (OUR_FRAME and each tool's), marker-model (the chiral block and the normal-map plate, as GLB bytes)
+src/lib/game/asset/          → schema (`inkquisitor-asset` v1), vocabulary, names, hash (what an approval is for), states (moves, refusals,
+                               engineVerdicts), licences.json + licences (THE dated rows), storage; docs/game/schemas/asset.schema.json (generated)
+prisma/schema/assets.prisma  → GameAsset, GameAssetVersion (manifest encrypted, append-only but for its checks and its one decision)
+src/app-layer/{usecases/game-assets,repositories/game-asset.repository,schemas/assets}.ts → no route, job or page yet (the second part)
+tests/fixtures/game/marker-places.json; tests/unit/game/asset/; tests/integration/game-assets.test.ts; tests/helpers/game-assets.ts
+```
+
+Phase 14.2, second part (Blender in the app, and the Python audit; D77, D80) added:
+
+```
+src/lib/tools/channel.ts     → ChannelAdapter: what every adapter that speaks to its tool in text shares (the fake's too); a ChannelTool is the other end
+src/lib/tools/adapters/blender/ → version (client-safe), job (our own reading of job and result), launch, run-job (THE one way a result is
+                               believed), side (commands ↔ jobs), ledger (which files are ours), check-box, recorder, index (offerBlender)
+src/lib/game/asset/          → prefilter, strict-json, picture-size, check-ids: what a GLB claims, read before anything opens it (14.1 goes on from it)
+bridges/audit.{in,lock}, bridges/audit-ignored.json, scripts/audit-python-locks.js → the Python audit of the Security check
+tests/blender/ (the Jest project `blender`), tests/unit/tools/blender/, tests/integration/{blender-host,launch-sandbox}.test.ts
+tests/helpers/{blender-tool,fake-runner,glb}.ts; tests/unit/audit-python-locks.test.ts
+```
+
+Phase 14.1, second part (the files, their checks and the Assets page; D77, D80) added:
+
+```
+src/lib/game/asset/          → prefilter (what a GLB claims, read before anything opens it) over strict-json and picture-size, check-ids,
+                               check-limits.json + check-limits (THE dated limits), ask (files asked for by path), blobs (`<app data>/projects/<bookId>/blobs/`)
+src/lib/game/asset/checks/   → worker + run (THE bounded worker), measure, surface (a port: NOTICE), facts, judge (figures → results); scripts/asset-check-worker.ts
+prisma/migrations/20261230140000_asset_files → GameAsset.ask… (encrypted), EngineReceipt.assetVersionId
+src/app-layer/               → usecases/{asset-files (what is asked),asset-file-steps (the host's side),asset-page}, tool-host/assets (`asset-file`, `asset-check`)
+src/app/api/w/[workspaceSlug]/books/[bookId]/assets/**; src/app/w/[workspaceSlug]/books/[bookId]/assets → src/components/assets/
+tests/helpers/{glb,asset-files}.ts (the hostile files); tests/integration/{asset-files,asset-routes}.test.ts; tests/local/browser/assets.spec.ts
+```
+
+Phase 14.3, first part (a level's layout, its start, its solver, its checks and the Layout tab; D77; no Blender yet) added:
+
+```
+src/lib/game/layout/         → schema (`inkquisitor-level-layout` v1), limits, start (the level as the bible has it; out of date), solve (THE
+                               solver) over geometry, space and steps, check (what is refused; `buildRefusal`), diff, edit, storage, api-client;
+                               docs/game/schemas/level-layout.schema.json (generated)
+src/app-layer/usecases/game-layouts.ts, schemas/layouts.ts → read, start or bring up to date, save, decide one proposed pin (`GameDocument` LAYOUT)
+src/app/api/w/[workspaceSlug]/books/[bookId]/elements/[elementId]/layout/{.,start,pins}; src/components/game/layout/ → LayoutTab on a LEVEL's page
+tests/helpers/{layout-checker,random-layouts,level-layouts}.ts; tests/unit/game/layout/; tests/integration/game-layouts.test.ts;
+tests/rendered/layout-tab.test.tsx; tests/local/browser/layout.spec.ts
+```
+
+Phase 13.3, last part (checkpoints lean on Git and Git LFS; D78) added:
+
+```
+src/lib/tools/checkpoint/    → version-control-slot (what the store asks), version-control (its one filling: `gitKeeper`, the marks and
+                               `sweepMarks`), copies (what a checkpoint holds, `kept.json`, `bringIn`)
+prisma/migrations/20261230180000_trust_covers_the_mark → every old yes to `filesTrusted` taken back, to be asked in the new words
+<app data>/git-marks/<checkpointId>.json → each mark of ours in an author's `.git`, written down before it is made
+tests/unit/tools/checkpoint/version-control.test.ts → real repositories: gc, amend, prune, a `.git` that went, a death at every step
+```
+
+Phase 14.3, second part (the grey level in Blender; D77, D78, D80) added:
+
+```
+bridges/blender/runner/ink/  → commands/blockout_build (`blockout.build` v2), blend (what a `.blend` opens, read from its bytes), scene, shapes, sheet
+src/lib/tools/adapters/blender/ → levels (THE plan and the comparison, pure; `LevelDesk`), side's grey level, check-level (the recorder's level)
+prisma/migrations/20261230190000_agent_run_asked → AgentRun.asked (`src/lib/tools/run-asked.ts`): what a button asked a run for
+src/app-layer/usecases/      → level-builds (the author's side), level-build-steps (the host's: the desk, the receipt, the proposed pins)
+src/app/api/w/[workspaceSlug]/books/[bookId]/elements/[elementId]/layout/builds; src/components/game/layout/BuildPanel.tsx
+tests/integration/level-builds.test.ts, tests/unit/tools/blender/level.test.ts, tests/rendered/level-build-panel.test.tsx
+```
+
+Phase 14.5 (look at a model on the Assets page; D77) added:
+
+```
+src/lib/game/asset/          → preview (THE maker: one GLB written anew as a plain `.gltf`, its `.bin` and small WebP pictures), preview-list (its
+                               list, bounds and reasons; client-safe), preview-store (where it lies; THE one reader), preview-keep (the host's writer)
+src/app-layer/usecases/asset-previews.ts → the page's side; tool-host/assets.ts: the job `asset-preview`; checks/run.ts: `showInWorker`
+src/app/api/w/[workspaceSlug]/books/[bookId]/assets/versions/[versionId]/preview/{.,[file]}
+src/components/game/{AssetViewer.tsx,viewer/{scene,views}.ts} → three.js, on demand; src/components/assets/{AssetLook,PictureBoundary}.tsx
+tests/local/browser/viewer.spec.ts (known pixels), tests/unit/game/{viewer/,asset/preview*.test.ts}, tests/integration/asset-previews.test.ts
+```
+
+Phase 12.7, first part (a game's structure checks and their page; D74; the economy is the second part) added:
+
+```
+src/lib/game/structure/      → evals/ (THE set, 136 games), vocabulary (codes, bounds; client-safe), game (what is read), graph, walk (the two
+                               walks), gates + locks (what keeps itself shut), checks (THE findings and what each check was made over), view: pure
+src/app-layer/usecases/game-structure.ts → getGameStructure (`bible.view`, a game alone, writes nothing)
+src/app/w/[workspaceSlug]/books/[bookId]/structure → src/components/game/structure/StructurePage (drawn on the server); docs/user/how-to/game-structure.md
+tests/unit/game/structure/, tests/integration/game-structure.test.ts, tests/rendered/game-structure-page.test.tsx; tests/helpers/structure-games.ts
+```
+
+Phase 12.7, second part (a game's economy; D74) added:
+
+```
+src/lib/game/economy/        → vocabulary (bounds, codes, what the page is handed; client-safe), random, odds, flows (links → what a round moves),
+                               simulate (THE rounds, all runs together, counted steps), checks (THE five findings), view: pure; api-client
+src/app-layer/usecases/game-structure.ts → getGameEconomy (`bible.view`, writes nothing); POST …/books/[bookId]/structure/economy
+src/lib/game/economy-turn.ts → playEconomyInTurn: one game's rounds at a time in a process
+src/components/game/economy/ → EconomySection (the page's one client part), EconomyChart (loaded by itself, on the chart platform)
+tests/unit/game/economy/, tests/rendered/game-economy.test.tsx; tests/helpers/economy-games.ts; the set's cases `money-01…60`
+```
+
+Phase 14.4, first part (a model made ready: normalised, cleaned, laid out, smaller versions, maps; D77, D80) added:
+
+```
+bridges/blender/runner/ink/  → commands/{transform_normalise,mesh_clean,uv_auto,mesh_lods,material_assign_maps}.py (two of them ports: NOTICE), flesh.py
+prisma/migrations/20261230230000_asset_solid → GameAsset.solid (the author's word)
+src/lib/tools/               → catalogue's `asset.prepare` and its steps; adapters/blender/assets (AssetDesk: the steps as a job, what came of it)
+src/lib/game/asset/          → prepare (what may be made ready, and why not), checks/drift (THE two-way distance), the manifest's `prepared`
+src/app-layer/               → usecases/{asset-prepare,asset-prepare-steps (the host's side)}, tool-host/prepare (files kept, and the version)
+src/app/api/w/[workspaceSlug]/books/[bookId]/assets/[assetId]/versions/[versionId]/prepare; src/components/assets/PreparePanel.tsx
+tests/blender/prepare.test.ts; tests/integration/asset-prepare.test.ts; tests/unit/{game/asset/drift,tools/blender/prepare}.test.ts
+```
+
+Phase 12.6 (the game maps; D74) added:
+
+```
+src/lib/canvas/              → map-kinds (`GAME_MAP_KINDS`, `mapsForMedium`, `GAME_MAP_DIRECTION`), place-around (where new cards go)
+src/app-layer/usecases/map-neighbours.ts, …/maps/[kind]/neighbours/[elementId] → what is one step away; `relateElements` (there and back)
+src/components/canvas/       → tldraw/{edge-looks,add-neighbours}, AddNeighboursDialog, use-map-label
+docs/user/how-to/game-maps.md; tests/{unit/canvas,integration}/game-maps.test.ts, tests/rendered/game-maps.test.tsx, tests/e2e/game-maps.spec.ts
+```
+
+Phase 14.4, second part (the collision shape, FBX, the pictures and names of each engine; D77, D80) added:
+
+```
+bridges/blender/runner/ink/  → commands/{mesh_collision,export_fbx}, exporting (names, `staged`), fbx (an FBX read from its bytes; its content hash)
+src/lib/game/asset/          → engine-pictures (THE packing for each engine, sharp), name-rules.json + name-rules (what a model is called there);
+                               the manifest's `prepared.beside` (a file made beside a GLB), blobs' `takeInOurs` (one of ours, by its hash)
+src/lib/tools/               → catalogue version 5: the step `mesh.collision`, `fbx`, and `asset.export` of an approved version
+tests/unit/game/asset/{engine-pictures,name-rules}.test.ts; bridges/blender/tests/{blender/test_engine_files,unit/test_fbx}.py
+```
+
+Phase 14.6 (bringing files in: a file, a folder, the one free library, the credits; D77, D85, D87) added:
+
+```
+src/lib/edition.ts           → `hasShell`: whether a shell (and its file dialog) stands round this process; no today
+src/lib/game/asset/intake/   → kinds (what a file is by its name; client-safe), pre-read (a picture's and a sky's claims), gltf-pack (a
+                               `.gltf` and its side files as one GLB), file-handle (a dialog's one-use handle), folder-list, errand-words
+                               (client-safe) + errands (what the page asked the host, on the disk)
+src/lib/game/asset/library/  → polyhaven (THE one module that names its hosts; what was read of its terms), index (search, the small
+                               picture), setting (on or off, on this computer), words (client-safe)
+src/lib/game/asset/          → loose-pictures (a surface's pictures as our three masters), credits (`CREDITS.md`, pure)
+src/app-layer/               → tool-host/errands (the job `asset-errand`), usecases/{asset-errands,asset-credits}
+src/app/api/w/[workspaceSlug]/{books/[bookId]/assets/{errands/**,library/pictures/[id],credits},tools/library}
+src/components/assets/BringIn.tsx; docs/user/how-to/game-bring-in-a-model.md
+tests/guards/asset-library-two-doors.test.ts; tests/helpers/asset-intake.ts (`fakeLibrary`); tests/integration/asset-bring-in.test.ts;
+tests/unit/game/asset/{intake/intake,library,credits}.test.ts
+```
+
+Phase 17.1, first part (studying a game: the words and the shapes; D81; no table, route or page yet) added:
+
+```
+src/lib/game/dissection/     → vocabulary (role kinds, moves, ties, constraints, the two orders; stored codes `game:`; imports
+                               nothing), role-kinds.json + role-kinds (THE reviewed table, loaded as the story tables are)
+                               over content-hash (its own; nothing of src/lib/patterns is imported, by any path),
+                               input-shape (a studied game as engine relations; gamePatternRule, gameFinding), evidence (the
+                               eight kinds, each locator's check, a claim's three statuses): pure and client-safe
+tests/unit/game/dissection/  → the engine's answers over invented games; the table's review; every locator's refusal
+```
+
+Phase 12.9, first pull request (a game's checklist, milestones, the design document, a novel copied into a game; D74, D77) added:
+
+```
+src/lib/game/readiness/      → vocabulary (stages, item ids, reasons; client-safe), read-model, checklist (THE items as data,
+                               `evaluateGameReadiness`; pure), milestone-changes (two specs, row by row, without `source`), storage, links, api-client
+src/lib/game/document/       → headings (OUR words of it, alone), model (`buildDesignDocument`, `SECTION_OF`: a section for every stored kind),
+                               markdown, docx, pdf: one pure model, three renderers
+prisma/schema/milestones.prisma, prisma/migrations/20261231100000_game_milestones → GameMilestone (title encrypted, append-only, RLS)
+src/app-layer/usecases/{game-readiness,game-milestones}.ts, repositories/game-readiness.repository.ts, schemas/milestones.ts
+src/app/api/w/[workspaceSlug]/books/[bookId]/milestones/** ; src/components/game/readiness/{GameReadinessPage,MilestonesPanel}.tsx
+docs/user/how-to/game-readiness.md; tests/helpers/milestones.ts (`seedMilestone`)
+tests/unit/game/{readiness,document}/, tests/integration/game-readiness.test.ts, tests/rendered/game-readiness-page.test.tsx
+```
+
+
+Phase 17.1, second part (studying a game: rights, the evidence tables and the wall; D81, D82; no page, tool or model call yet) added:
+
+```
+src/lib/game/evidence/       → rights (THE matrix: five grounds by nine acts; imports nothing), acts (the rules above it,
+                               `strictest` among them, judgeAct, assertActAllowed and its ActGrant; terms that bar analysis
+                               refuse every tool act, TERMS_BAR_ANALYSIS, owner 2026-12-30), vocabulary (codes, the 25 refusals, bounds;
+                               client-safe), room (EVIDENCE_TABLES, runInEvidenceRoom, THE dump pattern), seal (a study's key),
+                               storage (THE sanitisers of what is sealed), folders (`<app data>/evidence/<folderId>/`)
+src/lib/game/{release,studies-offered}.ts → GAME_STUDIES_RELEASED; studiesOffered, evidenceKeptHere (the capability `evidence`)
+prisma/schema/evidence.prisma, prisma/migrations/20261231140000_evidence_room → the eight Evidence tables, their CHECKs and
+                               triggers, and the RESTRICTIVE policy `evidence_room`
+src/app-layer/               → repositories/evidence.repository.ts, usecases/game-studies.ts, schemas/game-studies.ts
+src/app/api/w/[workspaceSlug]/game-studies/** → list, create, read, delete, declare
+src/lib/launch/study-rights.ts, docs/launch-reviews/game-study-review.md → counsel's sign-off, a row a cell (unsigned)
+tests/guards/{evidence-room-stays-off-the-design-model-path,evidence-columns}.test.ts; tests/integration/evidence-room.test.ts;
+tests/unit/game/{study-rights,evidence-vocabulary}.test.ts; tests/helpers/evidence.ts (seedEvidence: a row of each table)
 ```
 
 ## Rules every change obeys
@@ -3792,7 +4036,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   file in an encrypted column) at `workspaces/<ws>/exports/<book>/…`. A download is issued (POST) as a URL from
   `publicBaseUrl()`, HMAC-signed for the caller and five minutes, and served (GET) only after the session, the
   membership, `books.export`, the signature, READY, the scan verdict and the file's SHA-256 check. RETENTION: a READY
-  file is kept `EXPORT_RETENTION_DAYS` (30); a newer READY export of the kind makes every older one due at once; the
+  file is kept `EXPORT_RETENTION_DAYS` (30); a newer READY export of the kind makes every older one due at once (12.9's group aside); the
   daily `export-retention` job (payload `{}`, discovery under the closed `export-retention-discovery` bypass, each
   workspace through `servedWorkspace`) deletes the object and marks the row EXPIRED; the row and snapshot stay for
   Rebuild; then, last, it deletes the removed covers no export can rebuild with (above), each in one transaction
@@ -3974,7 +4218,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   soft delete, alone or with its chapter or part, leaves its `updatedAt`, and the order reads scene times only, so the
   stamp a chapter's or part's own soft delete takes counts for nothing, audit A-10), up to
   the limit. Reads, search, exports and the book's own deletion stay allowed, and so does deleting a part of it to make
-  room (an element, a relation, a scene, a chapter, a part; owner decision 2026-12-05) — restoring one into it, and
+  room (an element, a relation, a scene, a chapter, a part, a game's milestone; owner decisions 2026-12-05, 2026-12-30) — restoring one into it, and
   prose "check now", stay refused; a new book write route reaches the seam
   or `tests/guards/book-writes-ask-writability.test.ts` fails. A nightly job skips a read-only book (`BOOK_READ_ONLY`),
   never fails. Pages compute `canEdit` with `bookEditAccess`, never `ctx.permissions.bible.edit` alone (and its `canDeleteParts`
@@ -4552,8 +4796,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   usecase of a feature a game does not have asks `requireNovel` / `requireWritableNovel` (the same 404 as a missing
   book), and `project-medium.test.ts` finds its routes by path. THE `GAME` SWITCH gates MAKING one and nothing else
   (403 `GAME_NOT_AVAILABLE`): on by default where `isTestServer()`, a start-up refusal elsewhere while `GAME_RELEASED`
-  is false; a game that exists always opens, exports and deletes. A bundle never crosses mediums
-  (`BUNDLE_MEDIUM_MISMATCH`; no `medium` in a manifest means BOOK). A game's wording lives in `GAME_REVIEWED_PATHS`,
+  is false; a game that exists always opens, exports and deletes. A game's bundle never goes into a book
+  (`BUNDLE_MEDIUM_MISMATCH`; no `medium` in a manifest means BOOK), and a book's into a game only as 12.9's copy. A game's wording lives in `GAME_REVIEWED_PATHS`,
   outside the launch's trademark diff, and `GAME_RELEASED` turns true only where `gameReleaseRefusals` is empty
   (`tests/unit/game/release.test.ts`). A game's strings go in `messages/game/en.json`, read under `game.*`. `GAME`
   is a variable's name and a medium's value, so `check-build.js` (`CLIENT_VALUES`) takes the whole literal `"GAME"` in a
@@ -4577,6 +4821,16 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   before the plan, a price, a charge or a row; 12.10 judges each and takes its refusal away, never sooner. A game kind is
   also left out of what the question, reconcile and research calls are shown (a story entry's links, the lists of
   names), until 12.5 and 12.10. A page offers no interview about a kind with no pack (`isInterviewableKind`).
+- **The game maps (Phase 12.6; D74).** Which maps a project has is `mapsForMedium` and nothing else: another medium's map is
+  a 404 to read and `MAP_NOT_IN_MEDIUM` to save. All four are free, and none is ordered. WHAT A WAY NEEDS IS THE BIBLE'S,
+  NEVER THE MAP'S: an edge's `needs`, `amount` and `broken` are read beside the rows and shown by `showEdges` as a remote
+  change, so no edit, row, version or snapshot ever holds one, and a share link has none of them. The canvas and the list say
+  the one same string (`edgeLookOf`), "broken" in a word and not by dashes alone. A story's map passes no edge words and is
+  drawn as it was: keep every difference behind `isGameMap`. tldraw's Undo puts a line back with the words its step
+  recorded, so `keepEdgesShown` shows them again from the last read: a new derived prop of a line joins `sameLook`
+  (`edge-looks.ts`). Lines the same way between two cards are one line, the words of each in its own `lane`. "And back
+  again" is for `WAY_BACK_TYPES`, two relations or none. A new game map is a row in each table of `map-kinds.ts`, its words in `messages/game/en.json`, and its line in
+  `.zap/seeds.txt`.
 - **The game spec (Phase 12.4; D74, D75, D77; a draft, `formatVersion` 0).** A bridge reads this file and nothing else of
   a game. THE TEMPLATES ARE THE FORMAT: a field, unit or option changed in `templates/game/` changes the
   schema, so run `npm run game:schemas` and read the diff in the same change; never edit the generated file (a `tagKey`
@@ -4591,6 +4845,33 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   built spec before a byte is stored (`SPEC_INVALID` is our fault, never the author's). The Markdown is made from the
   spec object alone. The first spec of a game needs `noticeSeen` (409 `SPEC_NOTICE_NOT_SEEN`). Both kinds are named by
   the first twelve characters of the JSON's SHA-256.
+- **A game's Readiness, milestones and design document (12.9; D74, D77).** THE READINESS PAGE PICKS ITS CHECKLIST BY MEDIUM: a
+  game's is `getGameReadiness` over `src/lib/game/readiness` (never `src/lib/readiness`, the launch review's), under 6.1's
+  rules: computed on read, never cached (both are in `readiness-never-cached.test.ts`), no score, an item over nothing NOT
+  ASSESSED with a worded reason, every item defined in `docs/user/how-to/game-readiness.md` by its label. The book's
+  readiness API stays a 404 for a game. Its last item reads the game as 12.7's page does (`readStructureGame`, then
+  `checkStructure`) and NEVER calls `getGameStructure`, which plays the economy; "certain" is `CERTAIN_FINDINGS` and no
+  other, all three made over a read that was not cut. A new item reads by aggregate or joins a statement that is there:
+  the statements are the same at 50 entries and at 2,000. A MILESTONE records the whole game in the request: read first, in
+  a RepeatableRead transaction of its own (`readGameSnapshot`), then stored as a GAME `ExportSnapshot` under its content
+  lock, behind the writability seam. Marking one, and "what changed since", hold the whole game in the web process, so each
+  takes a process `export` stream slot first and, for a large game or a large recorded version (measured before anything
+  is decrypted), the one bible build, else 429 `STREAM_CAPACITY` (`holdingAGame`; a new whole-game read on a request does
+  the same). The retention never takes a version a milestone names (`snapshotDueWhere`), a spec request may name a
+  `milestoneId` and is built from that version, and "what changed since" compares two specs without `source`
+  (`MILESTONE_SPEC`: English, data only), so a design note alone is no change; it compares rows, links and `refs` (a story
+  entry a link points at, renamed), and a new part of the spec a tool reads joins that comparison, since the page says of
+  nothing found that no entry or link a tool reads changed. A STORED `Export.options` HOLDS ONLY WHAT THE
+  RELEASE BEFORE CAN READ: it is parsed strictly on every read, so a new member there fails that release's Exports page
+  and exporter after a rollback; `milestoneId` is the request's alone (`optionsOf` leaves it out) and the row says
+  `fromMilestone`, a column. A spec from a milestone is newest-of-a-kind only against specs of the same recorded version,
+  a spec of the game now only against its own (`expireOlderOfKind`'s group). The OWNER deletes a milestone of a game
+  read-only on the plan (a part deletion: `assertNotSampleBook`, no plan refusal); marking one asks the seam (owner,
+  2026-12-30). THE DESIGN DOCUMENT (GDD_MARKDOWN, free on every plan;
+  GDD_DOCX, GDD_PDF on `EXPORTS_ALL`) is a printed view of one recorded GAME version: every section always there, an empty one "Not written
+  yet", every kind in `SECTION_OF`, no sentence of ours beyond `headings.ts`, and no model module in its import graph.
+  A BOOK'S BUNDLE GOES INTO A GAME THAT HOLDS NO ENTRY (`GAME_NOT_EMPTY` otherwise, asked under the import's locks), as a
+  copy that names what it left out (`NOVEL_COPY_LEFT_OUT`); a game's bundle into a book stays `BUNDLE_MEDIUM_MISMATCH`.
 - **Figures and conditions (Phase 12.3; D74).** A `number` field (unit, min, max, decimals, all in the template) holds a
   plain number, refused by code (`numberRefusal`) and never rounded or clamped; empty is no value, never 0. A
   `condition` is `{ all }` / `{ any }` over atoms `{ is, id, atLeast }` (three deep, 8 to a list, 16 in all), stored as
@@ -4606,7 +4887,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
 - **The edition (Phase 10.3; D69, D70).** ONE CODE BASE, TWO PRODUCTS: `INKQUISITOR_EDITION` is `online` (unset: the
   hosted service) or `local` (the desktop application), read by `src/lib/edition.ts` ALONE; a value that names neither
   refuses to start. Code asks a CAPABILITY (`capabilities()`: signIn, collaboration, shareLinks, email, billing,
-  publicPages, operations, sharedStore, transportSecurity, modelKeySource, launchGate, tools), never the edition's name; a new
+  publicPages, operations, sharedStore, transportSecurity, modelKeySource, launchGate, tools, evidence), never the edition's name; a new
   difference is a row of `EDITION_CAPABILITIES` (`edition-single-reading.test.ts`). PRODUCTION DOES NOT MEAN HOSTED: a
   new `NODE_ENV === 'production'` that is about other people, a shared store or https asks a capability instead. A
   DESKTOP APPLICATION IS ALWAYS ON LOOPBACK, so an address proves nothing there: whatever only a test server may do (the
@@ -4619,7 +4900,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   proxy and any address but `http://localhost:<port>`; online refuses the two local variables. The launch checklist
   fails a hosted environment that names `local`. A page asks `useEditionCapabilities()`, never a `NEXT_PUBLIC_`
   variable: one build serves both editions.
-- **Tools: one contract, and a fake one first (Phase 13.1; D77, D80).** NOTHING STARTS A REAL TOOL YET. An adapter
+- **Tools: one contract, and a fake one first (Phase 13.1; D77, D80).** BLENDER IS THE ONE REAL TOOL (14.2). An adapter
   implements `EditorAdapter` and adds nothing to it: the rules are the header of `src/lib/tools/contract.ts`, and it runs
   `describeAdapterContract` (`tests/helpers/adapter-contract.ts`) before anything else. `apply` never throws and never
   tries again; FAILED promises that nothing changed, anything less certain is UNKNOWN, and only `readBack` settles that
@@ -4642,8 +4923,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   → settled: INTENDED is COMMITTED BEFORE the tool is asked, in the commit that uses the yes; no transaction is open while
   a tool runs; a lost answer is UNKNOWN, never EXECUTED and never FAILED, and holds up every other change on that project
   (409 `CALL_UNSETTLED`) until a read-back or the author settles it. Only EXECUTED with MATCHED is done (`isDone`). A YES is
-  for one command hash and one state hash, fifteen minutes, once; it holds for a run only for exactly BUILD. A change
-  needs a `CheckpointStore` (`CHECKPOINT_REQUIRED` until 13.3 fills the slot) and a CURRENT engine record
+  for one command hash and one state hash, an hour, once; it holds for a run only for exactly BUILD. A change
+  needs a copy of the project first (`CHECKPOINT_REQUIRED`; its size is in the question and the yes) and a CURRENT engine record
   (`ENGINE_NOT_CHECKED`). LOCKS, after the bible's and before the audit's: `game-folders:<workspaceId>` (linking alone), `game-project:<linkId>`, `agent-run:<runId>`, the
   call's row; audit rows are gathered (`Trail`) and written last, ids, codes and effects only. Every host step goes through
   `inHostScope` and names its claim, and asks the member, and whoever said yes, again. A path goes through
@@ -4653,7 +4934,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   moves a run on: nothing of the web server, the worker, the exporter or another script reaches its modules
   (`tool-host-stays-local.test.ts`), no image holds it, and it refuses to start in the online edition. Its jobs are
   `TOOL_HOST_JOBS`, ids only, sent AFTER the commit; a job that cannot be sent stops its run `HOST_STOPPED`. A PROGRAM IS
-  STARTED ONLY BY `launchTool`: arguments from a constant profile, no shell, an executable outside the project, an
+  STARTED ONLY BY `launchTool`, or asked one question by `askTool` (13.4): arguments from a constant profile, no shell, an executable outside the project, an
   environment that is a list of names (never `...process.env`), a time and a memory limit, and its whole tree ended with it.
   One host and one program at a time on a computer (`takeMachineLock`): the next host ends what a killed one had started,
   by process id AND start time, before it settles a run. A CAPABILITY is good for one host's life. IN THE PROJECT FOLDER
@@ -4662,6 +4943,18 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   text of a tool, and every path, through `shownText`, words every code, never makes Approve the first or the primary
   button, and says "done" only of `isDone`. A new page of the tools is tested in `tests/local/browser`, never `tests/e2e`,
   whose servers are the hosted edition's. A test that uses the tools runs in the local lane (`runInLocalLane`, `inLocalLane`).
+  A TEST HANDS THE HOST ITS ENGINE RECORDS (`ToolHostDeps.records`, `proposeToolCall`'s and `getTools`' `records`; `NO_RECORDS`,
+  `seenToWork` in `tests/helpers/engine-records.ts`; `hostDeps` hands none): only the guard reads `docs/engine-records`,
+  so no verdict moves when a record lands. Never mock `engineChecked` to say a record is there.
+- **Finding the tools (Phase 13.4; D77, D79).** The finder asks only a `DiscoveryHost`, so a new place comes with a made-up
+  machine that finds it ALONE and a row in `docs/game/tool-places.md` saying who has checked it. A list, a registry key and
+  a publisher's text are claims: a program counts when its file is there and its name and place fit, by its REAL path, and
+  never inside a linked project; its row holds that path. A PROGRAM IS STARTED TO BE ASKED only through `startChecked`, over `askTool` (`launchTool`'s
+  rules without a project): `blender --version` and Unity's list, no other (the author's own shell, for its search path, is `login-path.ts`'s); its maker's signature is asked right before
+  (Linux has none; on macOS the certificate is Apple's or the name counts for nothing), else the author's own choice, and a changed file never. What cannot be read is a NOTE and the next place
+  is asked. A look is a job somebody asked for, never a timer. A program that is gone is NOT_FOUND and keeps its row; OFF is
+  the author's and no look moves it. The page never says "not installed", says "not checked" of what nobody asked, and links
+  to a maker's own page alone.
 - **Checkpoints (Phase 13.3; D78).** THE AUTHOR'S WORK IS NEVER OVERWRITTEN: a file is put back or taken away only while
   it is as the batch left it (`ROLLBACK_CONFLICT` names every other, and nothing changes), it is renamed aside and looked
   at again there, and a new one takes only a FREE name (`placeFree`); never `writeFile` or a plain `rename` onto a file of
@@ -4669,10 +4962,221 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   have become a link, or a link a file, a moment ago. Nothing is deleted whose bytes the checkpoint of now does not hold;
   it goes to `quarantine/`, a link as its text in `names.json`. A lasting
   step of the swap has its journal line on the disk first, can say from the files alone whether it was made, and calls
-  `disk.step`, so `crash.test.ts` dies there too. The store is never in the project, never hard-links to it, and reads and
-  writes nothing in `.git`; that a `.git` is there is noted, so a batch that removes one is named and nobody says it came
+  `disk.step`, so `crash.test.ts` dies there too. The store is never in the project, never hard-links to it, and touches
+  nothing in `.git` but the mark below; that a `.git` is there is noted, so a batch that removes one is named and nobody says it came
   back. A checkpoint is READY only when every copy was hashed; anything else blocks the batch.
   `resumeRollbacks` runs before anything else at a start.
+  IN A RUN: the disk is right and a row mirrors it (`bringUpToDisk`), written BEFORE the first byte. `declaredStillHeld`
+  right before the tool is asked, `finishBatch` after it whatever came of it, with no signal; a change the plan did not
+  name stops the run `UNDECLARED_WRITE`. A step that was never sent (`seen.sent` false) offers no way back: what changed
+  is the author's. Copies that are not there settle nothing: a rollback cut off stays open (`STORE_MISSING`). A rollback
+  is LOOK, then GO_BACK naming the hash of what was shown and an answer for every file that is not as the batch left it;
+  another hash is shown again and moves nothing. An open one (`APPROVED`, `RUNNING`, `UNFINISHED`) holds up every run
+  and every change of the link but "Look again", which ends it. A chosen folder that is not there is never made. The
+  purges read `storeRoot` and `checkpointRoot` off the rows before they go. A file's name is in the encrypted columns
+  alone: no log, audit row or job holds one.
+  WHAT GIT HOLDS (its last part). WHEN IN DOUBT A FILE IS COPIED. Only with `filesTrusted`, and only where the reader's
+  `kept` says the very bytes are in the last commit, may a file the plan does not name stay there, once
+  `refs/inkquisitor/pin/<checkpointId>` stands; no mark, everything copied. An LFS object gets a second name in the store
+  (`git lfs prune` asks nobody). A rollback reads `copies/` alone, so whatever it may need goes through `bringIn` first:
+  after the batch, at a start, before the swap. What cannot be had is `lost`: named after the step, in the preview and
+  after it, and kept as it is; never a silent gap. A mark is written down in `git-marks/` before it is made and struck off
+  once it is gone, and `sweepMarks` (start, idle) takes away every one whose checkpoint cannot be gone back to: a purge
+  starts no Git. After a no, what is still needed is brought in, then the mark goes (`leaveGit`). A tool's state hash
+  leaves the folders of version control out, or the mark reads as STATE_CHANGED. New words for what a yes covers take the
+  old yes back. A rollback cut off on a folder that was let go is ended under the link that names that folder next; a fresh
+  copy of the project in its place is not that folder.
+- **Assets (Phase 14.1; D77, D85, D87).** ONE TRANSFORM: a place, a turn or a size goes to a tool's frame, or comes back,
+  only through `TRANSFORMS` (`src/lib/game/transform.ts`), whose rows are proved against a full matrix and against the
+  hand-entered places of `marker-places.json`; never a sign written in a bridge's own code, and a scale that is not above
+  zero is refused. THE FILE holds ids, hashes and figures and no sentence of the bible (`asset/schema.ts`; an edit runs
+  `npm run game:schemas`, and a reader in another language has the published file alone). A VERSION IS WHAT IT IS MADE OF:
+  its files, origin and parent never change (trigger), other bytes are another version, and an approval names
+  `versionSha256`, which leaves out only what the checks found and what the author decided (`JUDGED`). Only a person
+  decides, only on CHECKED, once; nothing NOT_ASSESSED counts as passed, and a version is approved for ALL the asset's
+  engines or not at all: every file of an engine looked at, by the budget the asset has NOW (`engineVerdicts`; an APPROVED
+  row alone is not an answer, since the author may pick another engine or budget later). A measurement and a check name the
+  FILE they are about. Five repairs in a row are the ASSET's, whichever broken version each began from. A licence is a dated row of `licences.json`: none, one that leaves the EU out or one for no money
+  stops the approval by name; never say who owns the copyright. An edited version keeps its parent's origin and licence.
+  "Out of date" is worked out on read. A new state or word is a CHECK, a trigger's move and a list in one change
+  (`states.test.ts` holds them equal).
+  FILES COME BY PATH, never as bytes: the page sends where they are, the row keeps it encrypted (and the full export leaves
+  it out), and the tool host copies each to `blobs/`, under its own hash, NOT ENCRYPTED, which the page says. NOTHING OPENS A
+  MODEL BEFORE `prefilterGlb` READ ITS CLAIMS; a library reads it only in `measureInWorker` (a deadline, a heap and a memory
+  bound, a process-wide watch) and never follows a link. The rules are those of the Blender runner's `glb.py`, a program
+  under the GPL: take the rule, never the code, and an attack found on one side is tried on the other (`HOSTILE_GLBS`).
+  A LIMIT IS A ROW of `check-limits.json` with a source; no value is NOT_ASSESSED and holds nothing back. An edit to what a
+  check says or allows moves its `version`. SHARE-ALIKE: approving asks one sentence, never ticked beforehand
+  (`shareAlikeSeen`); no page says what such a licence means for the whole game (counsel's, `game-review.md` 5.6). What a
+  host that died was reading or checking is given back ONCE, as the next one starts, never on its timer.
+  MADE READY (14.4): `asset.prepare` is a list of steps, a LOOK that writes nothing in a project; its files become ONE new
+  version, EDITED, with its recipe, in the transaction that settles the call, or none at all. A RESULT IS MEASURED HERE, by
+  the checks, from the file that came out; the runner says only what it did (`prepared`). "Solid" is the author's word: with
+  it an open edge blocks, without it none is looked at. A level of detail is held against its own model, both ways. A model
+  that moves (bones, shapes, parts an animation moves) is refused `RIGGED_MODEL` on both sides. A step never costs the model
+  what is seen: OUTWARD leaves a closed piece inside another standing to it as it did, and turns a normal only with its face.
+  FOR AN ENGINE (14.4): every name in a file comes from the asset's key through `name-rules.json`, never from the file it was
+  made of, but a `SOCKET_`, which an engine goes by, and the `_LODn` of a level the model brought; its `version` moves with any
+  value. NOTHING OF OURS OPENS AN FBX: one that this version's own job wrote stands
+  `beside` its GLB, by path and hash, and has that GLB's figures; any other is `FORMAT_NOT_READ`. NO AXIS IS CLAIMED: the
+  manifest says `UNCONFIRMED`, and only an engine that has been looked at (15.4, 16.4) may change that word. Two FBX of one
+  model are other bytes by the hour in them, so they are held against each other by `contentSha256`. THE MASTERS are base
+  colour, normals with green up, and occlusion, roughness and metal in one; each engine's pictures are made from them by
+  `enginePictures` alone, where green is turned once (`Normals.green`; a second turn throws). An edit of what a pixel becomes
+  moves `PICTURES_VERSION`. A picture made for an engine is no master: a material is given only one of `masterPictures`. A
+  path's level is `_LOD<n>` IN CAPITALS, as we write it (`levelOf`): a key is in small letters and may end as a level does.
+- **Looking at a model (Phase 14.5; D77).** THE SECURITY POLICY STAYS AS IT IS: no WebAssembly in a page and no `fetch` of a
+  `blob:`, so what a page draws is a plain `.gltf` with its files beside it, never a packed or a self-contained one, and
+  never the author's file. A PREVIEW IS WRITTEN ANEW by `makePreview`, in the checks' worker, after the file's claims were
+  read: every triangle where it stands, one part a level, material and set of lists, no skeleton, movement or name of the
+  file's, and only the four extensions `preview.ts` writes. It is no part of the version, never moves a hash anybody
+  approves, and an edit that gives another one moves `PREVIEW_VERSION`. No row says how it stands: the folder does, and one
+  that is damaged is none. A file of one is read only by `readPreviewFile`, by a name on its list, its bytes hashed.
+  `three` is named in `viewer/scene.ts` alone, behind `next/dynamic`, and in no first load (`check-build.js`). One drawing
+  context a page, given back on leaving; nothing moves by itself; whatever a hand can do a button does. The figures are the
+  author's file's own and stand outside the picture; what is drawn with less is said, a count of `shown` and a sentence each
+  (a new thing the maker leaves out gets both). The glTF library is made by `quietIo` alone: left to itself it writes a
+  file's own words to the console. A pixel test samples the middle of a flat side, never an edge, at a place worked out in
+  the test.
+- **Bringing files in (Phase 14.6; D77, D85, D87).** WHAT A FILE IS comes from `intakeKindOf` and nowhere else, and each
+  kind has its own reader of what the file claims before anything opens it (`prefilterGlb`, `preReadLoose`); a `.gltf` is
+  packed by `packGltf`, which reads no side file whose name leaves the folder. A picture or a sky is role `master` alone.
+  A PATH OR A HANDLE: where `hasShell()` says yes a route takes the dialog's one-use handle and refuses a typed path, and
+  the other way about where it says no (today, everywhere); 11.5 builds the shell that issues a handle. A FILE THAT IS IN
+  THE GAME ALREADY MAKES NO NEW VERSION (`ALREADY_HERE`, by hash, over every version of the game), unless the ask
+  records another licence, maker or address than every version that holds it (`cameFromKey`): that is the only way a
+  wrong record, or "I don't know", is put right. A folder is listed first, copies nothing and gives the host a turn after
+  every file; its confirmation names files of that list by index, each with the size and hash the list found (`expect`;
+  of a `.gltf` the hash is of the GLB it becomes, `kept`), and no request may say `expect`, `map` or origin LIBRARY
+  (`assetAskInput`). A listed file whose full path would not be kept as it is (`keptAsItIs`: a control character, a
+  space at its end, past the bound) is refused NAME_NOT_KEPT, unopened. What the page asks the host
+  that a payload may not hold (a folder's path, a search word) waits on the disk as an errand; the job carries ids.
+  THE LIBRARY has two doors (the guard lists them) and one module that names its three hosts; off until turned on, and
+  off asks nobody: each door asks `libraryIsOn` itself before its first request. HTTPS, a listed host, a redirect only to
+  a listed host, a deadline, a byte limit, the size and hash the answer stated; an id or a name of theirs is never a path,
+  and what is fetched is written under names of ours. Its text is data on a result, drawn through `shownText`, and reaches
+  no prompt. The search word is not sent: the list of one kind is fetched and searched here. No new origin joins the
+  page's policy: a picture comes through our own route. A TEST NEVER ASKS THE REAL ONE: the fetch is `fakeLibrary`.
+  `CREDITS.md` is made by `creditsFile` from the rows, the same bytes each time, and says what was recorded, never who
+  owns anything; its sentences are counsel's (`GAME_REVIEWED_PATHS`). Bringing files in never writes the bible.
+- **A level's layout (Phase 14.3; D77).** The author owns the rows, the rules and the pins; `solved` is code's and nobody
+  sends it. It is no bible entry and writes nothing there: each save is the level's next `GameDocument`, over the number the
+  page read (409 `VERSION_CONFLICT`), solved with no transaction open. THE SOLVER (`solve.ts`): the same rows and seed give the
+  same bytes on every machine, so no clock, random source, power or sine takes part in a decision, and work is counted steps,
+  never time; an edit of where things land moves `LAYOUT_SOLVER_VERSION` and the golden. A PIN ALWAYS WINS, and what it breaks
+  is in `unmet`, which is asked again of the finished places and never what the search believed; a thing with no room has
+  `solved: null` and is named; no pieces is NOT_SOLVED, "not assessed". Things are measured as they stand, never by the
+  upright box round a turned one; two share a place only when one is wholly in the other and is to be. What a rule means is the solver's header, and
+  `tests/helpers/layout-checker.ts` judges it a second way, slowly: never share code between the two. A build asks
+  `buildRefusal`. A place a tool read back is a `proposedPin`: it moves nothing until the author accepts it on the tab, one at
+  a time. No size is ever chosen for the author. The tab says every state in words, never that a rule holds while something is
+  unsaved, and its picture shows and does not edit. Tab and routes are there only where the tools are offered.
+- **A grey level (Phase 14.3; D77, D78).** WHAT TO BUILD is a stored layout named by its document, never the newest one read
+  at the time; where a thing goes comes through `TRANSFORMS.BLENDER` alone. A `.blend` is opened only when it is the file of
+  a level's last receipt that was not taken back (`isBuilt`), after `blend.py` has read it: opening one with its scripts off
+  still opens the libraries, fonts, caches and mesh-shaping pictures it names, so one that names any is refused
+  `OPENS_OTHER_FILES`. MOVED BY HAND is
+  what stands elsewhere than the receipt says and than the layout wants: the plan is refused `EDITED_BY_HAND` before the
+  author is asked, and each such thing needs their PUT_BACK or LEAVE. LEAVE saves a `proposedPin` on the newest layout, in the
+  transaction that settles the call; no version of the bible, no solving. What has no id of ours is the author's own and is
+  kept as it is. THE PROOF is two readings: a second Blender over the `.blend`, and our own over the GLB's JSON, whose axes
+  are the other ones. A layout with an unmet must is built only with `buildPartly`, said for that one document. A plan that is
+  refused is kept with its reason, so the page can say why (`proposeToolCall`'s `failed`). What a settled change leaves beside
+  its call is a `Landing`, under the locks of the project and the run.
+- **Does it hang together (Phase 12.7; D74).** THE SET IS THE JUDGE: a new finding, or a rule that says more or less, gets its
+  cases in `structure-cases.json` first, in a commit of its own, and no case is edited so that a check passes; precision and
+  recall are 0.9 for each finding alone. Nothing is stored: the page is worked out from the rows it just read. Only the two
+  walks are CERTAIN; what comes of the locks is "possible", in words. WHAT IS NOT WRITTEN IS NEVER HELD AGAINST THE GAME: a
+  thing with no source counts as had, a way is asked about with the player standing before it (one wrong door is one finding),
+  several openers with no condition are read both ways and only what holds in both is said, and a cut read makes no finding
+  that rests on a missing link (`RESTS_ON_A_MISSING_LINK`; a new finding is triaged there). A check over nothing, with no
+  start or with no ending is NOT_ASSESSED with its reason, never "found nothing", and "found nothing" is never said alone of a
+  read that was cut or a check that stopped. THE CHECKS RUN WHILE THE PAGE IS ANSWERED: their work follows the links read
+  (one lock and one gate for what opens an entry, shared by every way to it; every walk over the gates counted or made
+  once), the reads are one `REPEATABLE READ` moment, and a field is asked for by the ids read, never by a join. A link to an
+  entry of a kind this version does not know counts as a link that was not read. A new link type between two of its kinds is
+  added to `STRUCTURE_LINK_TYPES` or to the test's `NOT_READ` with why. The logic engine is its test's oracle and no more:
+  never import it, or `reasoning/reach.ts`, there. The word "balanced" is on no page.
+  THE ECONOMY plays the core loop: whole numbers, tenths of a percent, our own `mulberry32`, seeds 1 to 200, 300 rounds, no
+  other random source or clock. ALL RUNS STEP TOGETHER and work is counted BEFORE it is done, so past `ECONOMY_WORK_MAX`
+  every run holds the same, fewer rounds, and NEVER_RUNS and PRICE_NEVER_PAID are not reported. Each run is read twice over
+  the same throws, for a player who buys and for one who saves (buys nothing, makes all they can, and counts no ore into two bars): "never"
+  is said only of what neither could do. What is made only of a store that runs out never "piles up for ever". An amount
+  nobody wrote is left out and named, never filled in, and what hangs on it is PARTLY and not judged by a check over the
+  runs; no core loop, no number on any link and a cut read are each NOT_ASSESSED. An edit of what a round does is an edit
+  of the slow second judge in `simulate.test.ts`, of the page's "What is taken for granted" and of the guide too. The times
+  a round are never stored. A figure is drawn AND given as a table. EVERYTHING A ROUND VISITS IS A COUNTED STEP, a loop and
+  a mechanic that move nothing too (they are left out of the round, and `simulate.test.ts` counts every list read). ONE
+  GAME IS PLAYED AT A TIME in a process (`playEconomyInTurn`, `src/lib/game/economy-turn.ts`): a play holds every run's
+  purse at once and gives the event loop back, so two together would hold it twice. Its amounts and chances are read as
+  the structure's fields are, by id, in the same one read, by the page and by the POST alike. "Found nothing" is said alone
+  only when all the rounds were played and no check is PARTLY. A start amount nobody wrote is said as that (`start: null`,
+  `startNotSaid`), never shown as 0.
+- **The Blender runner (Phase 14.2; D77, D80).** A folder in, a folder out: `job.json` and `in/`, then `out/` and
+  `result.json`, written LAST. Nothing is imported across its licence line, either way. A job is refused (exit 4) before
+  Blender reads a byte: the schema, one key once, every input listed and hashed, no link, and each GLB's own claims
+  (`glb.py`: triangles times placings, objects, every list as often as it is used, no Draco, no `uri` outside the file:
+  `data:` without `;base64,` is a path to Blender). A picture's size is read from its bytes (`pictures.py`) before
+  Blender is asked for it. A command is a module in `commands/`, a definition in
+  the schema and a README row; it calls operators only through `ops.call` (FINISHED is needed, never enough), looks at what
+  came of it, and answers in ids, names and figures, never a path or Blender's own text past a scrubbed first line. Rendering is Cycles on the processor
+  alone. The schema has one copy, there; the app's side checks a result with its own. ITS TESTS RUN IN BOTH FORMS OF
+  BLENDER and never skip; an edit to the folder moves the hash an engine record holds. An FBX is let in only when it is one
+  this program wrote (`fbx.py` reads its bytes first; the app hands it none but one the ledger knows).
+  IN THE APP: a job is made and a result believed only in `runBlenderJob`: our own check of both, a new folder a try, the
+  job's id, every output hashed again from the file itself, never the exit code alone. A model is pre-read
+  (`prefilterGlb`) before a start, and Blender gets a copy, never a path of the project; the host writes an output into the
+  project itself, in `apply`. A file is OURS only while the ledger holds its hash; any other at the place of an export is
+  EDITED_BY_HAND. 5.2 is taken, a newer one only looks, an older one is `VERSION_UNSUPPORTED`. On Linux a real tool runs
+  in the exporter's sandbox with one folder more to write in (`SandboxSpec.writable`), and without bubblewrap not at all
+  (`NO_SANDBOX`); elsewhere the page says "limited protection". A call's job folder goes when the call is settled.
+- **Outside servers and version control (Phase 13.6; D77, D78, Q25).** AN MCP SERVER is an `McpServer` constant in our
+  release and nothing else: its package's hash, its tool list's hash, the tools we may call, by name (empty allows none; a
+  tool that calls others is judged by the INNER name). Another list is NEEDS_REVIEW and nothing is called; the pin moves in
+  a reviewed change. One that opens an editor or binds a port names its protocol (never `AUTO`, which may start it twice).
+  A call that was SENT and went wrong is UNKNOWN, never FAILED, and nothing sends one twice (`toolDefinition` is passed so
+  that the library does not either). Its text reaches a model only through `forModel`; no address in it is opened. We
+  offer no server. GIT is started by `vcs/git.ts` alone (`git-is-started-in-one-place.test.ts`) with the lines of `ASKS`:
+  a new line is added with its case in `git-trial.test.ts`, which plants a program behind every setting that can name one,
+  and passes on the Git of the machine. `git status`, `diff`, `add`, `diff-files` and `hash-object` stay off it. Nothing is
+  read before the author's `filesTrusted`; what changed is worked out from our own manifest. A write to a READ-ONLY file is
+  refused (`NOT_CHECKED_OUT` in Perforce, else `READ_ONLY`) and the flag is never cleared. Whoever leans on a file's
+  `kept` reads those bytes back and hashes them.
+- **Studying a game: words and shapes (Phase 17.1; D81).** `src/lib/patterns/vocabulary.ts` is frozen: the game vocabulary
+  is its own module, imports nothing, and every code it stores carries `game:` (a bare code, or a story one, is not ours).
+  The logic engine is UNCHANGED and gets no new mechanic: a loop is CLOSURE over "turns into", derived from an action that
+  fills both `takes` and `gives`. TWO ORDERS, NEVER MIXED: CAPTURED is this player's run; FIXED is only the pairs a
+  dissection cites with the occurrence of a lock, read as their closure, never a captured rank, so an order seen once is
+  never fixed and a pattern that needs it reads NOT_ASSESSED where no lock is cited, on either basis. The lock is ABOUT its
+  pair (`before` names what the way needs, `after` names the way, neither is a barring), or the pair is refused. A recorded study is EXTRACTED over the
+  author's list of parts (READ or CUT): an absence is worded only for NOT_FOUND (`absenceMayBeWorded`), and a "not" is TRUE
+  only over the author's own complete table. A locator is checked against what the application holds (`checkEvidence`); a
+  kind with nothing held is refused, and TELEMETRY counts for the author's own builds alone. `role-kinds.json` names only
+  kinds a game's bible offers, in the bible's order, and an edit after its review reads as unreviewed.
+- **Studying a game: rights and the evidence room (Phase 17.1; D81, D82).** BUILT DARK (`GAME_STUDIES_RELEASED`): every
+  usecase asks `assertStudiesOffered` first (a 404), and EVIDENCE IS KEPT ONLY ON THE AUTHOR'S OWN COMPUTER (the capability
+  `evidence`): the hosted edition reads and refuses every write 403 `STUDY_LOCAL_ONLY`. `game.study` is the OWNER's and an
+  EDITOR's, never a collaborator's. THE MATRIX is `RIGHTS_MATRIX[basis][act]` in `rights.ts`, a frozen constant that imports
+  nothing; no setting, variable or file changes a cell. A cell that waits for counsel turns ALLOW only with counsel's row for
+  THAT cell in `docs/launch-reviews/game-study-review.md`, the rules they read unchanged since (`studyCellRefusals`,
+  `STUDY_REVIEWED_PATHS`); a cell that waits for the owner only by an owner decision; a file with a lock on it never. EVERY
+  ACT ASKS `assertActAllowed` and nothing else decides: its `ActGrant` is what the repository's writers of a part, a piece
+  of evidence, a claim and a run take, so a write with no grant does not type-check and is refused at run time; a writer comes in
+  through `withActGrant` (`usecases/game-studies.ts`), which audits a refused act after its transaction rolled back; those
+  writers count a study's parts, pieces and claims themselves, under the study's lock (409 `STUDY_FULL`). A refusal is
+  a code of `STUDY_REFUSALS`, worded on its own under `game.study.refusals`, audited with the code, ground and act alone; a
+  declaration that says the copy was not come by properly, or that a duty not to look stands, is refused and NOT stored. A
+  declaration is append-only (grant and trigger); a study's ground, mode and folder never change. TWO LOCKS: the `Evidence…`
+  tables are reached only through `runInEvidenceRoom` (`EvidenceTx`), the one setter of `app.evidence_room`, which their
+  RESTRICTIVE `evidence_room` policy asks; and no model module reaches a module of the room, nor the room a model module
+  (the guard's census: a new module that names an evidence table joins it; the two written exceptions are the files 17.3 and
+  17.4 will add). THE ENCRYPTION EXCEPTION: the room's text is NOT in the encrypted-fields manifest. Each row's words are one
+  `sealed` column (`ev1:`, CHECKed), sealed by `seal.ts` under the study's own key, which IS in the manifest
+  (`EvidenceKey.studyKey`); only `storage.ts` makes a document that may be sealed (`Sealable`), and every other column is an
+  id, a code, a hash or a figure (`tests/guards/evidence-columns.test.ts` classifies each: a new column fails until it is).
+  Deleting a study deletes its key with it, folder first. LEFT OUT OF EVERY COPY: backups (`EVIDENCE_DUMP_EXCLUDE`, the only
+  pg_dump spelling that works), the workspace export (its README says so), the bundle, search, vectors; never say evidence
+  is backed up, or call the room a separate store. No page or message prints a word of `NEVER_PRINTED`.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

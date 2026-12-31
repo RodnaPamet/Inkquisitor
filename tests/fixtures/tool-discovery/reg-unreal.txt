@@ -1,0 +1,3 @@
+
+HKEY_LOCAL_MACHINE\SOFTWARE\EpicGames\Unreal Engine\5.9
+    InstalledDirectory    REG_SZ    C:\Program Files\Epic Games\UE_5.9

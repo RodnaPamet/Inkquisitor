@@ -23,7 +23,12 @@
  *              allocation, and the parent's own garbage collection cannot hide
  *              it: A-96; the worker's thread
  *              itself stops only once its native call returns: the slot and
- *              the answer are freed at once). The residual window is one
+ *              the answer are freed at once). What it reads is how far the
+ *              process GREW: memory an earlier read freed stays with the
+ *              process, and a stalled worker that fills it again is not seen
+ *              until it needs more, so it may run to its deadline. It holds
+ *              no more than the process already held, so the container's
+ *              bound stands. The residual window is one
  *              poll (or one stall) of allocation: the readers are pure
  *              JavaScript decoders (pdf.js's inflate, JSZip over a ZIP
  *              `readZip` already bounded), which allocate a piece at a time at
@@ -60,6 +65,15 @@ export interface ParseWorkerLimits {
     heapMb: number;
     /** The worker's heap plus its external memory, at most. */
     memoryMb: number;
+    /**
+     * Hold `memoryMb` against what the PROCESS has grown by as well, at every poll (14.1: pictures decoded by a native
+     * library are in neither the heap nor external memory). Only for a process that does one thing at a time.
+     */
+    wholeProcess?: boolean;
+    /** How Node is to start the worker: a script that is TypeScript, run from source (14.1). */
+    execArgv?: string[];
+    /** Called off by the caller: answered as `TIMEOUT` (14.1: the tool host is going down). */
+    signal?: AbortSignal;
 }
 
 export type ParseWorkerOutcome = { kind: 'message'; message: unknown } | { kind: 'TIMEOUT' } | { kind: 'MEMORY' } | { kind: 'FAILED' } | { kind: 'BUSY' };
@@ -229,7 +243,7 @@ export async function runParseWorker(scriptPath: string, workerData: Record<stri
         }
     }
     // The slot's deadline (the wait and the read so far) and the reader's own, whichever ends first.
-    const deadline = AbortSignal.any([slot.deadline, AbortSignal.timeout(limits.timeoutMs)]);
+    const deadline = AbortSignal.any([slot.deadline, AbortSignal.timeout(limits.timeoutMs), ...(limits.signal ? [limits.signal] : [])]);
     return await new Promise<ParseWorkerOutcome>((resolve) => {
         let settled = false;
         // What the process holds beyond this thread's own isolate, just BEFORE this worker starts: what a stalled worker is
@@ -242,6 +256,7 @@ export async function runParseWorker(scriptPath: string, workerData: Record<stri
             workerData,
             transferList,
             resourceLimits: { maxOldGenerationSizeMb: limits.heapMb, maxYoungGenerationSizeMb: 64 },
+            ...(limits.execArgv ? { execArgv: limits.execArgv } : {}),
             stdout: true,
             stderr: true,
         });
@@ -278,6 +293,7 @@ export async function runParseWorker(scriptPath: string, workerData: Record<stri
         let readingSince: number | null = null;
         const poll = setInterval(() => {
             if (settled) return;
+            if (limits.wholeProcess && residentBeyondThisIsolate() - baseline > memoryBytes) return done({ kind: 'MEMORY' });
             if (readingSince !== null) {
                 // A read still unanswered: the worker is in a native call. Its memory is read from outside it.
                 if (online && performance.now() - readingSince >= MEMORY_STALL_MS && residentBeyondThisIsolate() - baseline > memoryBytes) done({ kind: 'MEMORY' });

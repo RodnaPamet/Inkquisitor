@@ -1,0 +1,3 @@
+
+HKEY_CURRENT_USER\Software\Epic Games\Unreal Engine\Builds
+    {AAAA1111-2222-3333-4444-555566667777}    REG_SZ    D:/src/UnrealEngine

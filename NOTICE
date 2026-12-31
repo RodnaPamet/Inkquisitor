@@ -135,7 +135,135 @@ MIT License
   code or text of the project is copied. The project is distributed under the
   MIT License, whose text is reproduced above.
 
+  open201miles/blender-use-mcp (ellmos-blender-use-mcp)
+  https://github.com/open201miles/blender-use-mcp
+  Copyright (c) 2026 Lukas Geiger
+
+  Three checks of a model's source (Phase 14.2:
+  bridges/blender/runner/ink/measure.py), adapted from its
+  scripts/verify_asset_visual.py at commit
+  31b1d03bca2223449d6af90f634799c730889bca: leftover rotation and scale, the
+  pivot, and floating parts. The project's licence and its NOTICE file are
+  reproduced in that file, which is part of a program under the GNU General
+  Public License, version 3 or later (bridges/blender/LICENSE). The project
+  is distributed under the MIT License, whose text is reproduced above.
+
+  djeada/blender-mcp-server (blender-mcp-server 0.5.0)
+  https://github.com/djeada/blender-mcp-server
+  Copyright (c) 2026 Adam Djellouli
+
+  Four parts of making a model ready for an engine (Phase 14.4), adapted from
+  version 0.5.0 (commit 28867c7bdf9f48116d62e9b56c3196c7c4e54d24): laying a
+  model's surface out flat and looking at what came of it
+  (bridges/blender/runner/ink/commands/uv_auto.py, from
+  examples/library/uv_unwrap.py and uv_inspect.py), the loop that makes
+  smaller versions of a model (bridges/blender/runner/ink/commands/
+  mesh_lods.py, from examples/library/generate_lods.py), the simple shape a
+  game bumps into (bridges/blender/runner/ink/commands/mesh_collision.py,
+  from examples/library/collision_proxy.py), and an export that is read
+  before it gets its name (`staged` in bridges/blender/runner/ink/
+  exporting.py, from examples/library/game_export.py). The project's
+  licence is reproduced in all four files, which are part of a program under
+  the GNU General Public License, version 3 or later (bridges/blender/LICENSE).
+  The project is distributed under the MIT License, whose text is reproduced
+  above.
+
+  desktop/desktop (GitHub Desktop)
+  https://github.com/desktop/desktop
+  Copyright (c) GitHub, Inc.
+
+  The shape of the finder of installed programs (Phase 13.4,
+  src/lib/tools/discovery/), after app/src/lib/editors/win32.ts at commit
+  60785249f808f7eef34e7607ed5635661b681e67: a table of places for each
+  program, a registry entry believed only when its name and its publisher
+  fit, and a result that counts only once its file is there. Written anew for
+  Inkquisitor; no code or text of the project is copied. The project is
+  distributed under the MIT License, whose text is reproduced above.
+
+  donmccurdy/glTF-Transform (@gltf-transform/core and
+  @gltf-transform/extensions 4.5.1), with property-graph 4.1.0 and
+  ktx-parse 1.1.0
+  https://github.com/donmccurdy/glTF-Transform
+  Copyright (c) 2024 Don McCurdy
+
+  Reads a GLB file for the checks of a game's asset (Phase 14.1,
+  src/lib/game/asset/checks/measure.ts), in a worker of the desktop
+  application's tool host. Dependencies used unmodified from npm; no code of
+  them is copied into this repository. Each is distributed under the MIT
+  License, whose text is reproduced above.
+
+  mrdoob/three.js (three 0.188.0)
+  https://github.com/mrdoob/three.js
+  Copyright (c) 2010-2026 three.js authors
+
+  Draws the picture of a model on a game's Assets page (Phase 14.5,
+  src/components/game/viewer/scene.ts), with its own OrbitControls and
+  GLTFLoader. Used unmodified from npm; no code of it is copied into this
+  repository. Distributed under the MIT License, whose text is reproduced
+  above.
+
+  zeux/meshoptimizer (meshoptimizer 1.3.0)
+  https://github.com/zeux/meshoptimizer
+  Copyright (c) 2016-2026 Arseny Kapoulkine
+
+  Makes the preview of a large model smaller (Phase 14.5,
+  src/lib/game/asset/preview.ts), in the same worker of the desktop
+  application's tool host. Used unmodified from npm; no code of it is copied
+  into this repository. Distributed under the MIT License, whose text is
+  reproduced above.
+
 Apache License, Version 2.0
+
+  aaif-goose/goose (Goose)
+  https://github.com/aaif-goose/goose
+
+  Asking the author's login shell for its search path (Phase 13.4,
+  src/lib/tools/discovery/login-path.ts), ported from
+  ui/desktop/src/loginShellPath.ts at commit
+  250d77def390b48065d22aa8841e1404361b69d8 and changed: the shell is given a
+  tool's environment instead of the application's, it is started and ended by
+  this project's own launch code, and every failure is no answer. The project
+  is distributed under the Apache License, Version 2.0:
+  https://www.apache.org/licenses/LICENSE-2.0
+
+  KhronosGroup/gltf-asset-auditor (@khronosgroup/gltf-asset-auditor 1.0.6)
+  https://github.com/KhronosGroup/gltf-asset-auditor
+  Copyright The Khronos Group Inc.
+
+  How a mesh's points and edges are matched, and how overlaps and margins of
+  its UVs are found (Phase 14.1, src/lib/game/asset/checks/surface.ts):
+  ported from VertexXyz, VertexUv, EdgeXyz, TriangleUv, UvIsland, SquareUv
+  and UV, and CHANGED: written anew over plain arrays with hash tables and a
+  grid in place of comparing everything with everything, a bound on the work,
+  overlaps counted as a share of the map's own area instead of as triangles (14.4),
+  and a margin check that answers what it finds. It is not a dependency of
+  this project. The project is distributed under the Apache License, Version
+  2.0:
+  https://www.apache.org/licenses/LICENSE-2.0
+
+  KhronosGroup/glTF-Validator (gltf-validator 2.0.0-dev.3.10)
+  https://github.com/KhronosGroup/glTF-Validator
+  Copyright The Khronos Group Inc.
+
+  Holds a GLB file to the glTF 2.0 standard in the same worker (Phase 14.1).
+  A dependency used unmodified from npm; no code of it is copied into this
+  repository. The package carries its own LICENSE, and a NOTICES file for the
+  Dart libraries compiled into it. The project is distributed under the
+  Apache License, Version 2.0:
+  https://www.apache.org/licenses/LICENSE-2.0
+
+  lovell/sharp (sharp 0.35.5)
+  https://github.com/lovell/sharp
+  Copyright 2013 Lovell Fuller and others
+
+  Opens the pictures inside a GLB file in the same worker (Phase 14.1). A
+  dependency used unmodified from npm; no code of it is copied into this
+  repository. It is distributed under the Apache License, Version 2.0:
+  https://www.apache.org/licenses/LICENSE-2.0
+  Its prebuilt library packages (@img/sharp-libvips-*) hold libvips and the
+  libraries it uses, unmodified, as shared libraries under the GNU Lesser
+  General Public License, version 3 or later, and the licences each package
+  names in its own files.
 
   tianon/gosu (release 1.19, commit 6456aaa0f3c854d199d0f037f068eb97515b7513)
   https://github.com/tianon/gosu
@@ -235,6 +363,22 @@ Apache License, Version 2.0
   changed (tests/unit/exporter-seccomp.test.ts). The project is distributed
   under the Apache License, Version 2.0:
   https://www.apache.org/licenses/LICENSE-2.0
+
+  @modelcontextprotocol/client, @modelcontextprotocol/core (release 2.6.0)
+  https://github.com/modelcontextprotocol/typescript-sdk
+  Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC.
+
+  The client side of the Model Context Protocol, which the tool host uses to
+  speak to a tool's own server on the author's computer (Phase 13.6). One file
+  imports it, src/lib/tools/mcp-client.ts; it is used unmodified, as the
+  published package. The project is in a transition between two licences, as
+  its LICENSE file says: code contributed under the Apache License, Version
+  2.0, or relicensed to it with its author's consent, is under that licence
+  (https://www.apache.org/licenses/LICENSE-2.0), and the contributions of
+  authors who have not consented stay under the MIT License, whose text is
+  reproduced above. Both apply to the package. @modelcontextprotocol/server
+  of the same release and licences is used by the tests alone and is not
+  distributed.
 
 BSD 3-Clause License
 

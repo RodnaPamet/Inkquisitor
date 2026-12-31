@@ -1,0 +1,19 @@
+
+HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall\{1111AAAA-0000-0000-0000-000000000001}
+    DisplayName    REG_SZ    Blender
+    DisplayVersion    REG_SZ    4.5.1
+    Publisher    REG_SZ    Blender Foundation
+    InstallLocation    REG_SZ    D:\Programme für Spiele\制作 ツール\Blender 4.5\
+    NoModify    REG_DWORD    0x1
+
+HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall\{1111AAAA-0000-0000-0000-000000000002}
+    DisplayName    REG_SZ    Blender Benchmark
+    DisplayVersion    REG_SZ    3.1.0
+    Publisher    REG_SZ    Somebody Else
+    InstallLocation    REG_SZ    C:\Bench\
+
+HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nothing in it
+    DisplayName    REG_SZ
+    Publisher    REG_SZ    Blender Foundation
+
+End of search: 14 match(es) found.

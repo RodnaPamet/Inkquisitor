@@ -62,6 +62,10 @@
       "recorded": 308997,
       "budget": 339968
     },
+    "/w/[workspaceSlug]/books/[bookId]/assets/page": {
+      "recorded": 503749,
+      "budget": 555008
+    },
     "/w/[workspaceSlug]/books/[bookId]/comments/page": {
       "recorded": 483185,
       "budget": 532480
@@ -146,6 +150,10 @@
       "recorded": 487782,
       "budget": 536576
     },
+    "/w/[workspaceSlug]/books/[bookId]/structure/page": {
+      "recorded": 481257,
+      "budget": 529408
+    },
     "/w/[workspaceSlug]/books/page": {
       "recorded": 433140,
       "budget": 477184
@@ -189,6 +197,10 @@
     "/w/[workspaceSlug]/settings/prose-review/page": {
       "recorded": 348940,
       "budget": 384000
+    },
+    "/w/[workspaceSlug]/settings/tools/page": {
+      "recorded": 352745,
+      "budget": 388096
     },
     "/w/[workspaceSlug]/welcome/page": {
       "recorded": 346496,

@@ -37,14 +37,18 @@ import {
     settleUnknownCall,
 } from '@/app-layer/usecases/tool-call-steps';
 import { AppError } from '@/lib/errors/types';
+import { COMMANDS, type CommandId } from '@/lib/tools/catalogue';
 import { fakeCommand } from '@/lib/tools/fake';
+import type { RecordFacts } from '@/lib/tools/records';
 import { APPROVAL_LIFETIME_MS, isDone, STALE_RUN_MS, TOOL_JSON_MAX_CHARS } from '@/lib/tools/run-vocabulary';
 import { TEST_BILLING_ENV } from '../helpers/fake-stripe';
 import { seedEngineRows } from '../helpers/engine-rows';
+import { refusedBy } from '@/lib/tools/checkpoint-view';
 import { runInLocalLane } from '../helpers/edition';
+import { factsOf, NO_RECORDS, seenToWork } from '../helpers/engine-records';
 import { INK, makeFakeSubject, type FakeSubject } from '../helpers/fake-tool';
 import { aCall, planned } from '../helpers/adapter-contract';
-import { countingCheckpoints, decide, linkFolder, makeGame, makeRun, silence, TestHost } from '../helpers/tool-runs';
+import { checkpointRow, COUNTED, decide, linkFolder, makeGame, makeRun, silence, TestHost } from '../helpers/tool-runs';
 import { addMember, createAccount, createBareUser, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
 
 jest.setTimeout(120_000);
@@ -121,7 +125,7 @@ describe('a change, from the plan to the read-back', () => {
 
         const view = await getAgentRun(ctx, bookId, runId);
         expect(view.status).toBe('DONE');
-        expect(view.calls[0]).toMatchObject({ status: 'EXECUTED', verdict: 'MATCHED', done: true, checkpointId: 'checkpoint-1', approval: { used: true } });
+        expect(view.calls[0]).toMatchObject({ status: 'EXECUTED', verdict: 'MATCHED', done: true, checkpointId: host.checkpoints!.ids[0], approval: { used: true } });
         expect(isDone(view.calls[0])).toBe(true);
         expect(await actionsOf(view.calls[0].id)).toEqual(['TOOL_CALL_APPROVED', 'TOOL_CALL_SETTLED']);
         // The trail holds ids, codes and effects: no name, no path, no goal.
@@ -158,7 +162,7 @@ describe('a change, from the plan to the read-back', () => {
         const runId = await makeRun(ctx, bookId, linkId);
         const { held } = await host.claim(ctx.workspaceId, runId);
         const build = fakeCommand('fake.build', { tests: 3 });
-        expect(await host.propose(held, build, { checkpoints: null })).toMatchObject({ ok: true, next: 'WAIT' });
+        expect(await host.propose(held, build, { checkpoint: null })).toMatchObject({ ok: true, next: 'WAIT' });
         await decide(ctx, bookId, runId, { forRun: true });
         const again = await host.claim(ctx.workspaceId, runId);
         const noCheckpoints = new TestHost(subject, host.session, null);
@@ -177,7 +181,7 @@ describe('a change, from the plan to the read-back', () => {
     it('a build allowed for its run whose project changed is offered again, and the same yes may be given again', async () => {
         const runId = await makeRun(ctx, bookId, linkId);
         const { held } = await host.claim(ctx.workspaceId, runId);
-        await host.propose(held, fakeCommand('fake.build', { tests: 3 }), { checkpoints: null });
+        await host.propose(held, fakeCommand('fake.build', { tests: 3 }), { checkpoint: null });
         await decide(ctx, bookId, runId, { forRun: true });
         const { held: again, approved } = await host.claim(ctx.workspaceId, runId);
         await subject.program.placeByHand('A well of theirs');
@@ -194,7 +198,7 @@ describe('refused before the author is asked', () => {
     it('CHECKPOINT_REQUIRED while there is no store: nothing is offered, and the run stops', async () => {
         const runId = await makeRun(ctx, bookId, linkId);
         const { held } = await host.claim(ctx.workspaceId, runId);
-        expect(await host.propose(held, gate(), { checkpoints: null })).toEqual({ ok: false, code: 'CHECKPOINT_REQUIRED' });
+        expect(await host.propose(held, gate(), { checkpoint: null })).toEqual({ ok: false, code: 'CHECKPOINT_REQUIRED' });
         expect([await statusOf(runId), await callsOf(runId)]).toEqual([['STOPPED', 'CHECKPOINT_FAILED'], [['REFUSED', 'CHECKPOINT_REQUIRED']]]);
         expect(await everIntended(runId)).toBe(0);
         const run = await prisma.agentRun.findUniqueOrThrow({ where: { id: runId } });
@@ -204,7 +208,8 @@ describe('refused before the author is asked', () => {
 
     it('ENGINE_NOT_CHECKED on a version nobody drove by hand, and TOO_LARGE where the tool showed only a part', async () => {
         for (const [over, code] of [
-            [{ engine: { fake: false, tool: 'BLENDER', toolVersion: '0.0.1' } } as const, 'ENGINE_NOT_CHECKED'],
+            [{ engine: { fake: false, tool: 'BLENDER', toolVersion: '0.0.1' }, records: NO_RECORDS } as const, 'ENGINE_NOT_CHECKED'],
+            [{ engine: { fake: false, tool: 'BLENDER', toolVersion: '0.0.1' }, records: factsOf([seenToWork('BLENDER', '0.0.2', Object.keys(COMMANDS) as CommandId[])]) } as const, 'ENGINE_NOT_CHECKED'],
             [{}, 'TOO_LARGE'],
         ] as const) {
             const other = await anotherProject();
@@ -218,7 +223,7 @@ describe('refused before the author is asked', () => {
             } else {
                 const plan = await other.host.seen(await planned(other.subject, other.subject.writing(1)));
                 expect(
-                    await proposeToolCall(held, { command: other.subject.reading, dryRun: plan.dryRun, toolListSha256: plan.toolListSha256, starting: false, checkpoints: countingCheckpoints(), ...(over as { engine: { fake: false; tool: 'BLENDER'; toolVersion: string } }) }),
+                    await proposeToolCall(held, { command: other.subject.reading, dryRun: plan.dryRun, toolListSha256: plan.toolListSha256, starting: false, checkpoint: { ok: true, ...COUNTED }, ...(over as { engine: { fake: false; tool: 'BLENDER'; toolVersion: string }; records: RecordFacts }) }),
                 ).toEqual({ ok: false, code });
             }
             expect(await callsOf(runId)).toEqual([['REFUSED', code]]);
@@ -233,7 +238,7 @@ describe('refused before the author is asked', () => {
         const other = await makeRun(ctx, bookId, linkId);
         const taken = await host.claim(ctx.workspaceId, other);
         const plan = await host.seen(await planned(subject, gate()));
-        expect(await proposeToolCall(taken.held, { command: { id: 'python.run', version: 1, args: {}, plan: null } as never, dryRun: plan.dryRun, engine: { fake: true }, toolListSha256: plan.toolListSha256, starting: false, checkpoints: null })).toMatchObject({ ok: false });
+        expect(await proposeToolCall(taken.held, { command: { id: 'python.run', version: 1, args: {}, plan: null } as never, dryRun: plan.dryRun, engine: { fake: true }, toolListSha256: plan.toolListSha256, starting: false, checkpoint: null })).toMatchObject({ ok: false });
         expect([await statusOf(other), await callsOf(other)]).toEqual([['STOPPED', 'CALL_FAILED'], []]);
     });
 
@@ -259,10 +264,14 @@ describe('the yes', () => {
         const runId = await makeRun(ctx, bookId, linkId);
         const { held, call } = await host.approved(ctx, bookId, runId, gate());
         const seen = await host.seen(await planned(subject, gate()));
-        const both = await Promise.all([intendToolCall(held, call.id, seen, { ok: true, checkpointId: 'checkpoint-a' }), intendToolCall(held, call.id, seen, { ok: true, checkpointId: 'checkpoint-b' })]);
+        const copy = async () => ({ ok: true as const, checkpointId: await checkpointRow({ ...held, projectRoot: subject.projectRoot }) });
+        // A copy that is not a row is none: the database refuses the whole step, and the yes stands.
+        await expect(intendToolCall(held, call.id, seen, { ok: true, checkpointId: 'never-made' })).rejects.toThrow(/ForeignKeyConstraintViolation/);
+        const copies = [await copy(), await copy(), await copy()];
+        const both = await Promise.all([intendToolCall(held, call.id, seen, copies[0]), intendToolCall(held, call.id, seen, copies[1])]);
         expect(both.filter((r) => r.ok)).toHaveLength(1);
         expect(both.find((r) => !r.ok)).toMatchObject({ code: 'APPROVAL_USED' });
-        expect(await intendToolCall(held, call.id, seen, { ok: true, checkpointId: 'checkpoint-c' })).toMatchObject({ ok: false, code: 'APPROVAL_USED' });
+        expect(await intendToolCall(held, call.id, seen, copies[2])).toMatchObject({ ok: false, code: 'APPROVAL_USED' });
         // And the database holds it, whoever writes.
         await expect(prisma.toolApproval.updateMany({ where: { runId }, data: { usedAt: new Date() } })).rejects.toThrow(/TOOL_APPROVAL_USED_ONCE/);
     });
@@ -281,8 +290,8 @@ describe('the yes', () => {
         const { held } = await host.claim(ctx.workspaceId, runId);
         await host.propose(held, gate());
         const [call] = (await getAgentRun(ctx, bookId, runId)).calls;
-        const shown = { decision: 'APPROVED', commandSha256: call.commandSha256, stateSha256: call.stateSha256 };
-        for (const wrong of [{ commandSha256: 'a'.repeat(64) }, { stateSha256: 'b'.repeat(64) }]) expect(await refusal(decideToolCall(ctx, bookId, runId, call.id, { ...shown, ...wrong }))).toEqual({ status: 409, reason: 'PLAN_CHANGED' });
+        const shown = { decision: 'APPROVED', commandSha256: call.commandSha256, stateSha256: call.stateSha256, checkpointBytes: COUNTED.bytes };
+        for (const wrong of [{ commandSha256: 'a'.repeat(64) }, { stateSha256: 'b'.repeat(64) }, { checkpointBytes: COUNTED.bytes - 1 }, { checkpointBytes: undefined }]) expect(await refusal(decideToolCall(ctx, bookId, runId, call.id, { ...shown, ...wrong }))).toEqual({ status: 409, reason: 'PLAN_CHANGED' });
         expect(await prisma.toolApproval.count({ where: { runId } })).toBe(0);
         await decideToolCall(ctx, bookId, runId, call.id, shown);
         // Decided already: the same yes again is for nothing.
@@ -370,7 +379,7 @@ describe('the project changed between the yes and the change', () => {
         const command = await planned(subject, gate());
         expect((await recheckApprovedCall(held, call.id, await host.seen(command))).ok).toBe(true);
         await subject.program.placeByHand('A well of theirs');
-        expect(await intendToolCall(held, call.id, await host.seen(command), { ok: true, checkpointId: 'checkpoint-c' })).toMatchObject({ ok: false, code: 'STATE_CHANGED' });
+        expect(await intendToolCall(held, call.id, await host.seen(command), { ok: true, checkpointId: await checkpointRow({ ...held, projectRoot: subject.projectRoot }) })).toMatchObject({ ok: false, code: 'STATE_CHANGED' });
         expect(await everIntended(runId)).toBe(0);
     });
 
@@ -389,8 +398,10 @@ describe('the project changed between the yes and the change', () => {
     it('a checkpoint that could not be taken stops the run, and the yes is not used', async () => {
         const runId = await makeRun(ctx, bookId, linkId);
         const { held, call } = await host.approved(ctx, bookId, runId, gate());
-        expect(await intendToolCall(held, call.id, await host.seen(await planned(subject, gate())), { ok: false, reason: 'NO_SPACE' })).toEqual({ ok: false, code: 'CHECKPOINT_REQUIRED' });
-        expect([await statusOf(runId), await callsOf(runId)]).toEqual([['STOPPED', 'CHECKPOINT_FAILED'], [['REFUSED', 'CHECKPOINT_REQUIRED']]]);
+        expect(await intendToolCall(held, call.id, await host.seen(await planned(subject, gate())), { ok: false, refused: refusedBy('CHECKPOINT_NO_SPACE', 'NO_SPACE', [], { neededBytes: 9, freeBytes: 4, disk: 'STORE' }) })).toEqual({ ok: false, code: 'CHECKPOINT_NO_SPACE' });
+        expect([await statusOf(runId), await callsOf(runId)]).toEqual([['STOPPED', 'CHECKPOINT_FAILED'], [['REFUSED', 'CHECKPOINT_NO_SPACE']]]);
+        // And the page is told both numbers.
+        expect((await getAgentRun(ctx, bookId, runId)).calls[0].result).toEqual({ checkpoint: { code: 'CHECKPOINT_NO_SPACE', why: 'NO_SPACE', files: { names: [], more: 0 }, space: { neededBytes: 9, freeBytes: 4, disk: 'STORE' } } });
         expect(await prisma.toolApproval.count({ where: { runId, usedAt: { not: null } } })).toBe(0);
     });
 });

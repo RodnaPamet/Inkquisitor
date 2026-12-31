@@ -98,6 +98,9 @@ export const CLASSIFICATION: Readonly<Record<string, string>> = {
     'Export.fileKey': NOT_TEXT,
     'Export.validationMessages': NOT_TEXT,
     'ExportCover.fileKey': NOT_TEXT,
+    // 17.1 (D82): a study's key. The words of a studied game are sealed with it, outside the manifest, and are no part of
+    // the author's own book: a brief is never held to them, and no research index reads the evidence room.
+    'EvidenceKey.studyKey': NOT_TEXT,
     'MaterialAnswer.text': INDEXED,
     'MaterialVersion.content': INDEXED,
     'QueryLetterVariant.agentName': 'a literary agent’s name: a real person a brief may research',
@@ -108,6 +111,8 @@ export const CLASSIFICATION: Readonly<Record<string, string>> = {
     'EditorQuestion.text': OTHERS_WORDS,
     'ToolConnection.executable': MACHINE_PATH,
     'GameProjectLink.rootPath': MACHINE_PATH,
+    'GameProjectLink.checkpointRoot': MACHINE_PATH,
+    'GameProjectLink.versionControl': 'the names of files in the author’s engine project, and counts: none of it was written in the app',
     'GameDocument.body': 'a spec or a layout made by code from the bible, whose text is indexed where it is written',
     'AgentRun.goal': INDEXED,
     'AgentStep.request': TOOL_TEXT,
@@ -115,6 +120,14 @@ export const CLASSIFICATION: Readonly<Record<string, string>> = {
     'AgentToolCall.args': TOOL_TEXT,
     'AgentToolCall.dryRun': TOOL_TEXT,
     'AgentToolCall.result': TOOL_TEXT,
+    'GameAsset.ask': 'where files are on the author’s computer, and who made them: no sentence of the book',
+    // 12.9: the title the author gives a marked moment of a game's design, as a chapter's title is.
+    'GameMilestone.title': INDEXED,
+    'GameAssetVersion.manifest': 'ids, hashes and figures, with the names other people gave to the parts of their files and their own name: no sentence of the book',
+    'ProjectCheckpoint.storeRoot': MACHINE_PATH,
+    'ProjectCheckpoint.manifest': MACHINE_PATH,
+    'ProjectCheckpoint.rollback': MACHINE_PATH,
+    'EngineReceipt.enginePath': MACHINE_PATH,
 };
 
 /**

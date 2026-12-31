@@ -94,8 +94,8 @@ function sampleRefusal(): ForbiddenError {
 }
 
 /**
- * For the writes a plan-read-only book still takes (deleting an element, a relation, a scene, a chapter, a part):
- * the sample book takes none of them. Reads the book row whatever its state, so a deleted sample refuses too.
+ * For the writes a plan-read-only book still takes (deleting an element, a relation, a scene, a chapter, a part, a
+ * game's milestone): the sample book takes none of them. Reads the book row whatever its state, so a deleted sample refuses too.
  */
 export async function assertNotSampleBook(db: PrismaTx, ctx: { workspaceId: string }, bookId: string): Promise<void> {
     if (await BookRepository.isSample(db, ctx.workspaceId, bookId)) throw sampleRefusal();

@@ -152,12 +152,24 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
     { model: 'AgentRun', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a game’s runs, newest first (Phase 13.2)' },
     { model: 'AgentRun', fields: ['workspaceId', 'bookId', 'projectLinkId', 'createdAt'], justification: 'one linked folder’s runs, newest first (Phase 13.2)' },
     { model: 'AgentToolCall', fields: ['runId', 'position'], justification: 'a run’s calls in order, and its newest (its unique key, Phase 13.2)' },
+    { model: 'ProjectCheckpoint', fields: ['workspaceId', 'bookId', 'runId', 'createdAt'], justification: 'a run’s copies, newest first (Phase 13.3)' },
+    { model: 'ProjectCheckpoint', fields: ['workspaceId', 'bookId', 'projectLinkId', 'createdAt'], justification: 'one linked folder’s copies, newest first, and a book’s for the purges (Phase 13.3)' },
     { model: 'ToolApproval', fields: ['workspaceId', 'bookId', 'runId'], justification: 'a run’s decisions (Phase 13.2)' },
+    { model: 'GameMilestone', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a game’s milestones, newest first (Phase 12.9)' },
+    { model: 'GameAsset', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a game’s assets, oldest first (Phase 14.1)' },
+    { model: 'GameAssetVersion', fields: ['assetId', 'number'], justification: 'an asset’s versions, newest first (its unique key, Phase 14.1)' },
     { model: 'AiCallLog', fields: ['workspaceId', 'bookId'], justification: 'a book’s calls grouped by feature, tier and outcome: the AI-use record (Phase 7.4)' },
     { model: 'WorkspaceMembership', fields: ['userId'], justification: 'a person’s workspaces' },
     { model: 'WorkspaceMembership', fields: ['workspaceId', 'userId'], justification: 'a workspace’s members' },
     { model: 'WorkspaceMembership', fields: ['workspaceId', 'id'], justification: 'the lifecycle email dispatcher’s pages of a workspace’s members, in id order after its member cursor (issue #106 item 2)' },
     { model: 'UserSession', fields: ['userId', 'revokedAt'], justification: 'a person’s live sessions' },
+    // The evidence room (Phase 17.1, D82): every list is one study's rows, or a workspace's studies.
+    { model: 'EvidenceStudy', fields: ['workspaceId', 'createdAt'], justification: 'a workspace’s studies of games, newest first (Phase 17.1)' },
+    { model: 'EvidenceStudy', fields: ['workspaceId', 'id'], justification: 'a purged workspace’s study folders, a page in id order (its unique key, Phase 17.1)' },
+    { model: 'EvidenceUnit', fields: ['workspaceId', 'studyId', 'position'], justification: 'a study’s parts in the author’s order (Phase 17.1)' },
+    { model: 'EvidenceItem', fields: ['workspaceId', 'studyId', 'createdAt'], justification: 'a study’s pieces of evidence, oldest first (Phase 17.1)' },
+    { model: 'EvidenceClaim', fields: ['workspaceId', 'studyId', 'createdAt'], justification: 'a study’s claims, oldest first (Phase 17.1)' },
+    { model: 'EvidenceRun', fields: ['workspaceId', 'studyId', 'createdAt'], justification: 'a study’s runs, newest first (Phase 17.1)' },
 ];
 
 /**
@@ -181,6 +193,7 @@ const AUTHOR_ACTIVITY_INDEXES: readonly ListQueryIndex[] = [
 /** Models read by a list query whose index the model's leading ones already give, → why. */
 const LIST_MODELS_INDEX_SUFFICIENT: Readonly<Record<string, string>> = {
     GameDocument: 'a game’s documents, read whole only by the workspace export (13.2): `[workspaceId, bookId, …]` finds the book’s, five a page in id order',
+    EngineReceipt: 'a game’s receipts, read whole only by the workspace export (13.3): `[workspaceId, bookId, …]` finds the book’s, a page in id order',
     AgentStep: 'a game’s runs’ steps, read whole only by the workspace export (13.2): `[workspaceId, bookId, …]` finds the book’s, five a page in id order',
     NotificationPreference:
         'a person’s notification switches in one workspace (#110): by primary key `[workspaceId, userId, kind]`, at most the three kinds',

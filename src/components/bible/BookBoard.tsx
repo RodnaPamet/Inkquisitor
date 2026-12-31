@@ -37,11 +37,11 @@
  * ask about and offers none, and neither does one with no craft pack, 12.4) open the interview setup sheet, for editors
  * only; "Interviews" lists the book's interviews for every viewer.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { BookOpenCheck, BookText, ClipboardCheck, FileDown, FileText, Flame, Library, MessagesSquare, Plus, Search, Trash2, Upload, Waypoints, GitCompareArrows, Crosshair, Megaphone, MessageSquareText, Share2, Gamepad2 } from 'lucide-react';
+import { Box, BookOpenCheck, BookText, ClipboardCheck, FileDown, FileText, Flame, Library, MessagesSquare, Plus, Search, Trash2, Upload, Waypoints, GitCompareArrows, Crosshair, Megaphone, MessageSquareText, Share2, Gamepad2 } from 'lucide-react';
 import { InterviewLauncher } from '@/components/interview/InterviewLauncher';
 import { BookSearch } from '@/components/search/BookSearch';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -49,12 +49,13 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { APP_ROUTES } from '@/lib/app-routes';
+import { APP_ROUTES, newAssetNameIn } from '@/lib/app-routes';
 import { BIBLE_API, bibleFetch, type BoardKindView, type BookView, type ElementListItemView, type ElementPageView } from '@/lib/bible/api-client';
 import { completeness, type Completeness } from '@/lib/bible/completeness';
-import { SHIPPED_MAP_KINDS, mapKindSlug } from '@/lib/canvas/map-kinds';
+import { mapKindSlug, mapsForMedium } from '@/lib/canvas/map-kinds';
 import { isGameKind, isInterviewableKind, type BibleKind } from '@/lib/bible/kinds';
 import type { KindSummary } from '@/lib/bible/ui-model';
+import { useMapLabel } from '@/components/canvas/use-map-label';
 import { GameBadge } from '@/components/game/GameBadge';
 import { CompletenessMeter } from './CompletenessMeter';
 import { CreateElementModal } from './CreateElementModal';
@@ -93,11 +94,15 @@ export interface BookBoardProps {
     /** Phase 7.3 (D46): the viewer reads comments (`comments.view`) and may share the book read-only (`books.share`). */
     canSeeComments?: boolean;
     canShare?: boolean;
+    /** A game's structure checks' title (12.7); null for a book, which has none. */
+    structureLabel?: string | null;
     /** Phase 13.2 (D77): the Engine page's title, where the viewer may work there; null anywhere else. */
     engineLabel?: string | null;
+    /** The Assets page's (14.1), on the same terms, for whoever reads the game. */
+    assetsLabel?: string | null;
 }
 
-export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unknownKindEntries = 0, canEdit, canDeleteBook = false, canExport = false, canExportBible = false, planAccess = null, tour = null, canSeeComments = false, canShare = false, engineLabel = null }: BookBoardProps) {
+export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unknownKindEntries = 0, canEdit, canDeleteBook = false, canExport = false, canExportBible = false, planAccess = null, tour = null, canSeeComments = false, canShare = false, structureLabel = null, engineLabel = null, assetsLabel = null }: BookBoardProps) {
     const t = useTranslations('bible.board');
     const tStage = useTranslations('bible.stage');
     const tTransfer = useTranslations('bible.transfer');
@@ -105,14 +110,33 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
     const tInterview = useTranslations('interview.launch');
     const tSetup = useTranslations('interview.setup');
     const tManuscript = useTranslations('manuscript.outline');
-    const tCanvas = useTranslations('canvas.kinds');
+    const mapLabel = useMapLabel();
     const tSample = useTranslations('onboarding.sample');
     const tCollab = useTranslations('collaboration.nav');
     const tGame = useTranslations('game.project');
     const tGroups = useTranslations('game.board');
-    /** 12.1 (D74): a game has no Readiness page and no materials, and its manuscript is its script. */
+    /** 12.1 (D74): a game has no materials, and its manuscript is its script. Its Readiness page is its own checklist (12.9). */
     const game = book.medium === 'GAME';
-    const [creating, setCreating] = useState<{ kind: BibleKind | null } | null>(null);
+    /** 12.9: what the import says of a novel copied into this game; a book's import is handed none of it. */
+    const novelCopy = game
+        ? {
+              help: tGame('copyHelp'),
+              note: tGame('copyNote'),
+              leftOut: (what: Array<'targetLength' | 'penName'>) => tGame('copyLeftOut', { what: what.map((w) => tGame(`copyLeftOutWhat.${w}`)).join(', ') }),
+          }
+        : undefined;
+    const [creating, setCreating] = useState<{ kind: BibleKind | null; name?: string } | null>(null);
+    // "Make an ASSET entry" from the Assets page (14.6): the name comes in the address's fragment, which no server is sent,
+    // and only opens the ordinary form with it filled in.
+    useEffect(() => {
+        const name = newAssetNameIn(window.location.hash);
+        if (name === null || !canEdit || !kinds.some((k) => k.kind === 'ASSET')) return;
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setCreating({ kind: 'ASSET', name });
+        // Once, as the page opens.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     const [importing, setImporting] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const download = useExportDownload(workspaceSlug, book.id);
@@ -159,22 +183,32 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
                 ),
                 actions: (
                     <div className="flex flex-wrap items-center gap-tight">
+                        <Link href={APP_ROUTES.readiness(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-readiness">
+                            <ClipboardCheck className="size-4" aria-hidden="true" />
+                            {areaLabels.readiness}
+                        </Link>
                         {game ? null : (
-                            <>
-                                <Link href={APP_ROUTES.readiness(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-readiness">
-                                    <ClipboardCheck className="size-4" aria-hidden="true" />
-                                    {areaLabels.readiness}
-                                </Link>
-                                <Link href={APP_ROUTES.materials(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-materials">
-                                    <Megaphone className="size-4" aria-hidden="true" />
-                                    {areaLabels.materials}
-                                </Link>
-                            </>
+                            <Link href={APP_ROUTES.materials(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-materials">
+                                <Megaphone className="size-4" aria-hidden="true" />
+                                {areaLabels.materials}
+                            </Link>
                         )}
+                        {structureLabel ? (
+                            <Link href={APP_ROUTES.structure(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-structure">
+                                <Waypoints className="size-4" aria-hidden="true" />
+                                {structureLabel}
+                            </Link>
+                        ) : null}
                         {engineLabel ? (
                             <Link href={APP_ROUTES.engine(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-engine">
                                 <Gamepad2 className="size-4" aria-hidden="true" />
                                 {engineLabel}
+                            </Link>
+                        ) : null}
+                        {assetsLabel ? (
+                            <Link href={APP_ROUTES.assets(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-assets">
+                                <Box className="size-4" aria-hidden="true" />
+                                {assetsLabel}
                             </Link>
                         ) : null}
                         {canExport ? (
@@ -223,7 +257,7 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
                             <Crosshair className="size-4" aria-hidden="true" />
                             {areaLabels.interrogate}
                         </Link>
-                        {SHIPPED_MAP_KINDS.map((kind) => (
+                        {mapsForMedium(book.medium).map((kind) => (
                             <Link
                                 key={kind}
                                 href={APP_ROUTES.storyMap(workspaceSlug, book.id, mapKindSlug(kind))}
@@ -231,7 +265,7 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
                                 id={`book-map-${mapKindSlug(kind)}`}
                             >
                                 <Waypoints className="size-4" aria-hidden="true" />
-                                {tCanvas(kind)}
+                                {mapLabel(kind)}
                             </Link>
                         ))}
                         {canEdit ? (
@@ -324,9 +358,10 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
                     bookId={book.id}
                     kinds={kinds}
                     initialKind={creating?.kind ?? null}
+                    initialName={creating?.name ?? ''}
                 />
             ) : null}
-            {canEdit ? <ImportModal open={importing} setOpen={setImporting} workspaceSlug={workspaceSlug} bookId={book.id} /> : null}
+            {canEdit ? <ImportModal open={importing} setOpen={setImporting} workspaceSlug={workspaceSlug} bookId={book.id} novelCopy={novelCopy} /> : null}
             {canDeleteBook ? <DeleteBookModal open={deleting} setOpen={setDeleting} workspaceSlug={workspaceSlug} book={{ id: book.id, title: book.title }} /> : null}
         </DashboardLayout>
     );

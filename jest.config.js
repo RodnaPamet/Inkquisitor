@@ -71,6 +71,11 @@ const NODE_ESM_ALLOW_LIST = [
     'array-iterate',
     'quotation',
     'cuss',
+    // glTF-Transform's own two (14.1, the checks of an asset): its entry for `require` requires them, and they are ESM alone.
+    'property-graph',
+    'ktx-parse',
+    // What makes a model's preview smaller (14.5): ESM alone.
+    'meshoptimizer',
 ].join('|');
 
 const shared = {
@@ -180,6 +185,12 @@ module.exports = {
             displayName: 'local',
             testEnvironment: '<rootDir>/tests/helpers/open-handle-environment.ts',
             testMatch: ['<rootDir>/tests/local/**/*.test.ts?(x)'],
+        },
+        {
+            // The adapter on a real Blender (14.2, `npm run test:blender`): it needs INK_BLENDER, and fails without it.
+            ...shared,
+            displayName: 'blender',
+            testMatch: ['<rootDir>/tests/blender/**/*.test.ts?(x)'],
         },
     ],
 };

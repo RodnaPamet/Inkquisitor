@@ -2,7 +2,7 @@
 
 /**
  * A game's Engine page (Phase 13.2, D77): link the folder of an engine project, start a run on it, read each plan and say
- * yes or no, and see what became of it. The tool host does the work, in a process of its own; this page asks the server
+ * yes or no, see what became of it, and go back to the copy from before a step (13.3). The tool host does the work, in a process of its own; this page asks the server
  * how it stands while something is under way.
  *
  * WHAT IT NEVER SAYS: that something is done before it was read back, or that nothing happened when nobody knows. Every
@@ -24,19 +24,20 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
 import { APP_ROUTES } from '@/lib/app-routes';
-import { engineApi, type GameProjectView, type ProjectList, type RunList, type RunView, type ToolCallView } from '@/lib/tools/api-client';
+import { engineApi, type GameProjectView, type GoBack, type ProjectList, type RunList, type RunView, type ToolCallView } from '@/lib/tools/api-client';
 import type { Tool } from '@/lib/tools/contract';
-import { isLiveRun, PROJECT_LINKS_LISTED_MAX, ROOT_PATH_MAX_CHARS, RUN_CALLS_MAX, RUNS_LISTED_MAX, type RunStatus } from '@/lib/tools/run-vocabulary';
+import { CHECKPOINTS_LISTED_MAX, isLiveRun, isMovingRollback, PROJECT_LINKS_LISTED_MAX, ROOT_PATH_MAX_CHARS, RUN_CALLS_MAX, RUNS_LISTED_MAX, type RunStatus } from '@/lib/tools/run-vocabulary';
 import { shownText } from '@/lib/tools/shown-text';
 import { CallCard } from './CallCard';
+import { CopyCard } from './CopyCard';
 import { ProjectCard } from './ProjectCard';
 import { useEngineWords } from './use-engine-words';
 
 /** While something is under way, and while a plan waits for the author (whose approval may lapse, or who may have another window). */
 export const ENGINE_POLL_MS = 2_000;
 export const ENGINE_WAIT_POLL_MS = 15_000;
-/** How many times the page asks again after something was sent to the host that leaves no run: a look, the bible, a check. */
-export const ENGINE_ERRAND_LOOKS = 20;
+/** How many times the page asks again after something was sent to the host that leaves no run: a look, the bible, a check. A look may read every file of a large project (two minutes at most, 13.6). */
+export const ENGINE_ERRAND_LOOKS = 65;
 
 const TOOL_CHOICES: readonly Tool[] = ['BLENDER', 'MAYA', 'UNITY', 'UNREAL'];
 const RUN_VARIANT: Readonly<Record<RunStatus, StatusBadgeVariant>> = { QUEUED: 'info', RUNNING: 'info', WAITING_APPROVAL: 'warning', WAITING_TOOL: 'info', STOPPED: 'neutral', DONE: 'success', FAILED: 'error' };
@@ -132,7 +133,8 @@ function EngineWorkbench({ workspaceSlug, book, initial, canRun, limitedProtecti
     const sent = () => setErrandLooks(ENGINE_ERRAND_LOOKS);
 
     const live = [...projects.projects.flatMap((p) => (p.liveRun ? [p.liveRun.status] : [])), ...(run && isLiveRun(run.status) ? [run.status] : [])];
-    const every = live.some((s) => s !== 'WAITING_APPROVAL') || errandLooks > 0 ? ENGINE_POLL_MS : live.length > 0 ? ENGINE_WAIT_POLL_MS : null;
+    const movingBack = (run?.checkpoints ?? []).some((c) => isMovingRollback(c.rollback?.state)) || projects.projects.some((p) => isMovingRollback(p.rollback?.state));
+    const every = live.some((s) => s !== 'WAITING_APPROVAL') || movingBack || errandLooks > 0 ? ENGINE_POLL_MS : live.length > 0 ? ENGINE_WAIT_POLL_MS : null;
     useEffect(() => {
         if (every === null || busy) return;
         const timer = setTimeout(() => {
@@ -146,7 +148,7 @@ function EngineWorkbench({ workspaceSlug, book, initial, canRun, limitedProtecti
     const start = (p: GameProjectView) => act(async () => show(await api.run((await api.start(p.id)).id))).then((ok) => ok && toRun());
     const decide = (call: ToolCallView, decision: 'APPROVED' | 'REFUSED', forRun: boolean) => {
         if (!run || !call.commandSha256 || !call.stateSha256) return;
-        const body = { decision, commandSha256: call.commandSha256, stateSha256: call.stateSha256, ...(forRun ? { forRun } : {}) };
+        const body = { decision, commandSha256: call.commandSha256, stateSha256: call.stateSha256, ...(call.checkpoint ? { checkpointBytes: call.checkpoint.bytes } : {}), ...(forRun ? { forRun } : {}) };
         void act(async () => show(await api.decide(run.id, call.id, body))).then(toRun);
     };
     const check = (call: ToolCallView) =>
@@ -156,6 +158,12 @@ function EngineWorkbench({ workspaceSlug, book, initial, canRun, limitedProtecti
             setChecked({ id: call.id, knew: JSON.stringify(call.result) });
             sent();
         });
+
+    // The button that was used goes with what it asked, so the copy's own heading takes the focus.
+    const toCopy = (id: string) => setTimeout(() => document.getElementById(`engine-copy-${id}`)?.focus(), 0);
+    const lookBack = (id: string) => void act(async () => void (run && show(await api.lookBack(run.id, id)))).then(() => toCopy(id));
+    const goBack = (said: GoBack) => void act(async () => void (run && show(await api.goBack(run.id, said)))).then(() => toCopy(said.checkpointId));
+    const moving = run?.checkpoints.find((c) => c.rollback)?.rollback?.state ?? null;
 
     // Until something new is known of it, or nobody answered for long enough.
     const checking = checked && errandLooks > 0 && run?.calls.some((c) => c.id === checked.id && JSON.stringify(c.result) === checked.knew) ? checked.id : null;
@@ -185,6 +193,7 @@ function EngineWorkbench({ workspaceSlug, book, initial, canRun, limitedProtecti
                         onUnlink={() => setUnlinking(p)}
                         onAllow={(answers) => void act(async () => void (await api.allow(p.id, answers), sent()))}
                         onWriteBible={() => void act(async () => void (await api.writeBible(p.id), sent()))}
+                        onCopies={(folder) => act(async () => void (await api.keepCopiesIn(p.id, folder)))}
                         onShowRun={(id) => void open(id)}
                     />
                 ))}
@@ -198,9 +207,9 @@ function EngineWorkbench({ workspaceSlug, book, initial, canRun, limitedProtecti
                 </Heading>
                 {/* Said aloud when it changes, wherever the focus is. */}
                 <p role="status" className="sr-only">
-                    {run ? t(`runs.statuses.${run.status}`) : ''}
+                    {run ? t(`runs.statuses.${run.status}`) : ''} {moving ? t(`copies.said.${moving}`) : ''}
                 </p>
-                {run ? <RunPanel run={run} heading={runHeading} busy={busy} checking={checking} onStop={() => void act(async () => show(await api.stop(run.id)))} onDecide={decide} onCheck={(c) => void check(c)} onClose={setClosing} /> : null}
+                {run ? <RunPanel run={run} heading={runHeading} busy={busy} checking={checking} onStop={() => void act(async () => show(await api.stop(run.id)))} onDecide={decide} onCheck={(c) => void check(c)} onClose={setClosing} quietProject={!projects.projects.some((p) => p.id === run.projectLinkId && (p.liveRun || p.rollback))} onLookBack={lookBack} onGoBack={goBack} /> : null}
                 {runs.runs.length === 0 ? <p className="text-sm text-content-muted">{t('runs.none')}</p> : null}
                 {runs.runs.length > 0 ? (
                     <ul className="space-y-tight" id="engine-runs">
@@ -287,10 +296,15 @@ interface RunPanelProps {
     onDecide: (call: ToolCallView, decision: 'APPROVED' | 'REFUSED', forRun: boolean) => void;
     onCheck: (call: ToolCallView) => void;
     onClose: (call: ToolCallView) => void;
+    /** Nothing is under way on its project. */
+    quietProject: boolean;
+    onLookBack: (checkpointId: string) => void;
+    onGoBack: (said: GoBack) => void;
 }
 
-function RunPanel({ run, heading, busy, checking, onStop, onDecide, onCheck, onClose }: RunPanelProps) {
+function RunPanel({ run, heading, busy, checking, onStop, onDecide, onCheck, onClose, quietProject, onLookBack, onGoBack }: RunPanelProps) {
     const t = useTranslations('game.engine.runs');
+    const copies = useTranslations('game.engine.copies');
     return (
         <div className="space-y-default" data-testid="engine-run">
             <div className="flex flex-wrap items-center justify-between gap-tight">
@@ -321,6 +335,17 @@ function RunPanel({ run, heading, busy, checking, onStop, onDecide, onCheck, onC
                 <CallCard key={call.id} call={call} deciding={run.status === 'WAITING_APPROVAL'} busy={busy} checking={checking === call.id} onDecide={onDecide} onCheck={onCheck} onClose={onClose} />
             ))}
             {run.callsTruncated ? <p className="text-sm text-content-muted">{t('callsTruncated', { max: RUN_CALLS_MAX })}</p> : null}
+            {run.checkpoints.length > 0 ? (
+                <section aria-labelledby="engine-copies-title" className="space-y-default">
+                    <Heading level={3} as="h4" id="engine-copies-title">
+                        {copies('title')}
+                    </Heading>
+                    {run.checkpoints.map((c) => (
+                        <CopyCard key={c.id} copy={c} position={run.calls.find((call) => call.checkpointId === c.id)?.position ?? null} busy={busy} quiet={quietProject && !isLiveRun(run.status)} onLook={onLookBack} onGo={onGoBack} />
+                    ))}
+                    {run.checkpointsTruncated ? <p className="text-sm text-content-muted">{copies('truncated', { max: CHECKPOINTS_LISTED_MAX })}</p> : null}
+                </section>
+            ) : null}
         </div>
     );
 }

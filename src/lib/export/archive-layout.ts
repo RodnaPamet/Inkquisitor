@@ -70,7 +70,11 @@ export const BOOK_TABLE_FILES: readonly BookTableFile[] = [
     { table: 'agentRuns', path: 'engine/runs.jsonl', page: 200, describe: 'Every run on a game’s engine project: what you asked for, its limits and how it ended.' },
     { table: 'agentSteps', path: 'engine/steps.jsonl', page: 5, describe: 'Every turn of the model in those runs: what it was sent and what it answered.' },
     { table: 'agentToolCalls', path: 'engine/tool-calls.jsonl', page: 5, describe: 'Every command in those runs: what it was to change, what the tool answered, what was read back and how it ended.' },
+    { table: 'engineReceipts', path: 'engine/receipts.jsonl', page: 200, describe: 'What those runs made in the engine: for each thing, where it lies there, what was measured, whether it was as planned, and whether it was taken back.' },
     { table: 'toolApprovals', path: 'engine/approvals.jsonl', page: 200, describe: 'Your yes or no to each of those commands, and when.' },
+    { table: 'gameAssets', path: 'assets/assets.jsonl', page: 200, describe: 'A game’s assets: which entry of the bible each is for, its key, its budget and the engines it is for.' },
+    { table: 'gameAssetVersions', path: 'assets/versions.jsonl', page: 20, describe: 'Every version of those assets: its files by name, size and fingerprint, where they came from and under which licence, what the checks found, and what you decided.' },
+    { table: 'gameMilestones', path: 'milestones.jsonl', page: 200, describe: 'A game’s milestones: the stage and title you gave each, when it was marked, and the fingerprint of the game spec it recorded. The design as it stood then is not in this archive; the bible here is the game as it stands now.' },
 ];
 
 /** The other files of a book's folder. */
@@ -111,9 +115,12 @@ export const NOT_INCLUDED_REASONS = {
     linksAndInvites: 'Invitations and read-only share links: only a fingerprint of each link is kept, so a link cannot be exported, and the people you invited are in workspace.json.',
     settings: 'Settings: interview defaults, prose-check and continuity settings, which style sheet covers which part, notification switches, and which books each collaborator may open. Set them again where you need them.',
     engineConnections:
-        'Where your game engines and their projects are on your computer: a path means nothing on another one, so link the folders again there. The projects themselves, and the checkpoints Inkquisitor keeps of them, are files on your computer and are not copied into this archive.',
+        'Where your game engines and their projects are on your computer: a path means nothing on another one, so link the folders again there. The projects themselves, the checkpoints Inkquisitor keeps of them, and the files of your assets, are files on your computer and are not copied into this archive.',
     billing: 'Your plan, billing and usage counts, and which books stay writable on a smaller plan: they are about your subscription, not your writing, and Settings → Plan and billing shows them.',
     notifications: 'In-app notifications and the record of reminder emails sent: each only points at something this archive holds.',
+    // 17.1 (D82): the evidence room is left out of every copy. Said here so that nobody looks for it in the archive.
+    evidence:
+        'Studies of games: the notes you took on a game you studied, what you declared about it and what was worked out from them. They are kept apart from your own projects, only on your own computer, and are left out of every export and backup on purpose.',
 } as const;
 
 export type NotIncludedReason = keyof typeof NOT_INCLUDED_REASONS;

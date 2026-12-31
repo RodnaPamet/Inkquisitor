@@ -39,11 +39,11 @@ import { BibleElementRepository, BibleFieldRepository, BibleRelationFieldReposit
 import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { ShareLinkRepository } from '@/app-layer/repositories/collaboration.repository';
 import { decodeFieldValue } from '@/lib/bible/field-values';
-import type { BibleKind } from '@/lib/bible/kinds';
+import { mediumOf, type BibleKind } from '@/lib/bible/kinds';
 import { kindLabels } from '@/lib/interview/page-model';
 import { getRelationType, getTemplate, relationFieldDefs } from '@/lib/bible/templates';
 import { freeformNoteTexts } from '@/lib/canvas/freeform-text';
-import { isShippedMapKind, type ShippedMapKind } from '@/lib/canvas/map-kinds';
+import { isShippedMapKind, mapInMedium, type ShippedMapKind } from '@/lib/canvas/map-kinds';
 import {
     SAMPLE_BOOK_SHAREABLE,
     SHARE_ELEMENTS_MAX,
@@ -163,7 +163,9 @@ export async function createShareLink(ctx: WorkspaceRequestContext, bookId: stri
     const token = randomBytes(32).toString('base64url');
     const { row, now } = await runInWorkspaceContext(ctx, async (db) => {
         await assertFeature(db, ctx, SHARE_LINKS_FEATURE);
-        await requireBook(db, ctx, bookId);
+        const book = await requireBook(db, ctx, bookId);
+        // 12.6: a map this project does not have is no map to share.
+        if (mapKind && isShippedMapKind(mapKind) && !mapInMedium(mapKind, mediumOf(book.medium))) throw new ValidationError('Choose a map.', { reason: 'MAP_KIND_INVALID' });
         if (!SAMPLE_BOOK_SHAREABLE && (await BookRepository.isSample(db, ctx.workspaceId, bookId))) throw new ConflictError('The sample book cannot be shared.', { reason: 'SAMPLE_BOOK_NOT_SHAREABLE' });
         const now = await ShareLinkRepository.dbNow(db);
         if ((await ShareLinkRepository.countLive(db, ctx.workspaceId, bookId, now)) >= SHARE_LINKS_PER_BOOK_MAX) {
@@ -387,12 +389,13 @@ export async function openShareLink(requestId: string, token: string): Promise<S
         if (!(await featureAllowed(db, link.workspaceId, SHARE_LINKS_FEATURE))) gone('SHARE_GONE');
         const book = await requireBook(db, ctx, link.bookId);
         // 12.2: a map of a kind this version does not know. Named, and never the whole bible in the map's place.
-        if (link.subject === 'MAP' && !isShippedMapKind(link.mapKind ?? '')) gone('SHARE_MAP_NOT_KNOWN');
+        // 12.6: so is one the project's medium does not have, which no link is made for (`createShareLink`).
+        const mapKind = isShippedMapKind(link.mapKind) && mapInMedium(link.mapKind, mediumOf(book.medium)) ? link.mapKind : null;
+        if (link.subject === 'MAP' && mapKind === null) gone('SHARE_MAP_NOT_KNOWN');
         // The view is counted only while the link still opens by the database's clock (a revoke or expiry since the read: gone).
         if (SHARE_VIEWS_COUNTED && (await ShareLinkRepository.countView(db, link.workspaceId, link.id)) === 0) gone('SHARE_EXPIRED');
         const expiresAt = link.expiresAt.toISOString();
-        if (link.subject === 'MAP') {
-            const mapKind = link.mapKind as ShippedMapKind;
+        if (link.subject === 'MAP' && mapKind !== null) {
             return { subject: 'MAP' as const, title: book.title, expiresAt, mapKind, kindLabels: kindLabels(), ...(await sharedMap(db, ctx, link.bookId, mapKind, link)) };
         }
         const rows = await BibleElementRepository.listForShare(db, link.workspaceId, link.bookId, SHARE_HIDDEN_KINDS, SHARE_ELEMENTS_MAX + 1);

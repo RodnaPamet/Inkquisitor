@@ -29,6 +29,7 @@ import { stubQuestionEmbedder } from '../helpers/interview';
 import { scripted } from '../helpers/enrichment';
 import { AgentToolCallRepository } from '@/app-layer/repositories/tools.repository';
 import { seedEngineRows } from '../helpers/engine-rows';
+import { seedEvidence } from '../helpers/evidence';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 import { attachResearchSource, createResearchBrief, dispatchResearchRun } from '@/app-layer/usecases/research-briefs';
 import { executeResearchRun } from '@/app-layer/usecases/research-run';
@@ -57,6 +58,7 @@ import { ThreadSceneLinkRepository } from '@/app-layer/repositories/draft-facts.
 import { sanitiseLinkQuoteForStorage } from '@/lib/draft-facts/storage';
 import { seedExports, withTempStorageRoot } from '../helpers/exports';
 import { seedMaterials } from '../helpers/materials';
+import { seedMilestone } from '../helpers/milestones';
 import { createThread as createCommentThread } from '@/app-layer/usecases/comments';
 import { EditorQuestionRepository } from '@/app-layer/repositories/collaboration.repository';
 import { plainLine } from '@/lib/bible/text';
@@ -273,8 +275,12 @@ beforeAll(async () => {
     await runInWorkspaceContext(ctx, (db) =>
         InterviewCompactionRepository.create(db, ctx.workspaceId, { sessionId: ids.Session, throughRound: 1, summary: sanitiseSummaryForStorage(`Round one asked about the ${MARK} want.`), promptVersion: 'rounds-summary.4.3.0', tokensUsed: 1, costMicroUsd: 1 }),
     );
+    // 12.9: a milestone, its title marked.
+    await seedMilestone(ctx, book.id, `Slice ${MARK}`);
     // The engine (Phase 13.2): a row of each of its tables, and a look with what the tool answered, marked.
     const engine = await seedEngineRows(ctx, book.id, MARK);
+    // 17.1: a study of a game, whose key is the one column of the evidence room the manifest holds.
+    await seedEvidence(ctx, MARK);
     await runInWorkspaceContext(ctx, async (db) => {
         const look = await AgentToolCallRepository.create(db, ctx.workspaceId, {
             bookId: book.id, runId: engine.runId, stepId: null, position: 2, commandId: 'project.check', commandVersion: 1, effects: ['READ'],
@@ -295,8 +301,8 @@ async function rawValues(model: string, field: string): Promise<string[]> {
     const bySource = model === 'SourceChunk' || model === 'StoryFact';
     const byBook =
         model === 'ExportSnapshot' || model === 'StoryFactOverride' || model === 'StoryThread' || model === 'StoryThreadProposal' || model === 'GapHunt' || model === 'ProseBookBaseline' || model === 'StoryThreadSceneLink' || model === 'SceneCard' || model === 'SceneCardVersion' || model === 'MaterialAnswer' || model === 'MaterialVersion' || model === 'QueryLetterVariant' || model === 'Comment' || model === 'EditorQuestion' ||
-        model === 'GameProjectLink' || model === 'GameDocument' || model === 'AgentRun' || model === 'AgentStep' || model === 'AgentToolCall';
-    const byWorkspace = model === 'AuthorBioAnswer' || model === 'AuthorBioVersion' || model === 'ToolConnection';
+        model === 'GameProjectLink' || model === 'GameDocument' || model === 'AgentRun' || model === 'AgentStep' || model === 'AgentToolCall' || model === 'GameAsset' || model === 'GameAssetVersion' || model === 'ProjectCheckpoint' || model === 'EngineReceipt' || model === 'GameMilestone';
+    const byWorkspace = model === 'AuthorBioAnswer' || model === 'AuthorBioVersion' || model === 'ToolConnection' || model === 'EvidenceKey';
     if (model === 'ProseFinding') {
         const rows = await prisma.$queryRawUnsafe<Array<{ v: string | null }>>(`SELECT f."${field}" AS v FROM "ProseFinding" f JOIN "SceneProseCheck" c ON c."id" = f."checkId" WHERE c."bookId" = $1`, ids.Book);
         return rows.map((r) => r.v).filter((v): v is string => v !== null);
@@ -415,6 +421,8 @@ it('the manifest covers the bible, interview, research, interrogation, manuscrip
             // for, and what a tool was sent and said.
             'ToolConnection.executable',
             'GameProjectLink.rootPath',
+            'GameProjectLink.checkpointRoot',
+            'GameProjectLink.versionControl',
             'GameDocument.body',
             'AgentRun.goal',
             'AgentStep.request',
@@ -422,6 +430,19 @@ it('the manifest covers the bible, interview, research, interrogation, manuscrip
             'AgentToolCall.args',
             'AgentToolCall.dryRun',
             'AgentToolCall.result',
+            // An asset version's file (Phase 14.1): who made it, where it came from, and the names inside it.
+            'GameAsset.ask',
+            'GameAssetVersion.manifest',
+            // 13.3: where a copy of the project is, what changed in it, what a rollback did, and where a made thing stands.
+            'ProjectCheckpoint.storeRoot',
+            'ProjectCheckpoint.manifest',
+            'ProjectCheckpoint.rollback',
+            'EngineReceipt.enginePath',
+            // 12.9: the title of a marked moment of a game's design.
+            'GameMilestone.title',
+            // 17.1 (D82): a study's own key. The room's `sealed` columns are sealed with it, by the room's own module, and
+            // are not here: `tests/guards/evidence-columns.test.ts` names each.
+            'EvidenceKey.studyKey',
         ].sort(),
     );
 });

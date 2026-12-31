@@ -26,10 +26,11 @@
  * detecting those, this suite fails.
  */
 import { randomBytes } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import { GLOBAL_MODELS, workspaceScopedModelNames } from '@/lib/db/rls-tripwire';
-import { isolationColumn, rlsProblems, type TableRlsFacts } from '../helpers/rls-coverage';
+import { EVIDENCE_ROOM_PRINTED, isolationColumn, rlsProblems, type TableRlsFacts } from '../helpers/rls-coverage';
 import { bookScopedTables, bookScopePredicateSql, type BookScopedTable } from '../helpers/book-scope';
 import { seedBible } from '../helpers/bible';
 import { seedVectors } from '../helpers/vectors';
@@ -48,6 +49,9 @@ import { seedExports, withTempStorageRoot } from '../helpers/exports';
 import { seedMaterials } from '../helpers/materials';
 import { seedCollaboration } from '../helpers/collaboration';
 import { seedEngineRows } from '../helpers/engine-rows';
+import { seedMilestone } from '../helpers/milestones';
+import { seedEvidence } from '../helpers/evidence';
+import { EVIDENCE_TABLES, isEvidenceTable } from '@/lib/game/evidence/room';
 import { skipOnboarding } from '@/app-layer/usecases/onboarding';
 import { LifecycleEmailRepository } from '@/app-layer/repositories/lifecycle-email.repository';
 import { createAccount, createBareUser, givePreA118Slug, neutraliseSlug, workspaceCtx } from '../helpers/workspaces';
@@ -88,6 +92,9 @@ async function isolationLeaks(table: string, self: string, other: string): Promi
     const [{ ownRows, otherRows }] = await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SET LOCAL ROLE app_user`;
         await tx.$executeRaw`SELECT set_config('app.workspace_id', ${self}, true), set_config('app.book_scope', '*', true)`;
+        // 17.1: a table of the evidence room is asked with the room OPEN, so that the workspace's policy is what answers
+        // (shut, nobody's rows are seen: `roomLeaks`, below).
+        if (isEvidenceTable(table)) await tx.$executeRaw`SELECT set_config('app.evidence_room', 'open', true)`;
         return tx.$queryRawUnsafe<Array<{ ownRows: number; otherRows: number }>>(
             `SELECT (SELECT count(*) FROM "${table}" WHERE "${col}" = $1)::int AS "ownRows",
                     (SELECT count(*) FROM "${table}" WHERE "${col}" = $2)::int AS "otherRows"`,
@@ -142,6 +149,7 @@ async function isolationLeaks(table: string, self: string, other: string): Promi
             if (table === 'WorkspaceSlugAlias') await tx.$executeRawUnsafe('GRANT INSERT ON "WorkspaceSlugAlias" TO app_user');
             await tx.$executeRaw`SET LOCAL ROLE app_user`;
             await tx.$executeRaw`SELECT set_config('app.workspace_id', ${self}, true), set_config('app.book_scope', '*', true)`;
+            if (isEvidenceTable(table)) await tx.$executeRaw`SELECT set_config('app.evidence_room', 'open', true)`;
             await tx.$executeRawUnsafe(`INSERT INTO "${table}" SELECT * FROM json_populate_record(NULL::"${table}", $1::json)`, JSON.stringify(row));
             throw new Error(SENTINEL);
         });
@@ -153,6 +161,73 @@ async function isolationLeaks(table: string, self: string, other: string): Promi
     }
     if (outcome !== 'refused-by-rls') problems.push(`${table}: inserting a row of another workspace was not refused by RLS (${outcome})`);
     return problems;
+}
+
+/**
+ * 17.1 (D82), the evidence room's own lock: as app_user bound to the workspace that OWNS the rows, with the room at
+ * `setting` (null: never set), what of its own rows in `table` is seen, and whether a copy of one of them can be written.
+ * With the room shut the answer must be none and no, whoever asks; `open` is the control that the rows are there.
+ */
+async function roomLeaks(table: string, workspaceId: string, setting: string | null): Promise<string[]> {
+    const problems: string[] = [];
+    const bind = async (tx: Prisma.TransactionClient): Promise<void> => {
+        await tx.$executeRaw`SET LOCAL ROLE app_user`;
+        await tx.$executeRaw`SELECT set_config('app.workspace_id', ${workspaceId}, true), set_config('app.book_scope', '*', true)`;
+        if (setting !== null) await tx.$executeRaw`SELECT set_config('app.evidence_room', ${setting}, true)`;
+    };
+    const [{ n }] = await prisma.$transaction(async (tx) => {
+        await bind(tx);
+        return tx.$queryRawUnsafe<Array<{ n: number }>>(`SELECT count(*)::int AS n FROM "${table}"`);
+    });
+    const [source] = await prisma.$queryRawUnsafe<Array<{ row: Record<string, unknown> }>>(`SELECT row_to_json(t) AS row FROM "${table}" t WHERE "workspaceId" = $1 LIMIT 1`, workspaceId);
+    if (!source) return [`${table}: no row of the workspace to look for (seed one)`];
+    if (setting === 'open') {
+        if (n === 0) problems.push(`${table}: with the room open, app_user cannot see its own workspace's rows (a vacuous control proves nothing)`);
+        return problems;
+    }
+    if (n !== 0) problems.push(`${table}: with the room ${setting === null ? 'never opened' : `set to "${setting}"`}, app_user sees ${n} row(s)`);
+    const row = { ...source.row };
+    if ('id' in row) row.id = `rls-probe-${randomBytes(6).toString('hex')}`;
+    let outcome = 'inserted';
+    try {
+        await prisma.$transaction(async (tx) => {
+            await bind(tx);
+            await tx.$executeRawUnsafe(`INSERT INTO "${table}" SELECT * FROM json_populate_record(NULL::"${table}", $1::json)`, JSON.stringify(row));
+            throw new Error(SENTINEL);
+        });
+    } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (message.includes(SENTINEL)) outcome = 'inserted';
+        else if (/row-level security/.test(message)) outcome = 'refused-by-rls';
+        else outcome = `failed for another reason: ${message.split('\n').slice(-1)[0]}`;
+    }
+    if (outcome !== 'refused-by-rls') problems.push(`${table}: with the room shut, writing a row of the workspace's own was not refused by RLS (${outcome})`);
+    return problems;
+}
+
+/**
+ * 17.1 (D82): how many rows of `table` a role OTHER than app_user sees with the room never opened, a role row-level
+ * security still binds (not a superuser, NOBYPASSRLS, not the owner): what the purge, run by a role that is not
+ * app_user, must see. The suite's own role is a superuser, which no policy binds, so it cannot show this itself. The
+ * role, its grant and the read are one transaction, rolled back.
+ */
+async function seenByAnotherRole(table: string): Promise<number> {
+    const role = `evidence_probe_${randomBytes(4).toString('hex')}`;
+    let seen = -1;
+    try {
+        await prisma.$transaction(async (tx) => {
+            await tx.$executeRawUnsafe(`CREATE ROLE ${role} NOLOGIN NOSUPERUSER NOBYPASSRLS`);
+            await tx.$executeRawUnsafe(`GRANT USAGE ON SCHEMA public TO ${role}`);
+            await tx.$executeRawUnsafe(`GRANT SELECT ON "${table}" TO ${role}`);
+            await tx.$executeRawUnsafe(`SET LOCAL ROLE ${role}`);
+            const [{ n }] = await tx.$queryRawUnsafe<Array<{ n: number }>>(`SELECT count(*)::int AS n FROM "${table}"`);
+            seen = n;
+            throw new Error(SENTINEL);
+        });
+    } catch (err) {
+        if (!(err instanceof Error && err.message.includes(SENTINEL))) throw err;
+    }
+    return seen;
 }
 
 const scoped = workspaceScopedModelNames();
@@ -367,6 +442,12 @@ beforeAll(async () => {
     // Engine work (13.2): a tool, a linked folder, a document, a run, its step, its call and the answer to it each.
     await seedEngineRows(workspaceCtx(a), aBook.bookId, 'rls-a');
     await seedEngineRows(workspaceCtx(b), bBook.bookId, 'rls-b');
+    // 12.9: a milestone, and the recorded version it names.
+    await seedMilestone(workspaceCtx(a), aBook.bookId, 'rls-a');
+    await seedMilestone(workspaceCtx(b), bBook.bookId, 'rls-b');
+    // The evidence room (17.1): a study, its key, what is declared of it, a part, a note, a claim resting on it and a run each.
+    await seedEvidence(workspaceCtx(a), 'rls-a');
+    await seedEvidence(workspaceCtx(b), 'rls-b');
 
     await seedAiCall(workspaceCtx(a), aBook.bookId, 'rls-a');
     await seedAiCall(workspaceCtx(b), bBook.bookId, 'rls-b');
@@ -500,6 +581,18 @@ it.each(scoped)("%s: app_user in workspace A sees its own rows, none of B's, and
     expect(await isolationLeaks(table, b.workspaceId, a.workspaceId)).toEqual([]);
 });
 
+it('the evidence room is the schema\'s tables named Evidence…, every one of them scoped to a workspace and none to a book (17.1, D82)', () => {
+    expect(scoped.filter(isEvidenceTable).sort()).toEqual([...EVIDENCE_TABLES].sort());
+    expect(bookTables.filter((t) => isEvidenceTable(t.table)).map((t) => t.table)).toEqual([]);
+});
+
+it.each([...EVIDENCE_TABLES])('%s: an ordinary workspace transaction sees none of its own rows and can write none; only the room\'s own setting, exactly, opens it', async (table) => {
+    expect(await roomLeaks(table, a.workspaceId, 'open')).toEqual([]);
+    for (const shut of [null, '', 'OPEN', 'open ', 'true', '*']) expect(await roomLeaks(table, a.workspaceId, shut)).toEqual([]);
+    // The policy's second term: a role that is not app_user (the purge's) sees the rows with no room opened.
+    expect(await seenByAnotherRole(table)).toBeGreaterThan(0);
+});
+
 it('every other table in the schema is a declared global model', async () => {
     const tables = await prisma.$queryRaw<Array<{ tablename: string }>>`
         SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
@@ -586,6 +679,79 @@ describe('the checkers (negative controls on scratch tables)', () => {
                 ]),
             );
         }));
+
+    describe('evidence_room (17.1, D82)', () => {
+        const isolation = `"workspaceId" = current_setting('app.workspace_id', true)::text`;
+        const opened = `current_setting('app.evidence_room', true) = 'open'`;
+        const exact = `${opened} OR current_setting('role') != 'app_user'`;
+
+        /** A scratch table whose name puts it in the room, secured as any table is, with `lock` as its second policy (null: none). */
+        async function withRoomProbe(lock: string | null, fn: (probe: string) => Promise<void>, as = 'AS RESTRICTIVE'): Promise<void> {
+            const probe = `EvidenceProbe_${randomBytes(4).toString('hex')}`;
+            await prisma.$executeRawUnsafe(`CREATE TABLE "${probe}" ("id" TEXT PRIMARY KEY, "workspaceId" TEXT NOT NULL)`);
+            try {
+                await secure(probe, isolation);
+                if (lock !== null) await prisma.$executeRawUnsafe(`CREATE POLICY evidence_room ON "${probe}" ${as} USING (${lock}) WITH CHECK (${lock})`);
+                await fn(probe);
+            } finally {
+                await prisma.$executeRawUnsafe(`DROP TABLE "${probe}"`);
+            }
+        }
+
+        it('the exact policy passes both checkers, and the owner still sees every row', () =>
+            withRoomProbe(exact, async (probe) => {
+                expect((await factsFor(probe)).policies.find((p) => p.name === 'evidence_room')?.qual).toBe(EVIDENCE_ROOM_PRINTED);
+                expect(rlsProblems(await factsFor(probe))).toEqual([]);
+                expect(await isolationLeaks(probe, a.workspaceId, b.workspaceId)).toEqual([]);
+                expect(await roomLeaks(probe, a.workspaceId, null)).toEqual([]);
+                expect(await roomLeaks(probe, a.workspaceId, 'open')).toEqual([]);
+                const [{ n }] = await prisma.$queryRawUnsafe<Array<{ n: number }>>(`SELECT count(*)::int AS n FROM "${probe}"`);
+                expect(n).toBe(2);
+                expect(await seenByAnotherRole(probe)).toBe(2);
+            }));
+
+        it('catches a table of the room with no second lock: by its policies, and by what an ordinary transaction then reads and writes', () =>
+            withRoomProbe(null, async (probe) => {
+                expect(rlsProblems(await factsFor(probe))).toEqual([`${probe}: no evidence_room policy`]);
+                expect(await roomLeaks(probe, a.workspaceId, null)).toEqual([
+                    `${probe}: with the room never opened, app_user sees 1 row(s)`,
+                    `${probe}: with the room shut, writing a row of the workspace's own was not refused by RLS (inserted)`,
+                ]);
+            }));
+
+        it('catches a PERMISSIVE lock, which is OR\'d in and opens every workspace\'s rows to an open room', () =>
+            withRoomProbe(
+                exact,
+                async (probe) => {
+                    expect(rlsProblems(await factsFor(probe))).toContain(`${probe}: evidence_room is PERMISSIVE, expected RESTRICTIVE`);
+                    expect(await isolationLeaks(probe, a.workspaceId, b.workspaceId)).toEqual(expect.arrayContaining([`${probe}: app_user bound to one workspace sees 1 row(s) of another`]));
+                },
+                'AS PERMISSIVE',
+            ));
+
+        it('catches a VACUOUS lock, one that reads another setting, and one without the owner\'s term (which hides every row from a purge)', async () => {
+            await withRoomProbe(`current_setting('app.evidence_room', true) IS NOT NULL OR current_setting('role') != 'app_user'`, async (probe) => {
+                expect(rlsProblems(await factsFor(probe))).toEqual(expect.arrayContaining([expect.stringMatching(/evidence_room USING is .*IS NOT NULL/)]));
+                expect(await roomLeaks(probe, a.workspaceId, '')).toEqual(expect.arrayContaining([`${probe}: with the room set to "", app_user sees 1 row(s)`]));
+            });
+            await withRoomProbe(`current_setting('app.workspace_id', true) IS NOT NULL OR current_setting('role') != 'app_user'`, async (probe) => {
+                expect(rlsProblems(await factsFor(probe))).toEqual(expect.arrayContaining([expect.stringMatching(/evidence_room USING is /)]));
+                expect(await roomLeaks(probe, a.workspaceId, null)).toEqual(expect.arrayContaining([`${probe}: with the room never opened, app_user sees 1 row(s)`]));
+            });
+            await withRoomProbe(opened, async (probe) => {
+                // Without the owner's term, a role that is not app_user (a purge's) sees no row at all.
+                expect(await seenByAnotherRole(probe)).toBe(0);
+                expect(rlsProblems(await factsFor(probe))).toEqual(expect.arrayContaining([expect.stringMatching(/evidence_room USING is /), expect.stringMatching(/evidence_room WITH CHECK is /)]));
+            });
+        });
+
+        it('catches the lock on a table outside the room', () =>
+            withProbe(async (probe) => {
+                await secure(probe, isolation);
+                await prisma.$executeRawUnsafe(`CREATE POLICY evidence_room ON "${probe}" AS RESTRICTIVE USING (${exact}) WITH CHECK (${exact})`);
+                expect(rlsProblems(await factsFor(probe))).toEqual([`${probe}: unexpected policy evidence_room`]);
+            }));
+    });
 
     async function withBookProbe(fn: (probe: string) => Promise<void>): Promise<void> {
         const probe = `RlsBookProbe_${randomBytes(4).toString('hex')}`;

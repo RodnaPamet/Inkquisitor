@@ -171,9 +171,32 @@ const misnamedPatternPages = (files: readonly string[]): string[] => files.filte
  * `PATTERN_MODULES_NO_AUTHOR_READS`): a module whose sentences a page shows belongs in `GAME_REVIEWED_PATHS` instead.
  */
 const GAME_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
+    'src/lib/game/document/docx.ts': 'The design document as a Word file (12.9): its one phrase is the name of the font the file asks a word processor for, which is never drawn as text. Every word it prints is the author\'s or `headings.ts`\'s.',
     'src/lib/game/switch.ts': 'The GAME switch: its one sentence is the start-up refusal an operator reads in a log when the switch is on where it may not be.',
     'src/lib/game/schemas.ts': 'The published JSON Schemas (12.4): its one sentence is an error `npm run game:schemas` stops with, for whoever runs it here.',
     'src/lib/game/spec/schema.ts': 'The shape of the game spec (12.4): the title of a published JSON Schema, read by whoever writes a tool against it, and why a built spec is refused, which no page shows.',
+    'src/lib/game/transform.ts': 'One frame and each tool\'s own (14.1): its sentences are the errors a row that is no frame stops with, for whoever edits it here.',
+    'src/lib/game/asset/schema.ts': 'The shape of an asset\'s file (14.1): the title of a published JSON Schema, read by whoever writes a tool against it.',
+    'src/lib/game/asset/storage.ts': 'An asset\'s file as it is stored (14.1): its one sentence is the error a file of ours that breaks its own schema stops with, naming members only.',
+    'src/lib/game/asset/licences.ts': 'The loader of the licence rows (14.1): its sentences say what is wrong with an edit of the file. The rows an author reads are `licences.json`, which counsel reviews.',
+    'src/lib/game/asset/check-limits.json': 'What each check allows (14.1): its sentences say where a figure is from, for whoever reviews the file. A page shows the figure alone, in words of `messages/game/en.json`.',
+    'src/lib/game/asset/check-limits.ts': 'The loader of those rows (14.1): its sentences say what is wrong with an edit of the file.',
+    'src/lib/game/asset/name-rules.json': 'What a model is called in an engine (14.4): its one sentence tells whoever edits the file what reads it. The rest are beginnings and ends of file names.',
+    'src/lib/game/asset/engine-pictures.ts': 'The pictures of each engine (14.4): its sentences are errors that only a mistake of ours raises. What an author reads when a picture is refused is a code, in words of `messages/game/en.json`.',
+    'src/lib/game/layout/schema.ts': 'The shape of a level\'s layout file (14.3): the title of a published JSON Schema, read by whoever writes a tool against it.',
+    'src/lib/game/asset/intake/errands.ts': 'Where an errand of the Assets page waits (14.6): its one sentence is the error an id that is none stops with, for whoever calls it wrongly here. The page words codes.',
+    'src/lib/game/asset/intake/file-handle.ts': 'The one-use handle of a file dialog (14.6): its one sentence is the error a handle that is none stops with before any file is named. A page is sent a code.',
+    'src/lib/game/asset/library/polyhaven.ts': 'The one free library as it is asked (14.6): its sentences are the name the application gives itself to that server, and nothing a page shows. What an author reads is in `messages/game/en.json`.',
+    'src/lib/game/asset/library/setting.ts': 'Whether this computer may ask the library (14.6): its one sentence is the error an id that is none stops with. The page words the setting from the catalogue.',
+    'src/lib/game/layout/check.ts': 'What is refused in a layout (14.3): its one sentence is the error a caller that skipped the check stops with, naming codes only. The page words each code from the catalogue.',
+    'src/lib/game/dissection/content-hash.ts': 'The content hash a review of a game table is bound to (17.1): its one sentence is the error a value that is not JSON stops with, which only a mistake of ours raises. No page shows it.',
+    'src/lib/game/dissection/role-kinds.ts': 'The loader of the game role-kinds table (17.1): its sentences say what is wrong with an edit of the file. The rows and their reasons are `role-kinds.json`, which counsel reviews.',
+    'src/lib/game/evidence/acts.ts': 'The one function every act of a study asks (17.1): its one sentence is the message of the 403 a refusal is thrown as. A page words a refusal from its code, in `messages/game/en.json`, and never shows a server\'s message.',
+    'src/lib/game/evidence/folders.ts': 'Where a study\'s files lie (17.1): its one sentence is the error a folder id that is not one stops with, which only a mistake of ours raises.',
+    'src/lib/game/evidence/room.ts': 'The one way into the evidence tables (17.1): what reads as a sentence is the SQL statement that opens the room for one transaction.',
+    'src/lib/game/evidence/storage.ts': 'What is sealed in the evidence room (17.1): its one sentence is the error a text that is empty or too long stops with, naming a field and a problem. The usecase answers a code, which the page words.',
+    'src/lib/game/evidence/vocabulary.ts': 'The codes and bounds of a study (17.1): what reads as a sentence is the list of words NO page may print, held against the catalogue by a test. Counsel reads this file under the study brief\'s own sign-off.',
+    'src/lib/game/structure/evals/structure-cases.json': 'The small games the structure checks are judged by (12.7): its sentences say what each case plants or nearly plants, for whoever edits the set. No page and no message shows one.',
 };
 
 /**
@@ -183,9 +206,6 @@ const GAME_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
  */
 const GAME_PATHS_NOT_BUILT: Readonly<Record<string, string>> = {
     'src/lib/interview/packs/game': '12.5',
-    'src/lib/game/readiness': '12.9',
-    'src/lib/game/document/headings.ts': '12.9',
-    'docs/user/how-to/game-*.md': '12.H',
 };
 
 /** Help pages that are game wording but escape `GAME_REVIEWED_PATHS`: a guide is `game.md`, a how-to `game-<topic>.md`. */
@@ -530,6 +550,10 @@ describe('what git says (read from HEAD, never the working tree)', () => {
             'src/lib/game/readiness',
             'src/lib/game/document/headings.ts',
             'src/lib/game/wording.ts',
+            'src/lib/game/asset/licences.json',
+            'src/lib/game/asset/credits.ts',
+            'src/lib/game/dissection/vocabulary.ts',
+            'src/lib/game/dissection/role-kinds.json',
             'docs/user/game.md',
             'docs/user/how-to/game-*.md',
         ]);

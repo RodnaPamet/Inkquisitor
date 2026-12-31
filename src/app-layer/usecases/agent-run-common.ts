@@ -13,16 +13,26 @@
  */
 import { env } from '@/env';
 import { logEvent, type AuditContext, type AuditEventPayload } from '@/app-layer/events/audit';
-import { AgentRunRepository, AgentToolCallRepository, ToolApprovalRepository, ToolLocks, type AgentRunRow, type AgentToolCallRow } from '@/app-layer/repositories/tools.repository';
+import { AgentRunRepository, AgentToolCallRepository, ProjectCheckpointRepository, ToolApprovalRepository, ToolLocks, type AgentRunRow, type AgentToolCallRow, type ProjectCheckpointRow } from '@/app-layer/repositories/tools.repository';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError } from '@/lib/errors/types';
 import { toolsOffered } from '@/lib/game/tools-offered';
+import { refusedBy, rollbackNoteIn, type CheckpointRefused, type RollbackNote } from '@/lib/tools/checkpoint-view';
 import { commandSha256, planText, sha256Of } from '@/lib/tools/command';
-import { dryRunSchema, type Command, type DryRun, type Sha256 } from '@/lib/tools/contract';
-import { isHeldRun, isLiveRun, LIVE_RUN_STATUSES, STALE_RUN_MS, type EngineRefusal, type RunStatus, type RunStopReason } from '@/lib/tools/run-vocabulary';
+import { dryRunSchema, type Command, type DryRun, type ReadBack, type Sha256 } from '@/lib/tools/contract';
+import { APPROVAL_LIFETIME_MS, isHeldRun, isLiveRun, LIVE_RUN_STATUSES, STALE_RUN_MS, type EngineRefusal, type RollbackState, type RunStatus, type RunStopReason } from '@/lib/tools/run-vocabulary';
 import { toolJsonForStorage } from '@/lib/tools/storage';
 
 export type Trail = AuditEventPayload[];
+
+/**
+ * What a change leaves behind beside its call, in the transaction that settles it, once it was read back (14.3: a level's
+ * receipt). Under the locks of the project and the run. It hands back what is to be recorded.
+ */
+export type Landing = (db: PrismaTx, call: { workspaceId: string; bookId: string; projectLinkId: string; toolCallId: string; back: ReadBack }) => Promise<Trail>;
+
+/** The same for a look that made something (14.4: an asset's new version), in the transaction that settles it. It throws where nothing may be kept, and then nothing is. */
+export type LookLanding = (db: PrismaTx, call: { workspaceId: string; bookId: string; requestedById: string | null }) => Promise<Trail>;
 
 export async function writeTrail(db: PrismaTx, ctx: AuditContext, trail: Trail, actorType?: 'SYSTEM'): Promise<void> {
     for (const event of trail) await logEvent(ctx, event, { db, ...(actorType ? { actorType } : {}) });
@@ -42,7 +52,12 @@ const REFUSAL_WORDS: Readonly<Record<EngineRefusal, string>> = {
     PLAN_CHANGED: 'This is not the plan that was shown.',
     APPROVAL_EXPIRED: 'The approval lapsed before it was used.',
     CALL_UNSETTLED: 'Nobody knows yet what an earlier change on this project did.',
+    ROLLBACK_PENDING: 'The project is being put back.',
+    ROLLBACK_CONFLICT: 'Some files are not as the batch left them.',
+    NOTHING_TO_ROLL_BACK: 'There is no copy to go back to.',
 };
+/** `checkpoint`'s own reason in a call's `result`, for the author to read. */
+export const refusedForStorage = (refused: CheckpointRefused): string => toolJsonForStorage({ checkpoint: refused });
 export const engineRefusal = (reason: EngineRefusal, details: Record<string, unknown> = {}): ConflictError => new ConflictError(REFUSAL_WORDS[reason], { ...details, reason });
 
 // ─── A call as it is stored ────────────────────────────────────────
@@ -118,6 +133,7 @@ export async function offerAgain(db: PrismaTx, workspaceId: string, run: Pick<Ag
         status: 'PROPOSED',
         errorCode: null,
         settledAt: null,
+        checkpoint: call.checkpointFiles !== null && call.checkpointBytes !== null ? { files: call.checkpointFiles, bytes: call.checkpointBytes } : null,
     });
 }
 
@@ -133,11 +149,12 @@ export async function lapse(db: PrismaTx, workspaceId: string, run: AgentRunRow,
 export const mayNeedSettling = (run: Pick<AgentRunRow, 'status' | 'heartbeatAt'>, now: Date): boolean => run.status === 'QUEUED' || (isHeldRun(run.status) && now.getTime() - run.heartbeatAt.getTime() > STALE_RUN_MS);
 
 /**
- * Under the project's lock (taken here): its live run as it stands, once a silent worker's run and a lapsed approval are
- * settled; null when it has none.
+ * Under the project's lock (taken here): its live run as it stands, once a silent worker's run and a lapsed approval
+ * (of a call, or of a rollback) are settled; null when it has none.
  */
 export async function settleProject(db: PrismaTx, workspaceId: string, projectLinkId: string, at: Date, trail: Trail): Promise<AgentRunRow | null> {
     await ToolLocks.project(db, projectLinkId);
+    await settleRollback(db, workspaceId, projectLinkId, at, trail);
     const run = await AgentRunRepository.liveOf(db, workspaceId, projectLinkId);
     if (!run) return null;
     await ToolLocks.run(db, run.id);
@@ -153,4 +170,28 @@ export async function settleProject(db: PrismaTx, workspaceId: string, projectLi
     } else return run;
     const after = await AgentRunRepository.find(db, workspaceId, run.id);
     return after && isLiveRun(after.status) ? after : null;
+}
+
+// ─── A rollback that nobody took up (13.3) ─────────────────────────
+
+/** Cut to fit by its makers (`namedFiles`), so it is always storable; one that is not is a mistake, and throws. */
+export const rollbackNoteText = (note: RollbackNote): string => toolJsonForStorage(note);
+
+/** Nothing was put back, and this is why. Nothing when the row is not waiting for that any more. */
+export async function rollbackRefused(db: PrismaTx, workspaceId: string, row: ProjectCheckpointRow, note: RollbackNote, refused: CheckpointRefused, at: Date, trail: Trail, from: readonly RollbackState[] = ['ASKED', 'APPROVED', 'RUNNING', 'UNFINISHED']): Promise<void> {
+    if (!(await ProjectCheckpointRepository.rollback(db, workspaceId, row.id, { from, to: 'REFUSED', rollback: rollbackNoteText({ ...note, refused }), at }))) return;
+    trail.push({ action: 'PROJECT_ROLLBACK_REFUSED', entityType: 'ProjectCheckpoint', entityId: row.id, details: { bookId: row.bookId, runId: row.runId, code: refused.code, ...(refused.why ? { why: refused.why } : {}) } });
+}
+
+/** A yes to go back that no host used in time is over, so that it holds the project no longer. Under the project's lock. */
+async function settleRollback(db: PrismaTx, workspaceId: string, projectLinkId: string, at: Date, trail: Trail): Promise<void> {
+    const open = await ProjectCheckpointRepository.openRollback(db, workspaceId, projectLinkId);
+    if (open && rollbackLapsed(open, at)) await rollbackRefused(db, workspaceId, open, rollbackNoteIn(open.rollback), refusedBy('APPROVAL_EXPIRED'), at, trail);
+}
+export const rollbackLapsed = (c: Pick<ProjectCheckpointRow, 'rollbackState' | 'rollbackAt'>, now: Date): boolean => c.rollbackState === 'APPROVED' && now.getTime() - (c.rollbackAt?.getTime() ?? 0) > APPROVAL_LIFETIME_MS;
+
+/** While a project is being put back, or a yes to it stands, nothing else begins on it. */
+export async function assertNoOpenRollback(db: PrismaTx, workspaceId: string, projectLinkId: string): Promise<void> {
+    const open = await ProjectCheckpointRepository.openRollback(db, workspaceId, projectLinkId);
+    if (open) throw engineRefusal('ROLLBACK_PENDING', { runId: open.runId, checkpointId: open.id });
 }

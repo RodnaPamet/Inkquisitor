@@ -9,16 +9,23 @@
 #
 #   db.dump.age        pg_dump --format=custom of the database, encrypted with age to the recipients file
 #   storage.tar.age    the stored objects (export files, covers: the `storage` volume), encrypted the same way
-#   manifest.json      counts and hashes, no author text: the dump's snapshot's row count of every table and its
-#                      applied migrations (what the restore drill compares against), and each file's size and SHA-256
+#   manifest.json      counts and hashes, no author text: the dump's snapshot's row count of every table (but the
+#                      evidence room's, below) and its applied migrations (what the restore drill compares against),
+#                      and each file's size and SHA-256
 #
 # then copies the directory to the S3-compatible remote with rclone, prunes the remote past BACKUP_RETENTION_DAYS and
 # the local copies past BACKUP_LOCAL_KEEP, and, on success only, calls the heartbeat URL (the monitor that alerts
 # when a night's backup is missing: docs/operations/monitoring.md).
 #
 # THE ROW COUNTS ARE THE DUMP'S. A session opens a REPEATABLE READ transaction and exports its snapshot; pg_dump reads
-# under that snapshot (--snapshot) while the same session counts every table, so the counts are of exactly the rows
-# the dump holds, whatever was written meanwhile.
+# under that snapshot (--snapshot) while the same session counts every table it holds rows of, so the counts are of
+# exactly the rows the dump holds, whatever was written meanwhile.
+#
+# THE EVIDENCE ROOM'S ROWS ARE IN NO DUMP (17.1, D82): what an author recorded of a studied game is never backed up.
+# pg_dump keeps those tables' structure and leaves their rows out (EVIDENCE_DUMP_EXCLUDE, below), and the counts leave
+# the same tables out (`NOT LIKE 'Evidence%'`), so the manifest names no table the dump holds no rows of and the restore
+# drill compares nothing it cannot find. The hosted edition refuses every study (STUDY_LOCAL_ONLY), so the tables hold
+# no rows here: this is the second line.
 #
 # NOTHING SECRET IS PRINTED. Output is step names, sizes and counts; the env file's values are read only by Compose.
 #
@@ -37,6 +44,10 @@ readonly DEFAULT_BACKUP_RETENTION_DAYS=35
 readonly MAX_BACKUP_RETENTION_DAYS=35
 # The VM keeps this many local copies (the newest restore needs no download).
 readonly DEFAULT_BACKUP_LOCAL_KEEP=3
+# ONE argv word, exactly src/lib/game/evidence/room.ts's EVIDENCE_DUMP_EXCLUDE (tests/unit/deploy/deploy-scripts.test.ts
+# holds the two equal): single-quoted here and double-quoted wherever it is passed, so no shell takes its quotes away
+# or expands its star. `Evidence*` (folded to lower case) and `"Evidence*"` (the star a letter) match nothing, silently.
+readonly EVIDENCE_DUMP_EXCLUDE='--exclude-table-data="Evidence"*'
 
 log() { printf '%s backup: %s\n' "$(date -u +%FT%TZ)" "$*"; }
 die() { log "FAILED: $*"; exit 1; }
@@ -70,22 +81,29 @@ storage_tar() { compose "$ENVIRONMENT" exec -T web tar -C /data/storage -cf - .;
 # Dump under an exported snapshot and count every table in the same snapshot. Writes the plain dump to $1 and the
 # counts (`table<TAB>rows` lines, then `migrations<TAB>n`) to $2.
 snapshot_dump() {
-    local dump="$1" counts="$2" snapshot line
+    local dump="$1" counts="$2" snapshot line session_pid to_db from_db
     coproc SESSION { db_psql; }
-    printf '%s\n' "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;" "SELECT pg_export_snapshot();" >&"${SESSION[1]}"
-    IFS= read -r -t 60 snapshot <&"${SESSION[0]}" || die "could not export a snapshot"
+    # The session's ends and its pid, copied at once: once psql exits (at the `\q` below, or sooner) bash closes
+    # SESSION's descriptors and unsets SESSION and SESSION_PID, and the lines psql wrote before it went were then unread
+    # (`SESSION[0]: unbound variable` under `set -u`). A descriptor of our own stays open until we close it.
+    session_pid="$SESSION_PID"
+    exec {to_db}>&"${SESSION[1]}" {from_db}<&"${SESSION[0]}"
+    printf '%s\n' "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;" "SELECT pg_export_snapshot();" >&"$to_db"
+    IFS= read -r -t 60 snapshot <&"$from_db" || die "could not export a snapshot"
     [[ "$snapshot" =~ ^[0-9A-F-]+$ ]] || die "unexpected snapshot id"
-    db_pg_dump --snapshot="$snapshot" > "$dump" || die "pg_dump failed"
-    # One query: every ordinary table of the public schema, counted exactly, then the applied migrations.
-    printf '%s\n' "SELECT string_agg(format('SELECT %L || chr(9) || count(*) FROM %I.%I', c.relname, n.nspname, c.relname), ' UNION ALL ' ORDER BY c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') \\gexec" \
+    db_pg_dump --snapshot="$snapshot" "$EVIDENCE_DUMP_EXCLUDE" > "$dump" || die "pg_dump failed"
+    # One query: every ordinary table of the public schema but the evidence room's (whose rows the dump leaves out),
+    # counted exactly, then the applied migrations.
+    printf '%s\n' "SELECT string_agg(format('SELECT %L || chr(9) || count(*) FROM %I.%I', c.relname, n.nspname, c.relname), ' UNION ALL ' ORDER BY c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname NOT LIKE 'Evidence%' \\gexec" \
         "SELECT 'migrations' || chr(9) || count(*) FROM \"_prisma_migrations\" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;" \
-        "\\echo __END__" "COMMIT;" "\\q" >&"${SESSION[1]}"
+        "\\echo __END__" "COMMIT;" "\\q" >&"$to_db"
     : > "$counts"
-    while IFS= read -r -t 600 line <&"${SESSION[0]}"; do
+    while IFS= read -r -t 600 line <&"$from_db"; do
         [[ "$line" == "__END__" ]] && break
         [[ -n "$line" ]] && printf '%s\n' "$line" >> "$counts"
     done
-    wait "$SESSION_PID" 2>/dev/null || true
+    exec {to_db}>&- {from_db}<&-
+    wait "$session_pid" 2>/dev/null || true
     grep -q $'^migrations\t[0-9]\+$' "$counts" || die "the counts did not complete"
 }
 

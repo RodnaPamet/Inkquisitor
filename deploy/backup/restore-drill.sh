@@ -8,9 +8,10 @@
 # the environment from the remote (or the VM's own copies when no remote is configured), checks every file against
 # the manifest's SHA-256, decrypts the database dump with the drill's age identity, restores it into a SCRATCH
 # Postgres (the production image, its own internal network, an anonymous volume) and runs dist/restore-verify.mjs
-# from the backup's own app image against it with the environment's DATA_ENCRYPTION_KEY: every table's row count
-# equal to the dump's snapshot, every migration there, every workspace's data key unwrapping and its audit chain
-# verifying. Then everything it made is destroyed: the container, its volume, the network and the decrypted dump.
+# from the backup's own app image against it with the environment's DATA_ENCRYPTION_KEY: every counted table's row
+# count equal to the dump's snapshot (the evidence room's tables are dumped without rows and counted by none), every
+# migration there, every workspace's data key unwrapping and its audit chain verifying. Then everything it made is
+# destroyed: the container, its volume, the network and the decrypted dump.
 #
 # WHY NOT INTO THE STAGING APP. Staging runs AI_RETENTION_MODE=standard-beta and other people's test accounts; a
 # production backup restored into it would send real author text to the model under standard retention and show it

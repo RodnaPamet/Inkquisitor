@@ -2,7 +2,14 @@
     "project": {
         "badge": "Game",
         "script": "Script",
-        "scriptEmptyHelp": "Add a chapter to start writing."
+        "scriptEmptyHelp": "Add a chapter to start writing.",
+        "copyHelp": "A book's bible can be copied into this game while the game holds no entry yet: export the book's bible as Markdown and import that file here. This is a copy. Later changes in the book do not follow.",
+        "copyNote": "The book's bible was copied into this game. This is a copy. Later changes in the book do not follow.",
+        "copyLeftOut": "Left out, because a game has none: {what}.",
+        "copyLeftOutWhat": {
+            "targetLength": "the target length",
+            "penName": "the author name as published"
+        }
     },
     "create": {
         "legend": "What are you making?",
@@ -18,16 +25,82 @@
         "story": "The story",
         "storyHelp": "Who is in it, where it happens and what happens."
     },
+    "maps": {
+        "kinds": {
+            "LOOP": "Loops and systems",
+            "PROGRESSION": "What opens what",
+            "LEVEL_FLOW": "Ways through",
+            "QUEST_FLOW": "Quests"
+        },
+        "about": {
+            "LOOP": "What the player does over and over, the systems behind it, and what is gained and spent. Draw an arrow between two to link them; deleting an edge removes the link from the bible.",
+            "PROGRESSION": "Which ability, item, level or quest opens which. Draw an arrow between two to link them; deleting an edge removes the link from the bible.",
+            "LEVEL_FLOW": "The levels and their encounters, and every way from one level to the next. A way that needs something says so; deleting an edge removes the link from the bible.",
+            "QUEST_FLOW": "The quests, what each one needs first, and the encounters in them. Draw an arrow between two to link them; deleting an edge removes the link from the bible."
+        },
+        "emptyOf": {
+            "LOOP": "This map is empty. Add a core loop, a system, a mechanic or a resource to start.",
+            "PROGRESSION": "This map is empty. Add an ability, an item, a level or a quest to start.",
+            "LEVEL_FLOW": "This map is empty. Add a level or an encounter to start.",
+            "QUEST_FLOW": "This map is empty. Add a quest or an encounter to start."
+        },
+        "preview": {
+            "title": "On the map “{map}”",
+            "open": "Open “{map}”",
+            "notOnMap": "Not on “{map}” yet.",
+            "empty": "“{map}” is empty.",
+            "label": "The map “{map}”, with {name} marked"
+        },
+        "edge": {
+            "needs": "needs {what}",
+            "broken": "broken"
+        },
+        "arrange": "Arrange",
+        "andBack": "And back again",
+        "andBackHelp": "This also makes: {sentence}. Each way can need something of its own.",
+        "grillWaits": "These entries cannot be asked about yet. Interviews about the game’s own entries are still to come.",
+        "MAP_NOT_IN_MEDIUM": "This project does not have this map.",
+        "full": "Nothing was added: a map holds at most {max} entries, and this one has {count}.",
+        "fullEdges": "Nothing was drawn: a map holds at most {max} links, and this one has {count}.",
+        "neighbours": {
+            "button": "Add everything one step away",
+            "buttonFor": "Add one step away: {name}",
+            "short": "Add one step away",
+            "selectOne": "Select one card on the map first.",
+            "title": "One step away from {name}",
+            "looking": "Looking for what is linked to it…",
+            "failed": "What is linked to it could not be read. Try again.",
+            "unsaved": "This map could not be saved, so nothing was looked up. Save or reload it first.",
+            "none": "Nothing is linked to {name} that this map draws and does not already show.",
+            "count": "{count, plural, one {# entry linked to it is not on this map yet.} other {# entries linked to it are not on this map yet.}}",
+            "first": "At most {max} are added at a time. These are the first {max} by name.",
+            "tooMany": "{adding, plural, one {This one does} other {These # do}} not fit: a map holds at most {max} entries, and this one has {count}. Take some off it first.",
+            "tooManyLinks": "The links that come with them do not fit: a map holds at most {max} links, and this one has {count}. Take some off it first.",
+            "add": "{count, plural, one {Add # entry} other {Add # entries}}",
+            "cancel": "Cancel",
+            "close": "Close"
+        }
+    },
     "exports": {
         "intro": "Export the game's spec for the tools it is made in, its script, or its bible. Each export records the version it was built from, so it can be built again exactly. Ready files are kept for 30 days, and only the newest of each kind.",
         "kinds": {
             "GAME_SPEC_JSON": "Game spec (JSON)",
-            "GAME_SPEC_MARKDOWN": "Game spec (Markdown)"
+            "GAME_SPEC_MARKDOWN": "Game spec (Markdown)",
+            "GDD_MARKDOWN": "Design document (Markdown)",
+            "GDD_DOCX": "Design document (Word)",
+            "GDD_PDF": "Design document (PDF)"
         },
         "kindHelp": {
             "GAME_SPEC_JSON": "the game's entries, figures, links and the words players read, as one file a tool can read. This is a draft format and may still change",
-            "GAME_SPEC_MARKDOWN": "the same spec as tables, for reading"
+            "GAME_SPEC_MARKDOWN": "the same spec as tables, for reading",
+            "GDD_MARKDOWN": "the whole game in order, to read: what it is, its rules, its places, what must be made and what is still open",
+            "GDD_DOCX": "the same document as a Word file",
+            "GDD_PDF": "the same document as a PDF"
         },
+        "from": "Made from",
+        "fromNow": "The game as it stands now",
+        "fromMilestoneHelp": "a milestone marked on {date}",
+        "fromMilestone": "from a milestone",
         "language": "Language of the words players read",
         "languageHelp": "A short code, such as en, de or pt-BR.",
         "languageInvalid": "This is not a language code. Write one such as en, de or pt-BR.",
@@ -112,7 +185,7 @@
     "engine": {
         "title": "Engine",
         "intro": "Link the folder of your engine project, and Inkquisitor can work on it through plans. A plan says what it would change. Nothing changes before you approve it, and nothing counts as done until it was read back.",
-        "trialOnly": "This version has one plan, a trial: it looks at the project, asks to build it, and reads back what happened. A stand-in takes the place of the tool, so your project’s own files stay as they are.",
+        "trialOnly": "A run you start here is a trial: it looks at the project, asks to write one small text file into it, asks to build it, and reads back what happened. A stand-in takes the place of the tool; a real tool is only looked at. The plan to build a level starts on that level’s Layout tab, and waits for you here. Before it writes, a copy of the project is kept that you can go back to.",
         "limitedProtection": "Limited protection: on this system a tool that Inkquisitor starts has no hard limit on its memory. It is watched, and ended when it takes too much.",
         "notPermitted": "Only the game’s owner and its full editors can work with its engine project.",
         "readOnly": "This game is read-only, so no folder can be linked and no run can start. What is here stays as the record.",
@@ -150,10 +223,56 @@
             "look": "Look again",
             "unlink": "Let go",
             "unlinkTitle": "Let this folder go?",
-            "unlinkHelp": "Nothing in the folder is touched, and the runs stay as the record. You can link it again.",
+            "unlinkHelp": "None of your files is touched, and the runs stay as the record. There is no way back to its copies any more. If there are marks of Inkquisitor in its .git, they are taken away within the hour, or when the app next starts. You can link it again.",
             "running": "A run on it is not over.",
             "unsettled": "Nobody knows yet what an earlier change did. Settle it in its run before anything else starts.",
             "showRun": "Show that run",
+            "versionControl": {
+                "kinds": {
+                    "NONE": "No version control was found",
+                    "GIT": "Git",
+                    "PERFORCE": "Perforce",
+                    "OTHER": "A version control system that Inkquisitor does not read"
+                },
+                "branch": "branch {name}",
+                "noBranch": "no branch",
+                "line": "Git, {branch}, {count, plural, =0 {nothing} one {# file} other {# files}} changed since your last commit",
+                "noCommit": "Git, {branch}, nothing committed yet",
+                "changedFiles": "{count, plural, one {# file} other {# files}} changed, added or gone.",
+                "untracked": "{count, plural, one {# file is} other {# files are}} not in Git.",
+                "passedOver": "Git was told to pass over {count, plural, one {# file} other {# files}}, so its own list of changes leaves them out.",
+                "nested": "{count, plural, one {# folder is a repository} other {# folders are repositories}} of their own. What is in them is not part of this list.",
+                "binariesOutside": "{count, plural, one {# binary file is} other {# binary files are}} kept in Git itself, and not in Git LFS.",
+                "pointersOnly": "{count, plural, one {# file was} other {# files were}} never fetched from Git LFS: only a note of what belongs there is on this computer.",
+                "show": "Show {shown} of {count}",
+                "unfinished": {
+                    "MERGE": "A merge is not finished.",
+                    "REBASE": "A rebase is not finished.",
+                    "CHERRY_PICK": "A cherry-pick is not finished.",
+                    "REVERT": "A revert is not finished.",
+                    "BISECT": "A bisect is not finished."
+                },
+                "partial": "Part of this repository may not be on this computer. Nothing is fetched.",
+                "otherFilters": "Git may send some files of this project through another program. Inkquisitor does not start it, so a file may be listed as changed where Git would not say so.",
+                "lfsUpdate": "Update Git LFS: version {version} has known security problems. Version 3.8.1 closes them.",
+                "locksNotChecked": "Locks are not checked.",
+                "perforce": "This project is in Perforce. A file you have not checked out is left alone.",
+                "failed": {
+                    "NO_GIT": "Git was not found on this computer, so nothing more can be said.",
+                    "OTHER_OWNER": "This folder belongs to another user of this computer, so Git does not read it. Inkquisitor makes no exception for you.",
+                    "NOT_ON_THIS_COMPUTER": "Part of this repository is not on this computer.",
+                    "ELSEWHERE": "The repository here is about another folder.",
+                    "TOO_MUCH": "There is more here than can be read.",
+                    "TOO_LONG": "Reading it took too long, so it was given up.",
+                    "HOOKS_IN_SETTINGS": "The repository’s settings name programs to run, so it was left alone.",
+                    "STOPPED": "The reading was called off. Look again.",
+                    "UNREADABLE": "The repository could not be read.",
+                    "PROJECT_NOT_READ": "The project’s own files could not all be read."
+                },
+                "trust": "I trust the files of this project",
+                "trustHelp": "Say yes for a project of your own, or one from people you trust. Git is then asked what changed. A project’s settings can name programs to run, and Inkquisitor asks Git only questions that start none of them. With a yes, a file that is in your last commit may also stay in Git instead of being copied before a step. For that a small mark, refs/inkquisitor/pin, is written into the project’s .git, so that Git keeps that commit. Nothing else in it is changed, and your branches and your files stay as they are. The mark is taken away again when the copy is deleted, and soon after you say no or let the folder go. git push --mirror would send it along.",
+                "readAt": "Read {date}"
+            },
             "folder": {
                 "title": "What Inkquisitor may keep in it",
                 "files": "The files that name things",
@@ -164,6 +283,19 @@
                 "write": "Write the bible now",
                 "written": "Written {date}",
                 "notWritten": "Not written yet"
+            },
+            "rollback": "It is being put back as it was before a step. Nothing else starts on it until that is over. If this stays, look again.",
+            "copies": {
+                "title": "Copies to go back to",
+                "help": "Before a step changes the project, all of it is copied, as large as it is. Only when you trust the project’s files may what is in your last commit stay in Git instead. A copy is kept for 14 days, up to 20 GB for a project, and never fewer than the newest 5.",
+                "notEncrypted": "The copies are not encrypted. Whoever can read this disk can read them.",
+                "deleted": "Deleting this game for good, or the workspace, deletes them too. If they are on a disk that is not connected at that moment, delete them there yourself.",
+                "where": "New copies go to",
+                "appData": "This app’s own folder on this computer",
+                "folder": "Another folder for them",
+                "folderHelp": "Its full path. On the project’s own disk a copy is often quicker and takes less room. The copies go into a folder of their own inside it, named Inkquisitor checkpoints. Copies already made stay where they are.",
+                "use": "Keep copies there",
+                "useAppData": "Use the app’s own folder"
             }
         },
         "runs": {
@@ -199,7 +331,8 @@
                 "CLAIM_EXPIRED": "The app stopped in the middle of it.",
                 "NOT_PERMITTED": "The person who started it may no longer do so.",
                 "BOOK_READ_ONLY": "The game became read-only.",
-                "HOST_STOPPED": "The app was closed, or could not take the work."
+                "HOST_STOPPED": "The app was closed, or could not take the work.",
+                "UNDECLARED_WRITE": "Something changed in the project during this step that its plan did not name, so the run stopped. What it was is listed with the copy below."
             }
         },
         "call": {
@@ -265,7 +398,7 @@
                 "BUILD": "Building runs code that is already in your project. What that code does is outside what Inkquisitor can undo.",
                 "NETWORK": "What is sent to another computer cannot be taken back.",
                 "DESTROY": "What is removed or replaced comes back only from the copy that is kept first.",
-                "NONE": "Nothing here is final: a copy to go back to is kept before the first change."
+                "NONE": "Nothing here is final: a copy of the project is kept before it is changed, and you can go back to it."
             },
             "exact": "The exact command",
             "exactCut": "Only its beginning is shown: it is very long.",
@@ -282,7 +415,8 @@
             "closeTitle": "Settle this yourself?",
             "closeHelp": "It stays marked as unknown, and other work on the project may start again.",
             "closed": "You looked at it yourself.",
-            "checkedInconclusive": "The project was read back, and it is not as planned and not as it was before. Look at it yourself."
+            "checkedInconclusive": "The project was read back, and it is not as planned and not as it was before. Look at it yourself.",
+            "copy": "A copy of the project is kept first: {size} in all, files: {files}. Approving allows a copy of up to {most}."
         },
         "errors": {
             "generic": "It stopped with the code {code}.",
@@ -301,7 +435,7 @@
             "INVALID_ARGS": "The command was not well formed.",
             "PATH_REFUSED": "It would have reached outside the project.",
             "CAPABILITY_REFUSED": "The permission for it was no longer good.",
-            "CHECKPOINT_REQUIRED": "A copy to go back to has to be kept first, and this version cannot keep one yet.",
+            "CHECKPOINT_REQUIRED": "A copy to go back to has to be kept first, and it could not be.",
             "UNSUPPORTED_COMMAND": "The tool cannot do this.",
             "TOO_LARGE": "The answer was too large.",
             "TOOL_ERROR": "The tool reported an error.",
@@ -311,6 +445,8 @@
             "NO_TESTS_RAN": "No tests ran.",
             "ROLLBACK_CONFLICT": "Something changed after the copy was kept.",
             "ENGINE_NOT_CHECKED": "This exact version of the tool has not been checked, so nothing is changed with it.",
+            "NOT_CHECKED_OUT": "A file it would change is read-only: nobody has checked it out of Perforce. Check it out, then run this again.",
+            "READ_ONLY": "A file it would change is read-only, so nothing was changed. Something may have locked it.",
             "CALLS_SPENT": "The run had made all the steps it may.",
             "APPROVAL_REFUSED": "You refused it.",
             "APPROVAL_EXPIRED": "Your approval lapsed.",
@@ -320,7 +456,9 @@
             "TIMEOUT": "The tool did not answer in time.",
             "EDITOR_EXITED": "The tool closed.",
             "APP_RESTARTED": "The app stopped in the middle of it.",
-            "BAD_ANSWER": "The tool gave an answer that could not be read."
+            "BAD_ANSWER": "The tool gave an answer that could not be read.",
+            "CHECKPOINT_NO_SPACE": "There is not enough room for the copy that has to be kept first.",
+            "ROLLBACK_PENDING": "The project was being put back, and that is not over."
         },
         "refusals": {
             "generic": "That did not work. Try again.",
@@ -342,8 +480,1673 @@
                 "NETWORK_PATH": "A folder on another computer cannot be linked.",
                 "CONTROL_CHARACTER": "The path holds a character that cannot be shown.",
                 "DOT_SEGMENT": "Type the path without . or .. in it.",
-                "WHOLE_DISK": "That is a whole disk. Type a folder on it."
+                "WHOLE_DISK": "That is a whole disk. Type a folder on it.",
+                "IN_A_PROJECT": "That folder lies in a linked project. Copies of a project cannot be kept inside one."
+            },
+            "ROLLBACK_PENDING": "The project is being put back as it was. Wait until that is over.",
+            "ROLLBACK_CONFLICT": "Some files need your answer first. Nothing was changed.",
+            "NOTHING_TO_ROLL_BACK": "There is no copy of that to go back to any more."
+        },
+        "copies": {
+            "title": "Copies to go back to",
+            "truncated": "Only the newest {max} copies are shown.",
+            "before": "Before step {position}",
+            "beforeStep": "Before a step that was not sent",
+            "beforeRollback": "Before the project was put back, {date}",
+            "holds": "Made {date}. {size} in all, files: {files}.",
+            "inGit": "The other files are as your last commit had them, and Git keeps them for this copy.",
+            "states": {
+                "WRITING": "Being made",
+                "READY": "Kept",
+                "INCOMPLETE": "Not made",
+                "ROLLED_BACK": "Gone back to",
+                "PRUNED": "Deleted"
+            },
+            "pruned": "It was deleted after its time, so there is no way back to it any more.",
+            "seenNone": "Nothing in the project changed during this step.",
+            "seenNotSent": "This step was never sent to the tool, so there is nothing of it to take back. What changed in the project meanwhile is not from it, and is left as it is.",
+            "seenUnknown": "Nobody could look at the project after this step, so what changed is not known.",
+            "undeclared": "Changed during this step, and not in its plan: {count}",
+            "declared": "Changed as planned: {count}",
+            "undeclaredHelp": "It may have been the step, or somebody else at the same time. Nobody can tell which.",
+            "more": "Not listed here: {count} more.",
+            "did": {
+                "ADDED": "new",
+                "CHANGED": "changed",
+                "REMOVED": "removed"
+            },
+            "look": "See what going back would do",
+            "lookAgain": "Look again",
+            "looking": "Looking at the project. Nothing is changed.",
+            "waitingForHost": "If this stays, close the app and open it again.",
+            "again": "The project had changed since you read this, so nothing was put back. Read it again.",
+            "back": "Comes back as it was: {count}",
+            "away": "Is taken away, because it was not there: {count}",
+            "leftUnknown": "How the step left these files is not known, so you are asked about each of them.",
+            "conflictTitle": "Not as the step left them: {count}",
+            "conflictHelp": "You, or a program, changed these since. Choose for each.",
+            "notLost": "What you do not keep is not lost: it goes to the copy that is made first.",
+            "keepMine": "Keep it as it is now",
+            "putBack": "Put the old one back",
+            "takeAway": "Take it away",
+            "others": "All the others",
+            "othersKeep": "Keep them as they are now",
+            "othersBack": "Go back for all of them",
+            "blocked": "In the way, and cannot be moved: {count}",
+            "blockedHelp": "Move these somewhere else yourself, then look again.",
+            "lost": "Cannot come back, and will stay as they are now: {count}",
+            "lostSeen": "The old content could not be found right after the step: {count}",
+            "lostDid": "Could not come back, and stayed as they were: {count}",
+            "lostHelp": "What was there before the step is not in the copy, and was not found where it should be. If you moved the project’s .git away, bring it back to its place, then look again.",
+            "first": "A copy of the project as it is now is made first: {size}, or up to {most}, files: {files}. With it you can take this back too.",
+            "noRoom": "There is not enough room for that copy now. Make some, then look again.",
+            "notCovered": "Going back does not reach what is still unsaved in an open editor, and nothing outside the project’s folder. The folders of your version control are left as they are.",
+            "otherUndo": {
+                "UNITY_ASSISTANT": "Unity’s own assistant is in this project, and it may keep checkpoints of its own. They are left alone, and they know nothing of this one.",
+                "UNREAL_FILE_SANDBOX": "Unreal’s file sandbox holds changes of this project back. It is left alone, and it knows nothing of this copy."
+            },
+            "go": "Go back to this copy",
+            "going": "The project is being put back.",
+            "unfinished": "The project could not be put back whole yet. Close every program that has these files open, then choose Look again on the folder above. Nothing else is done to the project first.",
+            "unfinishedStore": "The project could not be put back whole yet, because its copies cannot be found. Bring them back to where they were, then choose Look again on the folder above. Nothing else is done to the project first.",
+            "storeGone": "If the copies are gone for good, this cannot be finished, and part of the project’s files are back while others are not. To work on it again, close every program that has it open, rename the project’s folder, and choose Look again above. Then let the folder go, and link it again under its new name. Files that were being moved lie in the project, in .inkquisitor/local, in a folder whose name begins with rollback-. They are not deleted.",
+            "refused": "Nothing was put back.",
+            "done": "The project is as this copy has it.",
+            "doneCutOff": "The app stopped in the middle of it, and it was finished when the app started again. The project is as this copy has it, except for the files you chose to keep.",
+            "restored": "Files that came back: {count}",
+            "takenAway": "Taken away: {count}",
+            "quarantine": "They were not thrown away. They are in {folder}, where names.json says which is which, until this copy is deleted.",
+            "kept": "Kept as they were: {count}",
+            "shared": "These were one file under two names. They came back as files of their own: {count}",
+            "differs": "Not as they should be when they were read again: {count}",
+            "noEditor": "No open editor was asked. If one has this project open, load it again there before you save anything.",
+            "reloadFailed": "The editor did not load the project again. Do that there before you save anything.",
+            "room": {
+                "STORE": "It needs {needed}, and {free} is free on the disk of the copies.",
+                "PROJECT": "It needs {needed}, and {free} is free on the disk of the project."
+            },
+            "files": "Files: {count}",
+            "why": {
+                "PROJECT_MISSING": "The project’s folder could not be opened.",
+                "UNREADABLE": "Some files could not be read.",
+                "NAME_NOT_TEXT": "Some files have names that cannot be read as text.",
+                "OTHER_DISK": "Part of the project is on another disk.",
+                "MOVING": "Files kept changing while they were copied. Close what writes to the project, and try again.",
+                "TOO_MANY_FILES": "The project has more files than can be copied.",
+                "ABORTED": "It was called off.",
+                "STORE_IN_PROJECT": "The folder for the copies lies in the project, or the project in it.",
+                "WRITE_REFUSED": "The plan would write where nothing can be copied first.",
+                "SIZE_NOT_CONFIRMED": "The project has grown past the size you approved. Start again to see the new size.",
+                "NO_SPACE": "There is not enough room.",
+                "DISK_ERROR": "The disk gave an error.",
+                "ID_TAKEN": "The copy could not be given a name of its own.",
+                "NO_SUCH_CHECKPOINT": "The copy is not where it was put.",
+                "NOT_READY": "The copy is not whole.",
+                "BATCH_CLOSED": "The step was over already.",
+                "EDITOR": "The open editor stands in the way.",
+                "ROLLBACK_PENDING": "An earlier going back is not over.",
+                "CHANGED_SINCE": "Some files changed just now. Look again.",
+                "IN_THE_WAY": "Something stands in the way.",
+                "NOTHING_TO_DO": "Nothing is different from this copy, so there is nothing to put back.",
+                "COPY_DAMAGED": "The copy is damaged, so nothing was put back from it.",
+                "GONE_FROM_GIT": "What was there before the step was left in Git, and was not found there. If you moved the project’s .git away, bring it back to its place, then look again.",
+                "FILE_HELD": "Another program has a file open. Close it, and try again.",
+                "UNFINISHED": "It could not be finished.",
+                "STORE_MISSING": "The copies are not where they were put. If they are on another disk, connect that disk.",
+                "CUT_OFF": "The app stopped in the middle of it, and the project was left as it was.",
+                "FOLDER_MISSING": "The project’s folder is not where it was.",
+                "APPROVAL_EXPIRED": "Your approval lapsed before it was used.",
+                "NOT_PERMITTED": "The person who asked for it may no longer do so.",
+                "HOST_STOPPED": "The part of Inkquisitor that works with your tools could not be told."
+            },
+            "showAll": "Show all {count}",
+            "said": {
+                "ASKED": "Looking at the project.",
+                "SHOWN": "What going back would do is shown.",
+                "APPROVED": "The project is being put back.",
+                "RUNNING": "The project is being put back.",
+                "UNFINISHED": "The project could not be put back whole yet.",
+                "REFUSED": "Nothing was put back.",
+                "DONE": "The project was put back."
             }
+        }
+    },
+    "tools": {
+        "title": "Tools",
+        "description": "The programs for making a game that Inkquisitor found on this computer.",
+        "link": "Tools",
+        "linkHelp": "Blender, Maya, Unity and Unreal Engine on this computer: which were found, where, and which may be used.",
+        "intro": "Inkquisitor looks where these programs usually are and keeps every version it finds. It installs nothing and opens no editor. “Not found” means that we did not see it: a copy in an unusual place may still be there.",
+        "look": "Look again",
+        "looking": "Looking…",
+        "waiting": "Waiting for the part of Inkquisitor that works with your tools. If this stays, close the app and open it again.",
+        "lookedAt": "Last looked {date}",
+        "neverLooked": "Nobody has looked yet",
+        "lookFailed": "The last look broke off. What was known before is still shown.",
+        "names": {
+            "BLENDER": "Blender",
+            "MAYA": "Maya",
+            "UNITY": "Unity",
+            "UNREAL": "Unreal Engine"
+        },
+        "none": "Not found.",
+        "noneYet": "Not looked for yet.",
+        "noneHelp": "It may still be on this computer, in a place we do not look. If you know where, choose it yourself.",
+        "truncated": "No more than {max} of them are kept.",
+        "makersPage": "{maker}’s own page",
+        "choose": "Choose it myself",
+        "chooseNamed": "Choose it myself: {tool}",
+        "chooseTitle": "Where is {tool}?",
+        "chooseHelp": "The full path of the program itself. Choose only a program you trust: Inkquisitor may start it.",
+        "choosePath": "Path of the program",
+        "examples": {
+            "BLENDER": "Such as C:\\Tools\\blender-5.2\\blender.exe, /Applications/Blender.app or /home/you/blender/blender.",
+            "MAYA": "Such as C:\\Program Files\\Autodesk\\Maya2027\\bin\\maya.exe or /usr/autodesk/maya2027/bin/maya.",
+            "UNITY": "Such as D:\\Unity\\6000.7.1f1\\Editor\\Unity.exe or /home/you/Unity/Hub/Editor/6000.7.1f1/Editor/Unity.",
+            "UNREAL": "Such as D:\\UE_5.9\\Engine\\Binaries\\Win64\\UnrealEditor.exe or /home/you/UE_5.9/Engine/Binaries/Linux/UnrealEditor."
+        },
+        "chooseSave": "Use this program",
+        "cancel": "Cancel",
+        "turnOff": "Turn off",
+        "turnOn": "Turn on again",
+        "turnOffNamed": "Turn off {program}",
+        "turnOnNamed": "Turn on again: {program}",
+        "versionNamed": "{tool} {version}",
+        "facts": {
+            "found": "How it was found",
+            "version": "Version",
+            "publisher": "Publisher",
+            "bridge": "Bridge installed",
+            "connected": "Connected",
+            "lastAnswer": "Last answer",
+            "checked": "Checked on this version",
+            "path": "Path"
+        },
+        "notChecked": "not checked",
+        "states": {
+            "FOUND": "Found",
+            "READY": "Found",
+            "NEEDS_REVIEW": "Found",
+            "UNSUPPORTED": "Found, and this version cannot be used",
+            "NOT_FOUND": "Not found",
+            "OFF": "Turned off by you"
+        },
+        "notLookedYet": "Waiting for the first look",
+        "goneSince": "It was last seen {date}.",
+        "foundBy": {
+            "AUTHOR": "You chose it",
+            "VENDOR": "Named by its maker’s own program",
+            "FILE": "Named by a file of its maker’s",
+            "REGISTRY": "Named by the Windows registry",
+            "FOLDER": "In its usual folder",
+            "PATH": "On your search path",
+            "NONE": "Seen when a run used it"
+        },
+        "publisher": {
+            "yes": "Checked: signed by its maker",
+            "no": "Publisher not checked",
+            "noneHere": "Not checked: programs on Linux carry no signature",
+            "chooseFirst": "Before Inkquisitor starts it, you have to choose it yourself."
+        },
+        "connected": {
+            "yes": "When it last answered",
+            "NEEDS_REVIEW": "What it offers, or its version, has changed since you last looked at it"
+        },
+        "blenderVersion": {
+            "NO": "Inkquisitor works with Blender 5.2. This one is older, or its version could not be read, so it is not used.",
+            "UNTESTED": "Inkquisitor works with Blender 5.2. Nobody has checked a newer one yet, so this one is only used to look at your files, never to change them."
+        },
+        "limitedProtection": "Limited protection: on this system Blender runs with your own rights. Only on Linux is it shut in, where it sees one folder and no network.",
+        "checkedCount": "Seen to work: {commands} of {of} commands",
+        "mayaLicence": "Found does not mean licensed. You need your own licence from Autodesk, and only Maya itself can say whether you have one.",
+        "problems": {
+            "NOT_THERE": "There is no such file there now.",
+            "NOT_THAT_PROGRAM": "What stands there is another program, or a folder.",
+            "INSIDE_A_PROJECT": "It lies in the folder of a linked project. A project can bring any program with it, so one in there is never used.",
+            "NOT_SIGNED": "It was not started to ask its version, because its publisher could not be checked.",
+            "SIGNATURE_BROKEN": "Its signature does not fit the file: it was changed after its maker signed it. It is never started.",
+            "NO_ANSWER": "It was asked for its version and did not say it.",
+            "SAME_FILE": "It leads to the same program as another one here."
+        },
+        "notes": {
+            "UNITY_LIST_UNREADABLE": "Unity’s own program answered with something that could not be read as a list, so the usual places were looked at instead.",
+            "UNITY_LIST_NOT_ASKED": "Unity’s own program was not asked, because its publisher could not be checked. The usual places were looked at instead.",
+            "UNITY_LIST_NO_ANSWER": "Unity’s own program did not answer in time, so the usual places were looked at instead.",
+            "UNITY_FILE_UNREADABLE": "A file of Unity Hub’s could not be read, so the usual folders were looked at instead.",
+            "UNREAL_FILE_UNREADABLE": "The Epic Games Launcher’s list could not be read, so the other places were looked at instead.",
+            "PLACE_FAILED": "One of its places could not be looked at, so something may be missing here.",
+            "CUT": "More of them were found than are listed."
+        },
+        "refusals": {
+            "generic": "That did not work. Try again.",
+            "INSIDE_A_PROJECT": "That file lies in the folder of a linked project. A project can bring any program with it, so one in there is never used.",
+            "TOO_MANY_PROGRAMS": "So many of them are kept already that no more can be added.",
+            "path": {
+                "EMPTY": "Type the path of the program.",
+                "TOO_LONG": "That path is too long.",
+                "NOT_ABSOLUTE": "Type the whole path, from the drive or from the first slash.",
+                "NETWORK_PATH": "That is a place on the network. The program has to be on this computer.",
+                "CONTROL_CHARACTER": "That path holds a character no path can hold.",
+                "DOT_SEGMENT": "Type the path without . or .. in it.",
+                "WHOLE_DISK": "That is a whole disk, not a program.",
+                "OWN_FOLDER": "That is in a folder of this app."
+            }
+        },
+        "library": {
+            "title": "Free library",
+            "help": "Poly Haven is a free library of skies, surfaces and models under CC0. While this is on, the Assets page of a game can search it and bring things in. The app then asks polyhaven.com’s servers for its lists, pictures and files, and tells them it is Inkquisitor. Nothing of your game is sent.",
+            "on": "On: this computer may ask Poly Haven",
+            "off": "Off: nothing is asked of Poly Haven",
+            "turnOn": "Turn it on",
+            "turnOff": "Turn it off"
+        }
+    },
+    "assets": {
+        "title": "Assets",
+        "intro": "The files of your game’s models: what each is for, where it came from and whether it is sound. A file is copied from where it lies, checked, and used only once you approve it. Yours is never changed.",
+        "notEncrypted": "The copies are kept in this app’s own folder on this computer, and they are not encrypted on disk. Whoever can read this disk can read them. Deleting this game for good, or the workspace, deletes them too.",
+        "readOnly": "You can read this page. Adding files and deciding on them is for the game’s owner and its full editors, while the game is not read-only.",
+        "list": {
+            "title": "Asset entries",
+            "none": "Your game has no asset entry yet.",
+            "toBible": "Write one in the bible",
+            "open": "Show {key}",
+            "plan": "Start on its files",
+            "planLabel": "Start on its files: {name}",
+            "nothing": "No files yet",
+            "entryGone": "The entries of these were deleted. Their versions stay as the record.",
+            "truncated": "Only the first {max} are listed.",
+            "decide": "Waiting for you",
+            "approved": "Approved",
+            "waiting": "Being checked",
+            "nothingApproved": "Nothing approved"
+        },
+        "types": {
+            "character": "Character",
+            "creature": "Creature",
+            "prop": "Prop",
+            "building_piece": "Building piece",
+            "material": "Material",
+            "effect": "Effect",
+            "audio": "Audio",
+            "interface_art": "Interface art"
+        },
+        "profiles": {
+            "unreal-desktop-nanite": "Unreal Engine, desktop, with Nanite",
+            "unreal-desktop": "Unreal Engine, desktop, without Nanite",
+            "unity-desktop-urp": "Unity, desktop"
+        },
+        "roles": {
+            "source": "To edit",
+            "master": "Master copy",
+            "engine-unity": "For Unity",
+            "engine-unreal": "For Unreal Engine",
+            "preview": "Preview",
+            "sheet": "Sheet"
+        },
+        "plan": {
+            "states": {
+                "DRAFT": "Being planned",
+                "LOCKED": "Settled",
+                "RETIRED": "Put away"
+            },
+            "stateHelp": {
+                "LOCKED": "Its engines and its budget do not change until you open it again. Files can still be added.",
+                "RETIRED": "No file can be added. Its versions stay as the record."
+            },
+            "entryGone": "Its entry in the bible was deleted, so it is put away for good. Its versions stay as the record.",
+            "engines": "Which engines is it for?",
+            "unreal": "Unreal Engine",
+            "notUnreal": "Not for Unreal Engine",
+            "budget": "Budget",
+            "budgetHelp": "Which limits it is checked against. A triangle limit in its bible entry comes first.",
+            "noBudget": "No budget",
+            "budgetIs": "Budget: {name}",
+            "budgets": {
+                "prop_small": "Small prop",
+                "prop_medium": "Medium prop",
+                "prop_large": "Large prop",
+                "building_piece": "Building piece",
+                "character": "Character"
+            },
+            "solid": "It is one solid thing",
+            "solidHelp": "A crate, a stone, a statue. Then its surface has to be closed, with an inside. Leave it empty for cloth, leaves or a card with a picture on it.",
+            "isSolid": "One solid thing",
+            "isNotSolid": "Not marked as one solid thing",
+            "changeHelp": "A version that was checked already was not checked for this. Ask for another version of it, and add its file again.",
+            "save": "Save",
+            "lock": "Settle it",
+            "unlock": "Open it again",
+            "retire": "Put it away",
+            "takeOut": "Take it out again"
+        },
+        "ask": {
+            "WAITING": "Your files are waiting to be read.",
+            "READING": "Your files are being read.",
+            "REFUSED": "Your files were not taken in.",
+            "which": "The file: {path}",
+            "waitingHelp": "If this stays, close the app and open it again.",
+            "chosenInDialog": "A file chosen in the file dialog"
+        },
+        "add": {
+            "title": "Add files",
+            "help": "All the files you name here become one version. A model is a .glb file, or a .gltf file with its other files beside it. A picture (.png, .jpg) or a sky (.hdr, .exr) is something to make things from.",
+            "file": "File {number}",
+            "role": "What it is for",
+            "path": "Where it is",
+            "pathHelp": "Its full path on this computer, such as /home/you/Models/crate.glb or C:\\Models\\crate.glb.",
+            "takeAway": "Take away",
+            "takeAwayLabel": "Take away file {number}",
+            "another": "Add another file",
+            "where": "Where it comes from",
+            "origins": {
+                "IMPORTED": "I made it or got it",
+                "EDITED": "It is a changed copy of a version here"
+            },
+            "parent": "Made from",
+            "parentHelp": "Its licence and its maker stay those of that version.",
+            "licence": "Licence",
+            "licenceHelp": "The licence on the page you got it from.",
+            "notAllowed": "{name} (cannot be used)",
+            "notKnown": "I do not know",
+            "noApproval": "It can be checked, but a version under this cannot be approved.",
+            "author": "Who made it",
+            "authorHelp": "Many licences ask you to name them.",
+            "source": "Address of the page you got it from",
+            "sourceHelp": "It starts with https://. Leave it empty for your own work.",
+            "obtained": "The day you got or made it",
+            "choose": "Choose",
+            "picked": "{label}: {value}",
+            "submit": "Add these files",
+            "byDialog": "In this application files are chosen in its own file dialog. That dialog is not part of this version yet."
+        },
+        "version": {
+            "one": "Version {number}",
+            "open": "Show version {number} of {date}",
+            "all": "All versions",
+            "truncated": "Only the newest {max} versions are listed.",
+            "none": "No file has been added yet.",
+            "added": "Added {date}",
+            "outOfDate": "Its bible entry was changed after this version was added.",
+            "unreadable": "This version of the app cannot read what was recorded of it.",
+            "origin": "Origin",
+            "origins": {
+                "IMPORTED": "Made or got by you",
+                "LIBRARY": "From a library",
+                "GENERATED": "Made by a model",
+                "EDITED": "A changed copy"
+            },
+            "editedFrom": "A changed copy of version {number}",
+            "licence": "Licence",
+            "licenceUnknown": "Not known",
+            "author": "Maker",
+            "source": "From",
+            "obtained": "Got or made on",
+            "notSaid": "Not said",
+            "licenceRefused": {
+                "NOT_IN_THE_EU": "This licence does not cover the European Union, so the file cannot be approved.",
+                "NOT_COMMERCIAL": "This licence does not allow commercial use, so the file cannot be approved."
+            },
+            "credit": "To credit it: {how}",
+            "files": "Files",
+            "file": "{role}: {path}, {size}",
+            "waiting": "Waiting to be checked. If this stays, ask for the check again, or close the app and open it again.",
+            "checkNow": "Check it now",
+            "checking": "It is being checked.",
+            "states": {
+                "REGISTERED": "Waiting for its checks",
+                "CHECKING": "Being checked",
+                "CHECKED": "Waiting for you",
+                "CHECK_FAILED": "Did not pass",
+                "APPROVED": "Approved",
+                "RETAKE": "Sent back",
+                "REJECTED": "Turned down",
+                "SUPERSEDED": "Replaced by a newer one"
+            }
+        },
+        "look": {
+            "title": "Look at it",
+            "help": "See the model from every side, beside a figure 1.8 metres tall, with its size and what it is made of. A picture of it is made the first time.",
+            "open": "Show the model",
+            "tryAgain": "Try again",
+            "close": "Close the picture",
+            "file": "Which file",
+            "fileOf": "{role}: {path}",
+            "noFile": "There is no file in it that can be shown.",
+            "making": "The picture is being made.",
+            "makingLong": "The picture is still being made. If this stays, close the app and open it again.",
+            "refused": "Version {number} cannot be shown. {why}",
+            "notMade": "Nobody has had a picture of version {number} made yet, and you may not start one.",
+            "broken": "The picture was there and did not open.",
+            "failed": "The picture could not be drawn.",
+            "noDrawing": "This browser cannot draw it. Its figures are below.",
+            "opening": "Opening it.",
+            "lost": "The picture stopped.",
+            "again": "Show it again",
+            "front": "front",
+            "and": " and ",
+            "picture": "A picture of {names}. {from}",
+            "views": "Look from",
+            "view": {
+                "front": "Front",
+                "side": "Side",
+                "back": "Back",
+                "top": "Top"
+            },
+            "reset": "As at the start",
+            "from": {
+                "start": "Seen from the front, a little to the side and above.",
+                "front": "Seen from the front.",
+                "side": "Seen from the side: its own left.",
+                "back": "Seen from behind.",
+                "top": "Seen from above, its front at the bottom.",
+                "own": "Seen from where you turned it."
+            },
+            "move": "Turn it, and go nearer",
+            "turn": {
+                "left": "Turn left",
+                "right": "Turn right",
+                "up": "Turn up",
+                "down": "Turn down"
+            },
+            "go": {
+                "nearer": "Nearer",
+                "farther": "Farther"
+            },
+            "layers": "Show on it",
+            "layer": {
+                "wrongWay": "Faces the wrong way round",
+                "wire": "Wire",
+                "collision": "Collision shape"
+            },
+            "wrongWayHelp": "A face that is seen from behind is drawn in bright pink. From outside, a sound model shows none.",
+            "levels": "Level of detail",
+            "level": "Level {level}",
+            "simplified": "Version {number} is simplified for viewing. Its file is not changed, and the figures below are the file’s own.",
+            "less": {
+                "triangles": "{shown, number} of {whole, number} triangles are drawn.",
+                "smaller": "{count, plural, one {# picture is} other {# pictures are}} drawn smaller.",
+                "leftOut": "{count, plural, one {# picture} other {# pictures}} could not be read and {count, plural, one {is} other {are}} left out.",
+                "plainer": "{count, plural, one {# material is} other {# materials are}} drawn plainer: glass, clear coats and the like are not shown.",
+                "gathered": "The smallest parts of {count, plural, one {# material} other {# materials}} are drawn without {count, plural, one {it} other {them}}: the model has more parts than are drawn one by one.",
+                "notDrawn": "{count, plural, one {# part is} other {# parts are}} made of lines or points. {count, plural, one {It is} other {They are}} not drawn, and not in the figures below.",
+                "animations": "{count, plural, one {Its animation is} other {Its # animations are}} not played: it is shown standing still.",
+                "shapes": "{count, plural, one {# part} other {# parts}} can change shape, and {count, plural, one {is} other {are}} shown unchanged."
+            },
+            "figures": "Size, triangles and materials",
+            "figure": "Figure",
+            "wide": "Width",
+            "high": "Height",
+            "deep": "Depth",
+            "metres": "{size} m",
+            "triangles": "Triangles",
+            "trianglesOf": "Triangles, level {level}",
+            "trianglesOfCollision": "Triangles, collision shape",
+            "materials": "Materials",
+            "noneOfIt": "None",
+            "materialNames": "Materials of version {number}: {names}.",
+            "noMaterials": "Version {number} names no material.",
+            "moreMaterials": "{count, plural, one {# more is} other {# more are}} not named here.",
+            "compare": "Compare with",
+            "compareHelp": "The two stand side by side and are turned together. A decision is about the version of this card alone.",
+            "alone": "Show this version alone",
+            "difference": "Version {number} has",
+            "same": "The same",
+            "more": "{by} more",
+            "fewer": "{by} less"
+        },
+        "prepared": {
+            "uvs": {
+                "MADE": "Prepared here. Its texture coordinates were made here.",
+                "PARTLY": "Prepared here. The parts that had no texture coordinates got new ones; the others kept theirs.",
+                "KEPT": "Prepared here. Its texture coordinates are the ones it came with."
+            },
+            "notMade": {
+                "TOO_SMALL": "Smaller version {level} was not made: the model has too few triangles to take any away.",
+                "DID_NOT_REDUCE": "Smaller version {level} was not made: not enough triangles could be taken away without spoiling the shape.",
+                "HAS_LEVELS": "Smaller version {level} was not made: the model brought smaller versions of its own."
+            },
+              "beside": {
+                "figures": "Nothing here opens this file. Its figures are those of the GLB beside it, which was made from the same model at the same time.",
+                "axes": {
+                  "UNCONFIRMED": "Which way it stands in the engine is not confirmed: nobody has opened one there yet."
+                },
+                "maps": {
+                  "BASE_COLOUR": "Base colour, from the GLB beside it.",
+                  "NORMAL": "Normals, from the GLB beside it.",
+                  "PACKED": "Occlusion, roughness and metal in one picture, from the GLB beside it.",
+                  "MASK": "Metal, occlusion and smoothness in one picture, from the GLB beside it."
+                },
+                "green": {
+                  "UP": "Its green means up.",
+                  "DOWN": "Its green means down."
+                },
+                "space": {
+                  "SRGB": "It is a colour (sRGB).",
+                  "LINEAR": "It holds figures, not colours (linear)."
+                }
+              }
+        },
+        "prepare": {
+            "title": "Make it ready for its engines",
+            "help": "Blender opens a copy of this version, tidies it and writes the files its engines take. Your files and your Blender folder are not changed. What comes of it is a new version, which is checked, and which you approve or not.",
+            "open": "Choose what to do",
+            "close": "Close",
+            "loadFailed": "Whether this version can be made ready could not be read.",
+            "tryAgain": "Try again",
+            "noFolder": "This needs Blender, and no Blender folder is linked to this game.",
+            "toEngine": "Open the Engine page",
+            "folderMissing": "This folder is not where it was.",
+            "start": "Make it ready here",
+            "working": "Blender is working on it.",
+            "stopped": "The last time, it stopped. {why}",
+            "done": "The last one is done: it is among the versions.",
+            "pivot": {
+                "title": "Where its origin goes",
+                "BASE_CENTRE": "Under its middle, on the ground",
+                "KEEP": "Where it is"
+            },
+            "unwrap": {
+                "title": "Texture coordinates",
+                "MISSING": "Make them for parts that have none",
+                "ALL": "Make new ones for every part",
+                "NONE": "Leave them as they are"
+            },
+            "unwrapHelp": "New ones take the place of the old. A picture that was painted for the old ones no longer fits.",
+            "outward": "Turn every face outward",
+            "outwardHelp": "For a closed thing. On cloth or leaves it can turn the wrong side out.",
+            "levels": "Make smaller versions",
+            "levelsHelp": "One with half of the triangles and one with a quarter, for when it is far away. A small model gets none.",
+            "noLevels": "No engine it is for asks for smaller versions of it.",
+            "collision": {
+              "title": "The shape a game bumps into",
+              "help": "One simple shape round the whole model, in place of any it came with. A thing with a hole in it is closed by it.",
+              "CONVEX": "Close round it, as if wrapped",
+              "BOX": "A plain box",
+              "NONE": "Leave what it has"
+            },
+            "fbx": "Also write an FBX for each engine",
+            "fbxHelp": "Unity does not read a GLB by itself. The textures stand beside the FBX as pictures. A texture that glows, one that its material moves or turns, and shading that is drawn on a second set of UVs are right in the GLB alone.",
+            "why": {
+                "VERSION_UNKNOWN": "That version is not there any more.",
+                "VERSION_CHANGED": "This is not the version that was shown. Read it again.",
+                "NOT_CHECKED": "Only a version that passed the checks every file must pass can be made ready.",
+                "ASSET_RETIRED": "This asset was put away.",
+                "NO_ENGINE": "Choose which engines it is for first.",
+                "RIGGED_MODEL": "It has bones or parts that move, and such a model cannot be made ready here yet.",
+                "NO_MODEL": "This version holds no model that could be made ready.",
+                "LEVELS_NOT_ASKED": "No engine it is for asks for smaller versions of it.",
+                "PICTURE_UNKNOWN": "A picture that was named is not one of this version.",
+                "FILE_TOO_LARGE": "Its files are larger than can be worked on here.",
+                "FILE_GONE": "Its file is no longer in this app’s folder, or it was damaged. Add it again.",
+                "BUDGET_EXCEEDED": "The model, with its smaller versions, holds more than can be worked on here.",
+                "TOO_MANY_FILES": "It has too many materials: more pictures would come of it than one version can hold."
+            }
+        },
+        "engines": {
+            "title": "For each engine",
+            "none": "No engine was chosen for it, so nothing can be approved yet.",
+            "ready": "Ready",
+            "notReady": "Not ready",
+            "reasons": {
+                "NO_FILE": "This version has no file for this engine.",
+                "CHECK_FAILED": "A check it must pass for this engine did not pass.",
+                "NOT_CHECKED": "It was not checked for this engine, or not for the budget it has now. Send this version back, and add its file again."
+            }
+        },
+        "decide": {
+            "title": "Your decision on version {number}",
+            "help": "A decision is for these very files. A changed file is a new version, and nothing of this carries over to it.",
+            "notReady": "It cannot be approved yet: it is not ready for every engine it is for.",
+            "noLicence": "It cannot be approved: its licence is not known, or does not allow it.",
+            "replaces": "Approving it takes the place of version {number}, which stays as the record.",
+            "shareAlike": "If you change this asset and give the changed copy to anyone, that copy may have to carry the same licence.",
+            "failed": "A check that every file must pass did not pass. Put the file right and add it again as a changed copy of this version.",
+            "APPROVED": "Approve",
+            "RETAKE": "Send it back",
+            "REJECTED": "Turn it down"
+        },
+        "checks": {
+            "title": "Checks",
+            "none": "Nothing was checked.",
+            "toRead": "Checks to read",
+            "passed": "{count, plural, one {# check passed} other {# checks passed}}",
+            "standing": {
+                "HOLDS": "Holds it back",
+                "HOLDS_UNKNOWN": "Holds it back: could not be checked",
+                "WARNS": "Worth a look",
+                "NOT_CHECKED": "Not checked",
+                "PASSED": "Passed"
+            },
+            "about": "In: {name}.",
+            "found": "Found: {found}.",
+            "allowedOnly": "Asked for: {allowed}.",
+            "noneFound": "None found.",
+            "noneAllowed": "Found: {found}. None are allowed.",
+            "AT_MOST": "Found: {found}. At most {allowed} allowed.",
+            "AT_LEAST": "Found: {found}. At least {allowed} needed.",
+            "ASKED": "Found: {found}. Asked for: {allowed}.",
+            "units": {
+                "error": "{count, plural, one {# error} other {# errors}}",
+                "triangle": "{count, plural, one {# triangle} other {# triangles}}",
+                "pixel": "{count, plural, one {# pixel} other {# pixels}}",
+                "number": "{count, plural, one {# number} other {# numbers}}",
+                "percent": "{count, number}%",
+                "name": "{count, plural, one {# name} other {# names}}",
+                "link": "{count, plural, one {# link} other {# links}}",
+                "picture": "{count, plural, one {# picture} other {# pictures}}",
+                "part": "{count, plural, one {# part} other {# parts}}",
+                "metre": "{count, number} m",
+                "level": "{count, plural, one {# level} other {# levels}}",
+                "material": "{count, plural, one {# material} other {# materials}}",
+                "edge": "{count, plural, one {# edge} other {# edges}}",
+                "mesh": "{count, plural, one {# mesh} other {# meshes}}",
+                "pixel_a_metre": "{count, plural, one {# pixel} other {# pixels}} a metre",
+                "extension": "{count, plural, one {# extension} other {# extensions}}",
+                "point": "{count, plural, one {# point} other {# points}}",
+                "bone": "{count, plural, one {# bone} other {# bones}}",
+                "clip": "{count, plural, one {# animation} other {# animations}}"
+            },
+            "names": {
+                "opens": "The file opens",
+                "validator_errors": "It follows the GLB standard",
+                "has_triangles": "There is something in it",
+                "file_bytes": "Size of the file",
+                "declared_triangles": "Triangles the file claims",
+                "picture_side": "Largest picture",
+                "finite_numbers": "Every number is a number",
+                "zero_size_triangles": "Triangles with no area",
+                "names_unique": "No two parts share a name",
+                "outside_links": "Links out of the file",
+                "pictures_open": "Pictures that do not open",
+                "parts_listed": "Parts that are listed",
+                "origin_recorded": "Where it came from is recorded",
+                "height": "Height",
+                "pivot": "The origin is under its middle",
+                "triangles": "Triangles",
+                "lod_levels": "Levels of detail",
+                "lod_triangles": "Each level has fewer triangles",
+                "lod_bounds": "Each level keeps its size",
+                "lod_drift": "Each level keeps its shape",
+                "lod_smallest": "No level is too small to be of use",
+                "materials": "Materials",
+                "open_edges": "Open edges",
+                "reversed_faces": "Faces turned inside out",
+                "normals": "Parts without normals",
+                "tangents": "Parts without tangents",
+                "uvs": "Parts without texture coordinates",
+                "uv_range": "Texture coordinates out of range",
+                "uv_overlap": "Overlaps in texture coordinates made here",
+                "lod_uv_overlap": "Overlaps in the texture coordinates of a smaller version",
+                "lightmap_overlap": "Overlaps in the light map",
+                "lightmap_gutter": "Room between pieces of the light map",
+                "texel_density": "Sharpness of the textures",
+                "texture_power_of_two": "Textures whose sides are not a power of two",
+                "texture_side": "Largest texture",
+                "texture_format": "Textures that are neither PNG nor JPEG",
+                "texture_channels": "Textures that lack a channel",
+                "colour_space": "Textures used for two kinds of thing",
+                "extensions": "Extensions the engine does not take",
+                "collision_parts": "Collision shapes",
+                "collision_closed": "Collision shapes that are not closed",
+                "collision_convex": "Collision shapes that are not convex",
+                "collision_points": "Points in a collision shape",
+                "collision_triangles": "Triangles of a collision shape",
+                "collision_volume": "Room the collision shapes take up, beside that of the model",
+                "figures_of_glb": "It was made from the same model as the GLB beside it",
+                "skin_influences": "Bones on one point",
+                "skin_weights": "Bone weights add up to one",
+                "clips": "Animations",
+                "root_transform": "How an engine places it",
+                "round_trip": "It survives being opened and saved"
+            }
+        },
+        "reasons": {
+            "generic": "That did not work. What is shown was read again.",
+            "INVALID": "Something in the form is not right. An address starts with https://, and a day is a real day.",
+            "path": {
+                "EMPTY": "Give the file’s full path.",
+                "TOO_LONG": "That path is too long.",
+                "NOT_ABSOLUTE": "Give the full path, from the start of the disk.",
+                "NETWORK_PATH": "A path on a network cannot be used.",
+                "CONTROL_CHARACTER": "That path holds a character that cannot be shown.",
+                "DOT_SEGMENT": "Give the path without . or .. in it.",
+                "WHOLE_DISK": "That is a whole disk, not a file."
+            },
+            "FILES_BEING_READ": "Other files of this asset are being read. Try again in a moment.",
+            "ASSET_TYPE_MISSING": "Say in its bible entry what type of asset it is first.",
+            "KEY_TAKEN": "Another asset has that name already. Try again.",
+            "VERSION_CONFLICT": "It was changed in another window. What is shown is how it stands now.",
+            "NOT_WAITING": "That version is not waiting to be checked.",
+            "BOOK_READ_ONLY_ON_PLAN": "This game is read-only.",
+            "FILE_TOO_LARGE": "The file is larger than can be read here.",
+            "NOT_GLB": "It is not a GLB file, whatever its name says.",
+            "JSON_TOO_LARGE": "Its description is larger than can be read here.",
+            "JSON_NOT_STRICT": "Its description is broken or says one thing twice.",
+            "NESTED_TOO_DEEP": "Its description is nested too deep to be read.",
+            "SHAPE_WRONG": "Its description does not match its contents.",
+            "NODES_NOT_A_TREE": "Its parts hold each other in a circle, or one part hangs in two places.",
+            "OUTSIDE_LINK": "It points to something outside itself. Save it again with its textures inside.",
+            "PACKED_WITH_DRACO": "It is packed with Draco, which cannot be read here yet. Save it again without.",
+            "TOO_MANY_TRIANGLES": "It claims more triangles than can be read here.",
+            "TOO_MANY_OBJECTS": "It holds more objects than can be read here.",
+            "TOO_MUCH_TO_HOLD": "Unpacked, it would be larger than can be read here.",
+            "PICTURE_TOO_LARGE": "One of its pictures is larger than can be read here.",
+            "PICTURE_UNREADABLE": "One of its pictures cannot be read.",
+            "FILE_MISSING": "The file is not there.",
+            "NOT_A_FILE": "That is not a file.",
+            "NOT_ALLOWED_TO_READ": "This computer does not let the app read that file.",
+            "FILE_CHANGED": "The file changed while it was being read.",
+            "NO_ROOM": "There is not enough room on the disk for a copy.",
+            "NOT_KEPT": "It could not be written to the disk.",
+            "COULD_NOT_COPY": "The file could not be copied.",
+            "HOST_STOPPED": "The app was closed while it was at work. Add them again.",
+            "NOT_SENT": "The part of Inkquisitor that works with files could not be told. Try again in a moment.",
+            "NOT_PERMITTED": "The person who asked may no longer do so.",
+            "BOOK_READ_ONLY": "The game became read-only.",
+            "PARENT_UNKNOWN": "The version it was made from is not there, or cannot be read.",
+            "ASSET_NOT_CHECKED": "That version is not waiting for a decision.",
+            "ASSET_CHANGED": "This is not the version that was shown. Read it again and decide.",
+            "LICENCE_UNKNOWN": "Its licence is not known, so it cannot be approved.",
+            "LICENCE_NOT_ALLOWED": "Its licence does not allow it to be used here.",
+            "SHARE_ALIKE_NOT_SEEN": "Read what its licence asks of a changed copy, and tick the box first.",
+            "NOT_ENGINE_READY": "It is not ready for every engine it is for.",
+            "ASSET_RETIRED": "This asset was put away.",
+            "ASSET_LOCKED": "This asset is settled. Open it again to change it.",
+            "REPAIRS_SPENT": "Five repairs in a row did not pass. Add the file as a new one instead of a changed copy.",
+            "NO_LIMIT_SET": "No limit has been set for this.",
+            "NOT_IN_THE_BRIEF": "Its bible entry does not ask for one.",
+            "NOTHING_IN_IT": "There is no triangle in it, so there was nothing to judge.",
+            "MEASURED_AS_GLB": "Its figures are those of the GLB beside it, made from the same model at the same time.",
+            "AXES_UNCONFIRMED": "Which way it stands in the engine is not confirmed: nobody has opened one there yet. It holds nothing back.",
+            "NOT_CHECKED_HERE": "Only Blender or the engine can check this. It holds nothing back.",
+            "NOT_CLOSED": "It is not closed.",
+            "NO_SECOND_UVS": "It has no second set of texture coordinates.",
+            "NO_TEXTURE": "It has no texture.",
+            "TOO_MANY_TO_COMPARE": "There are too many pieces to compare.",
+            "NOT_COMPARED": "There was no full model beside it to compare it with.",
+            "SAMPLED": "It is too large to look at all of it, so this is from many places on it and not from every one.",
+            "NOT_MARKED_SOLID": "It is not marked as one solid thing, so it may be open.",
+            "TOO_SMALL_TO_REDUCE": "It has so few triangles that a smaller version would be of no use.",
+            "UVS_NOT_MADE_HERE": "Its texture coordinates came with it, and may share a place on purpose.",
+            "FORMAT_NOT_READ": "This kind of file cannot be read here yet.",
+            "PACKED_NOT_READ": "It is packed in a way that cannot be read here yet.",
+            "NOT_READABLE": "It could not be read.",
+            "TOOK_TOO_LONG": "Checking it took too long.",
+            "TOO_MUCH_MEMORY": "Checking it took more memory than there is.",
+            "CHECK_BROKE": "The check itself broke.",
+            "LICENCE_MISSING": "Nobody said what licence it is under.",
+            "SOURCE_MISSING": "Nobody said where it came from.",
+            "AUTHOR_MISSING": "Its licence asks for its maker’s name, and none was given.",
+            "OPEN_IN_BLENDER": "That kind of file cannot be read here. Open it in Blender and save it as GLB.",
+            "FORMAT_NOT_TAKEN": "That kind of file cannot be read here. A model is .glb or .gltf, a picture .png or .jpg, a sky .hdr or .exr.",
+            "ROLE_NOT_FOR_FILE": "A picture or a sky is something to make things from. Choose that for it.",
+            "GLTF_LEAVES_FOLDER": "The .gltf file names a file outside its own folder, or by an address. Save it again with its files beside it.",
+            "GLTF_SIDE_FILE_MISSING": "A file the .gltf file names is not beside it.",
+            "HANDLE_UNKNOWN": "That choice from the file dialog was used already, or was never made. Choose the file again.",
+            "HANDLE_OLD": "That choice from the file dialog is too old. Choose the file again.",
+            "HANDLE_NOT_TAKEN": "No file dialog of this application gave that.",
+            "PATH_NOT_TAKEN": "In this application a file is chosen in its file dialog, not by a typed path.",
+            "NOT_A_HANDLE_FOR_A_FILE": "A folder was chosen where a file was asked for.",
+            "NOT_A_HANDLE_FOR_A_FOLDER": "A file was chosen where a folder was asked for.",
+            "NOT_A_FOLDER": "That is not a folder.",
+            "NAME_NOT_KEPT": "Its name, with the folders it is in, cannot be kept as it is: it is too long, or it holds a line break or ends in a space. Rename it, then look in the folder again.",
+            "ALREADY_HERE": "These very files are in this game already, with the same licence, maker and address. No new version was made.",
+            "ASSET_UNKNOWN": "That asset is not there any more.",
+            "LIST_NOT_READY": "That list is gone. Look in the folder again.",
+            "FILE_NOT_OFFERED": "One of those files cannot be taken. Look in the folder again.",
+            "TOO_MANY_FOR_ONE_ASSET": "That is more files than one version holds. Choose fewer for one asset.",
+            "NO_APP_DATA": "This application has no folder of its own to keep files in.",
+            "NOTHING_ASKED": "Nothing was asked. Try again.",
+            "LIBRARY_OFF": "The library is turned off. It is turned on in Settings, under Tools.",
+            "LIBRARY_NOT_THERE": "The library does not have that, or not at that size.",
+            "LIBRARY_TOO_LARGE": "The library sent more than is taken here. Try a smaller size.",
+            "LIBRARY_HASH_MISMATCH": "What came is not the file the library described. Nothing was kept.",
+            "LIBRARY_TOOK_TOO_LONG": "The library took too long to answer.",
+            "NOT_THERE": "Nothing of it could be made into pictures here.",
+            "LIBRARY_ANSWER_UNREADABLE": "The library’s answer could not be read.",
+            "LIBRARY_REDIRECT_REFUSED": "The library sent the app on to another address, which is not followed.",
+            "LIBRARY_ADDRESS_NOT_LISTED": "The library named an address that is not one of its own. Nothing was fetched from it.",
+            "LIBRARY_ID_REFUSED": "The library named something in a way that is not taken here.",
+            "LIBRARY_NOT_ANSWERED": "The library could not be reached."
+        },
+        "bring": {
+            "title": "Bring files in",
+            "credits": "Download the credits",
+            "creditsHelp": "A file that lists every approved asset with its maker, its licence, where it came from and the day, as you recorded them.",
+            "folder": {
+                "title": "From a folder",
+                "help": "Name a folder and see what is in it first. Nothing is copied until you say so.",
+                "path": "Where the folder is",
+                "pathHelp": "Its full path on this computer.",
+                "look": "Look in the folder",
+                "looking": "Looking in the folder…",
+                "refused": "The folder could not be listed. {reason}",
+                "cut": "This folder holds more than {max} files. Only the first {max} are listed.",
+                "heldCut": "This game has more versions than were compared. A file listed as new may be here already.",
+                "empty": "There is no file in that folder.",
+                "caption": "Files in the folder",
+                "name": "File",
+                "is": "What it is",
+                "standing": "Standing",
+                "into": "Bring in as",
+                "kinds": {
+                    "MODEL": "Model",
+                    "TEXTURE": "Picture",
+                    "SKY": "Sky",
+                    "none": "Not known"
+                },
+                "refusedFile": "Cannot be taken: {reason}",
+                "held": "Already in this game: {key}, version {version}, as {path}",
+                "notCompared": "Too large to compare with what is here",
+                "new": "Not in this game yet",
+                "leave": "Leave it",
+                "newVersionOf": "A new version of {key}",
+                "choiceLabel": "What to do with {name}",
+                "noAsset": "No asset is called as this file is.",
+                "makeEntry": "Make an asset entry called {name}",
+                "noAssetsYet": "This game has no asset to bring a file into yet. Make an asset entry in the bible first, and plan its asset here.",
+                "from": "Where all the chosen files came from",
+                "confirm": "Bring in {count, plural, one {# file} other {# files}}",
+                "done": "{count, plural, one {# file was} other {# files were}} handed over to be read into {key}.",
+                "notDone": "{key} could not take its files: {reason}",
+                "away": "Close this list"
+            },
+            "library": {
+                "title": "From Poly Haven",
+                "help": "Poly Haven is a free library of skies, surfaces and models. Everything in it is under CC0: it may be used for anything, and no credit is asked.",
+                "off": "The library is turned off, and nothing is asked of it. It is turned on in Settings, under Tools.",
+                "wordNotSent": "The word you search for stays on this computer. The app fetches the library’s list of that kind and searches it here.",
+                "kind": "Kind",
+                "kinds": {
+                    "SKY": "Skies",
+                    "SURFACE": "Surfaces",
+                    "MODEL": "Models"
+                },
+                "word": "Search for",
+                "search": "Search",
+                "searching": "Asking the library…",
+                "refused": "The library gave nothing. {reason}",
+                "none": "Nothing in the library matches.",
+                "found": "{shown} of {found} shown.",
+                "credit": "From Poly Haven, CC0",
+                "by": "By {makers}",
+                "pictureOf": "Picture of {title}",
+                "size": "Size",
+                "into": "Bring it into {key}",
+                "bring": "Bring it in",
+                "bringNamed": "Bring {title} into {key}",
+                "bringing": "Fetching it…",
+                "brought": "It was fetched and handed over to be read.",
+                "missing": "The library has no {parts} for it.",
+                "parts": {
+                    "BASE_COLOUR": "colour picture",
+                    "NORMAL": "normal map",
+                    "OCCLUSION": "shadow picture",
+                    "ROUGHNESS": "roughness picture",
+                    "METAL": "metal picture"
+                },
+                "openAssetFirst": "Open the asset it is for first.",
+                "page": "Its page at Poly Haven: {page}"
+            }
+        }
+    },
+    "layout": {
+        "tab": "Layout",
+        "title": "Layout",
+        "loading": "Reading the layout…",
+        "loadFailed": "The layout could not be read.",
+        "tryAgain": "Try again",
+        "none": "This level has no layout yet.",
+        "unreadable": "This level has a layout that this version of Inkquisitor cannot read. It is kept. You can start a new one beside it.",
+        "startHelp": "A layout is a grey plan of the level: its floor and walls, its doors, what lies in it and who stands in it. You say how things stand to each other, and Inkquisitor works out where they go. Nothing in the bible changes.",
+        "start": "Make a layout from this level",
+        "startedElsewhere": "Somebody started a layout of this level since you opened it. Open this page again to see it.",
+        "states": {
+            "SOLVED": "Every rule that must hold holds",
+            "PARTLY_SOLVED": "Partly worked out",
+            "NOT_SOLVED": "Not assessed",
+            "CHANGED": "Changed, not worked out yet"
+        },
+        "changedHelp": "Your changes are not saved. Save them, and Inkquisitor works out the places again. The plan shows the places from before.",
+        "unmet": "These could not be made to hold:",
+        "unplaced": "No place was found for {name}.",
+        "wishesMissed": "These wishes were missed:",
+        "conflict": "Somebody saved this layout since you opened it. Nothing of yours was saved.",
+        "reloadTheirs": "Show theirs",
+        "keepMine": "Save mine over it",
+        "save": "Save and work out the places",
+        "discard": "Discard my changes",
+        "another": "Try another arrangement",
+        "putBack": "Put back what was removed",
+        "saveFirst": "Save or discard your changes first.",
+        "leave": "Your changes to the layout are not saved. Leave them?",
+        "said": {
+            "started": "The layout is worked out.",
+            "saved": "Saved, and worked out.",
+            "reloaded": "This is the newest layout."
+        },
+        "outOfDate": {
+            "title": "Out of date",
+            "help": "The level, or something this layout names, has changed in the bible since it was worked out.",
+            "added": "{name} would be added.",
+            "removed": "{name} would be taken out.",
+            "resized": "The size of the level or of a model would change.",
+            "update": "Bring it up to date"
+        },
+        "proposed": {
+            "title": "Moved by hand",
+            "help": "These were moved in a tool. Accept a place to pin the thing there, or reject it. Until then it stays where this layout has it.",
+            "line": "{name}: {at}",
+            "accept": "Accept",
+            "reject": "Reject",
+            "acceptNamed": "Accept the new place of {name}",
+            "rejectNamed": "Reject the new place of {name}"
+        },
+        "things": "What is in the level",
+        "rulesTitle": "How things stand to each other",
+        "noRules": "No rules yet. Without one, things are put wherever there is room.",
+        "numberedRow": "{n}. {name}",
+        "sizeLine": "{width} wide, {height} high, {length} long, in metres.",
+        "radiusLine": "Reaches {radius} m around it.",
+        "amount": "How many: {amount}",
+        "needs": "Needs: {needs}",
+        "sharedDoor": "More than one door here is the same link of the bible, so they share what it needs.",
+        "edit": "Change",
+        "editNamed": "Change {name}",
+        "pin": "Pin it here",
+        "pinNamed": "Pin it here: {name}",
+        "unpin": "Let it move",
+        "unpinNamed": "Let it move: {name}",
+        "remove": "Remove",
+        "removeNamed": "Remove {name}",
+        "model": "Put its model here",
+        "modelNamed": "Put its model here: {asset}, beside {name}",
+        "modelNoHeight": "Its asset’s entry gives no height yet, so its model cannot be put here.",
+        "mustRow": "{rule}, must",
+        "wishRow": "{rule}, a wish",
+        "holds": "Holds.",
+        "doesNotHold": "Does not hold, or could not be shown to.",
+        "makeWish": "Make it a wish",
+        "makeWishNamed": "Make it a wish: {rule}",
+        "makeMust": "Make it a must",
+        "makeMustNamed": "Make it a must: {rule}",
+        "showMore": "Show more ({shown} of {of})",
+        "names": {
+            "room": {
+                "floor": "The floor",
+                "north": "The north wall",
+                "south": "The south wall",
+                "east": "The east wall",
+                "west": "The west wall"
+            },
+            "numbered": "{name} {n}",
+            "another": "{name} ({n})",
+            "marker": "{kind}: {name}",
+            "model": "Model of {name}",
+            "gone": "something that was deleted",
+            "aRow": "A row"
+        },
+        "shapes": {
+            "BOX": "Box",
+            "RAMP": "Ramp",
+            "CYLINDER": "Cylinder",
+            "STAIRS": "Stairs",
+            "MARKER_MODEL": "Marker model"
+        },
+        "markers": {
+            "PLAYER_START": "Where play begins",
+            "EXIT": "Door",
+            "SPAWN": "Who stands here",
+            "PICKUP": "Something to pick up",
+            "OBJECTIVE": "Goal",
+            "TRIGGER": "Trigger",
+            "CHECKPOINT": "Checkpoint",
+            "PATROL_POINT": "Patrol point",
+            "VIEWPOINT": "Viewpoint",
+            "SOUND": "Sound"
+        },
+        "place": {
+            "pinned": "Pinned at {at}.",
+            "solved": "Worked out at {at}.",
+            "noRoom": "No place was found for it.",
+            "notYet": "Not worked out yet.",
+            "at": "{x}, {z}, {y} m up, turned {turn}°",
+            "east": "{n} m east",
+            "west": "{n} m west",
+            "north": "{n} m north",
+            "south": "{n} m south",
+            "tipped": "{x}, {z}, {y} m up, tipped over"
+        },
+        "rules": {
+            "NEAR": {
+                "name": "is near",
+                "sentence": "{a} is near {b}, within {value} m",
+                "help": "Their nearest sides are no further apart than this."
+            },
+            "FAR_FROM": {
+                "name": "is far from",
+                "sentence": "{a} is at least {value} m from {b}",
+                "help": "Their nearest sides are no nearer than this."
+            },
+            "FACING": {
+                "name": "faces",
+                "sentence": "{a} faces {b}, within {value} degrees",
+                "help": "The front of the first points at the middle of the second, seen from above."
+            },
+            "INSIDE": {
+                "name": "is inside",
+                "sentence": "{a} is inside {b}",
+                "help": "Wholly inside a box, or within the reach of a marker."
+            },
+            "ON_TOP_OF": {
+                "name": "is on top of",
+                "sentence": "{a} is on top of {b}",
+                "help": "The first stands on the flat top of the second."
+            },
+            "ALIGNED_WITH": {
+                "name": "is in line with",
+                "sentence": "{a} is in line with {b}",
+                "help": "Their middles are on one line, along the level or across it."
+            },
+            "NEXT_TO": {
+                "name": "is next to",
+                "sentence": "{a} is next to {b}, within {value} m",
+                "help": "Side by side, no further apart than this."
+            },
+            "REACHABLE_FROM": {
+                "name": "can be reached from",
+                "sentence": "{a} can be reached on foot from {b}",
+                "help": "There is a way to walk between them, up steps and gentle slopes, without a jump."
+            },
+            "IN_VIEW_OF": {
+                "name": "can be seen from",
+                "sentence": "{a} can be seen from {b}",
+                "help": "Nothing stands between the first and somebody’s eyes at the second."
+            },
+            "HIDDEN_FROM": {
+                "name": "is hidden from",
+                "sentence": "{a} is hidden from {b}",
+                "help": "Something stands between the first and somebody’s eyes at the second."
+            }
+        },
+        "forms": {
+            "sizeWhy": "This level’s entry does not give a size a layout can be made of. Type one for this layout, in metres. The entry stays as it is.",
+            "width": "Width (m)",
+            "length": "Length (m)",
+            "height": "Height (m)",
+            "offered": "Use {width} x {length} x {height} m",
+            "startWithSize": "Make a layout of this size",
+            "notANumber": "Type a number.",
+            "notAbove": "Type a number above 0.",
+            "editing": "Change {name}",
+            "radius": "Reach (m)",
+            "pinned": "Pinned where I say",
+            "pinnedHelp": "A pinned thing never moves, even when a rule does not hold because of it.",
+            "x": "East (m)",
+            "z": "South (m)",
+            "y": "Up (m)",
+            "turn": "Turned (°)",
+            "done": "Done",
+            "cancel": "Cancel",
+            "addThing": "Add something to the level",
+            "what": "Add",
+            "pick": "Pick one",
+            "door": "Which door",
+            "standsFor": "Stands for",
+            "nothing": "Nothing in the bible",
+            "add": "Add it",
+            "addRule": "Add the rule",
+            "ruleA": "The first thing",
+            "ruleKind": "How it stands",
+            "ruleB": "The second thing",
+            "metre": "Metres",
+            "degree": "Degrees",
+            "must": "It must hold"
+        },
+        "plan": {
+            "label": "The level from above. The lists on this page say the same.",
+            "caption": "The level from above, north at the top. Places are measured from the middle of the floor. The numbers are those of the list; a line shows which way a thing looks."
+        },
+        "problems": {
+            "TOO_MANY_PIECES": "There are too many pieces.",
+            "TOO_MANY_MARKERS": "There are too many markers.",
+            "TOO_MANY_RULES": "There are too many rules.",
+            "ID_TWICE": "{name} is there twice.",
+            "FLOOR_MISSING": "The level has no floor.",
+            "FLOOR_TURNED": "The floor cannot be turned or scaled.",
+            "ROOM_TOO_SMALL": "The level is too small to lay out.",
+            "ROOM_TOO_LARGE": "The level is too large to lay out here. The most is 200 m a side.",
+            "SIZE_OUT_OF_RANGE": "{name} is too small or too large.",
+            "RADIUS_OUT_OF_RANGE": "{name} reaches too far. The most is 200 m.",
+            "PIN_INVALID": "{name} cannot be pinned there.",
+            "DOOR_MISSING": "{name} is a door of no link.",
+            "RULE_END_UNKNOWN": "A rule names something that is not here.",
+            "RULE_ON_ITSELF": "A rule names one thing twice.",
+            "RULE_MOVES_THE_ROOM": "The floor and the walls do not follow rules.",
+            "RULE_NOT_FOR_THESE": "One rule does not fit what it names. A thing stands on a flat top, and is inside a box or within a marker’s reach.",
+            "RULE_VALUE": "A rule’s figure is missing or out of range."
+        },
+        "refusals": {
+            "generic": "That did not work. Try again.",
+            "LEVEL_SIZE_MISSING": "This level has no size yet. Type one.",
+            "LEVEL_SIZE_OUT_OF_RANGE": "A layout is from 1 to 200 m a side, and from 1 to 200 m high.",
+            "LAYOUT_NOT_STARTED": "This level has no layout yet.",
+            "LAYOUT_NAMES_UNKNOWN": "The layout names something that is not in this level any more. Bring it up to date first.",
+            "BOOK_READ_ONLY_ON_PLAN": "This game is read-only on your plan.",
+            "SAMPLE_BOOK_READ_ONLY": "The sample cannot be changed."
+        },
+        "build": {
+            "title": "In Blender",
+            "help": "The rough shape of this level, as plain boxes and markers, in a project folder on this computer. You see the whole plan and approve it before anything is written.",
+            "loadFailed": "What was built could not be read.",
+            "tryAgain": "Try again",
+            "noFolder": "No Blender project folder is linked to this game yet.",
+            "toEngine": "Open the Engine page",
+            "folderMissing": "This folder was not found when it was last looked at.",
+            "neverBuilt": "This level was never built here.",
+            "builtThis": "Built from this layout, number {number}, on {at}.",
+            "builtOther": "Built from layout number {number}, on {at}. The layout has changed since.",
+            "builtBefore": "Built on {at}.",
+            "notAsPlanned": "It could not be confirmed that everything stands as planned.",
+            "working": "The plan is being worked on.",
+            "waits": "The plan is ready, and waits for you.",
+            "stopped": "It was not built. {why}",
+            "build": "Plan the build",
+            "again": "Plan a new build",
+            "saveFirst": "Save or discard your changes first.",
+            "closeFirst": "If the level is open in Blender, save it and close it there first.",
+            "partly": "Not every rule that must hold holds.",
+            "leftOut": "{name} is left out, because no place was found for it.",
+            "unmet": "This does not hold: {rule}",
+            "anyway": "Build it anyway",
+            "refusals": {
+                "LAYOUT_PARTLY_SOLVED": "Not every rule that must hold holds. Tick the box to build it anyway.",
+                "LAYOUT_NOT_ASSESSED": "The places of this layout were not worked out, so there is nothing to build.",
+                "VERSION_CONFLICT": "The layout was saved again since you opened it. Open this tab again to see the newest one.",
+                "RUN_IN_PROGRESS": "Other work on this folder is not over yet.",
+                "FOLDER_MISSING": "The project folder was not found.",
+                "CALL_UNSETTLED": "It is not known whether an earlier step in this folder happened. Settle it on the Engine page first.",
+                "ROLLBACK_PENDING": "This folder is being put back to an earlier copy, and that is not over."
+            },
+            "why": {
+                "OPENS_OTHER_FILES": "The level in Blender now uses files outside it, such as a linked library or a font. Inkquisitor does not open such a file. Take them out, or pack them into the file.",
+                "NOT_BUILT_HERE": "The file that is there was not built by Inkquisitor.",
+                "NO_LAYOUT": "The layout it was to be built from is gone.",
+                "PARTLY_SOLVED": "Not every rule that must hold holds.",
+                "NOT_ASSESSED": "The places of the layout were not worked out."
+            },
+            "hand": {
+                "help": "These were changed in Blender since the last build. Say whose place counts. A place you keep comes back here, for you to accept or reject; a size you changed is not taken over.",
+                "forAll": "For all of them",
+                "keepMine": "Keep mine",
+                "takeLayout": "Take the layout",
+                "each": "Decide for each",
+                "line": "{name}: {how}",
+                "takenOut": "{name}: taken out",
+                "notInLayout": "{name}: moved, and no longer in the layout",
+                "did": {
+                    "position": "moved",
+                    "rotation": "turned",
+                    "size": "another size",
+                    "kind": "another shape"
+                },
+                "overFiles": "Write over these files, which were changed outside Inkquisitor",
+                "showMore": "Show more ({shown} of {of})"
+            }
+        }
+    },
+    "structure": {
+        "title": "Does it hang together",
+        "intro": "Worked out from the game's bible as it stands now: which levels can be reached, what each way and each quest needs, and where things come from. Nothing is changed and nothing is kept, so open the page again after you change something.",
+        "limits": "The checks read links and conditions, never your sentences. They do not know the times something is used up, so what they say of locks is only possible.",
+        "entry": "{name} ({kind})",
+        "found": {
+            "title": "What was found",
+            "nothing": "These checks found nothing",
+            "nothingHelp": "That is all it says: a check looks for one thing, and what was not written is not known.",
+            "notAssessed": "Nothing could be checked yet",
+            "notAssessedHelp": "Each check below says what it is missing.",
+            "nothingPartly": "Nothing was found, and not everything was checked",
+            "notMade": "{count, plural, one {# check was not made at all. It says why below.} other {# checks were not made at all. Each says why below.}}",
+            "partly": "Not fully checked. Not every level, entry or link was read: the game has more than are read at once, or a link leads to an entry of a kind this version does not know. So nothing that may only be a link that was not read is listed.",
+            "more": "Not listed here: {count}"
+        },
+        "certainty": {
+            "CERTAIN": "Certain",
+            "POSSIBLE": "Possible",
+            "WRITTEN": "As it is written"
+        },
+        "certaintyHelp": {
+            "CERTAIN": "This holds whatever the player carries.",
+            "POSSIBLE": "The checks do not know the order things are done in, nor what is used up.",
+            "WRITTEN": "This is what the entries and links say, or do not say."
+        },
+        "finding": {
+            "UNREACHABLE": {
+                "title": "Nothing leads here",
+                "help": "No way from a level where play begins ends in this level."
+            },
+            "DEAD_END": {
+                "title": "The game stops here and this is not marked as an ending",
+                "help": "Play begins here, or a way leads here from where it begins, and no way leads out."
+            },
+            "TRAP": {
+                "title": "From here no ending can be reached",
+                "help": "Ways lead on from this level, and none of them comes to an ending."
+            },
+            "LOCKED_BEHIND_ITSELF": {
+                "title": "What opens it may lie behind it",
+                "help": "Everything that could give the player what this way needs seems to lie past the same way."
+            },
+            "QUEST_RING": {
+                "title": "These quests may wait for each other",
+                "help": "Each can only be finished after the next one, all the way round."
+            },
+            "BROKEN_CONDITION": {
+                "title": "It needs something that was deleted",
+                "help": "This can never be met. Open the entry and change what it needs."
+            },
+            "NOT_DECIDED": {
+                "title": "Not decided how it opens",
+                "help": "Whether this opens cannot be worked out from what is written. That alone never makes it, or what lies past it, count as locked."
+            },
+            "SOURCE_NOT_SAID": {
+                "title": "Nothing says where this comes from",
+                "help": "No link says where the player finds, earns, is given or meets it."
+            },
+            "CONDITION_WITHOUT_LINK": {
+                "title": "A condition asks for it, and no link says it opens this",
+                "help": "The condition counts. Without the link, the entry's own page does not show what it is for."
+            },
+            "ABOVE_CAP": {
+                "title": "It asks for more than the player can hold",
+                "help": "The most there can be of the resource is lower than what is asked for."
+            },
+            "USED_NOWHERE": {
+                "title": "Nothing uses this",
+                "help": "No link and no condition gives it a use or a place."
+            },
+            "SPENT_NEVER_MADE": {
+                "title": "It is spent, and nothing gives it",
+                "help": "The player starts with none, and nothing makes it, pays it out or rewards with it. Resources that only turn into each other never begin."
+            },
+            "MADE_NEVER_SPENT": {
+                "title": "It is given, and nothing spends it",
+                "help": "Nothing uses it up, takes it as a price or asks for it."
+            }
+        },
+        "wayFrom": "The way from",
+        "wayTo": "to",
+        "wayName": "the way from {from} to {to}",
+        "detail": {
+            "ONLY_FROM_UNREACHED": "Something leads here, but nothing leads there either:",
+            "OPENED_BUT_NO_WAY": "Something opens it, but no level leads to it:",
+            "SEVERAL_OPEN_IT": "Several things open it, and nothing says whether one is enough or all are needed:",
+            "NEEDS_NO_SOURCE": "It needs something, and nothing says where that comes from:"
+        },
+        "asksFor": "The condition asks for:",
+        "aboveCap": "It asks for {asked}, and there can be at most {cap}, of:",
+        "path": "One way the player may come here",
+        "ring": "How it goes round",
+        "skipped": "{count, plural, one {# more is not shown} other {# more are not shown}}",
+        "waits": {
+            "NEEDS": "needs {next}",
+            "REQUIRES": "comes after {next}",
+            "FOUND_IN": "is found in {next}",
+            "EARNED_FROM": "is earned from {next}",
+            "GRANTED_BY": "is granted by {next}",
+            "PAID_WITH": "is bought with {next}",
+            "MADE_FROM": "is made from {next}",
+            "MET_IN": "is met in {next}",
+            "REACHED_BY": "is reached by {next}",
+            "STARTS_IN": "starts in {next}"
+        },
+        "waitsOn": "waits for the next one",
+        "checks": {
+            "title": "What was checked",
+            "RAN": "Checked: {over}. Found: {found}.",
+            "PARTLY": "Not fully checked: {over}. Found: {found}.",
+            "NOT_ASSESSED": "Not assessed."
+        },
+        "over": {
+            "levels": "{count, plural, one {# level} other {# levels}}",
+            "ways": "{count, plural, one {# way that needs something} other {# ways that need something}}",
+            "quests": "{count, plural, one {# quest} other {# quests}}",
+            "conditions": "{count, plural, one {# condition} other {# conditions}}",
+            "capped": "{count, plural, one {# condition that asks for a resource with a limit} other {# conditions that ask for a resource with a limit}}",
+            "waysAndQuests": "{count, plural, one {# way or quest} other {# ways and quests}}",
+            "things": "{count, plural, one {# entry} other {# entries}}",
+            "resources": "{count, plural, one {# resource} other {# resources}}"
+        },
+        "reason": {
+            "NO_LINKS": "No entry is linked to another yet in a way this check reads.",
+            "NOTHING": "The game holds nothing this check is about.",
+            "NO_START": "No level is marked as where play begins. Set it in a level's “Place in the game”.",
+            "NO_ENDING": "No level is marked as one where play may end, so any stop may be the ending. Set it in a level's “Place in the game”.",
+            "CUT": "Not everything was read, and what was not read may be the very link this check would miss.",
+            "STOPPED": "The locks are too tangled to follow to the end in the steps one look may take."
+        }
+    },
+    "economy": {
+        "title": "Does the money add up",
+        "intro": "The core loop is played {rounds} rounds over, {runs} times, each time with other luck. What is said here is what those runs showed, not what your players will do.",
+        "stopped": "Stopped early after {rounds} rounds of {asked}: so many links give and take that there is no room for more. Every run was played for the same rounds.",
+        "notPlayed": "Not one round could be played: so many links give and take that there is no room for it.",
+        "entry": "{name} ({kind})",
+        "price": "{thing}, for {resource}",
+        "skipped": "{count, plural, one {# more is not shown} other {# more are not shown}}",
+        "notAssessed": "The rounds were not played",
+        "why": {
+            "CUT": "Not fully checked. Not every level, entry or link was read: the game has more than are read at once, or a link leads to an entry of a kind this version does not know. What was not read may be what gives or takes a resource.",
+            "NO_FLOWS": "No link says that anything gives or takes a resource.",
+            "NO_NUMBERS": "Links say what gives and takes your resources, and none says how many. Write “How many” on them.",
+            "NO_LOOP": "The game has no core loop, so there is no round to count in. Add one, and link it to the mechanics it runs through."
+        },
+        "taken": {
+            "title": "What is taken for granted",
+            "round": "In a round, the mechanics of the core loop first take what they use up, all of it or none, then those that could pay give what they make, and then the loop pays out. What is earned comes after that.",
+            "times": "{times, plural, one {Every enemy, level, encounter and quest that pays something pays it once a round.} other {Every enemy, level, encounter and quest that pays something pays it # times a round.}}",
+            "chance": "{count, plural, one {# reward has no chance written, and pays each time.} other {# rewards have no chance written, and pay each time.}}",
+            "start": "{count, plural, one {# resource has no start amount written, and begins with none.} other {# resources have no start amount written, and begin with none.}}",
+            "buys": "Every round the player makes one of each thing that something can be turned into, and buys one of each thing they can pay for. Where the page says never, a player who makes all they can and buys nothing could not do it either.",
+            "fails": "The player never fails, and nothing you have not linked gives or takes anything."
+        },
+        "times": {
+            "label": "Times a round a reward is paid",
+            "help": "A whole number from 1 to {max}. It is only for looking, and is not kept.",
+            "refused": "Write a whole number from 1 to {max}.",
+            "play": "Play the rounds again",
+            "playing": "Playing the rounds…",
+            "played": "{times, plural, one {Played again, with each reward paid once a round.} other {Played again, with each reward paid # times a round.}}",
+            "failed": "The rounds could not be played. What is shown is from before. Try again."
+        },
+        "found": {
+            "title": "What the rounds showed",
+            "notAssessed": "Nothing could be checked over these rounds",
+            "notAssessedHelp": "Each check below says what it is missing.",
+            "nothing": "The checks of the rounds found nothing",
+            "nothingHelp": "That is all it says. A check looks for one thing, over the rounds that were played.",
+            "nothingPartly": "Nothing was found, and not everything was checked",
+            "notMade": "{count, plural, one {# check was not made at all. It says why below.} other {# checks were not made at all. Each says why below.}}",
+            "more": "Not listed here: {count}"
+        },
+        "certainty": {
+            "WRITTEN": "As it is written",
+            "RUNS": "In these runs"
+        },
+        "certaintyHelp": {
+            "WRITTEN": "This is what the links say, or do not say.",
+            "RUNS": "It rests on what is taken for granted above."
+        },
+        "finding": {
+            "NO_SOURCE": {
+                "title": "Nothing gives any more of it",
+                "help": "Something takes it, and no link gives it, so it only runs out."
+            },
+            "NO_DRAIN": {
+                "title": "It piles up for ever",
+                "help": "Rounds go on giving it, nothing takes any, and there is no limit to how much the player can hold."
+            },
+            "NEVER_RUNS": {
+                "title": "The player can never afford to do this",
+                "help": "It is part of the round, and in no run was there enough of what it takes."
+            },
+            "PRICE_NEVER_PAID": {
+                "title": "No run can pay this price",
+                "help": "In every run the player held less than it costs, to the last round."
+            },
+            "HITS_CAP": {
+                "title": "The player is full, and more is given",
+                "help": "In more than half the runs some of what was given was lost, because the player could hold no more."
+            }
+        },
+        "says": {
+            "NO_SOURCE": "The player begins with {start}, and it is taken by:",
+            "NO_SOURCE_NO_START": "No start amount is written, so the player is counted as beginning with none, and it is taken by:",
+            "NO_DRAIN": "It is given by:",
+            "NEVER_RUNS": "There was never enough of:",
+            "PRICE_NEVER_PAID": "It costs {price}, and no run ever held more than {most}, of:",
+            "PRICE_ABOVE_CAP": "It costs {price}, and the player can hold {cap} at the most, of:",
+            "HITS_CAP": "The player can hold {cap}. More was given than that in {runs} of {all} runs."
+        },
+        "figures": {
+            "title": "How much the player holds",
+            "help": "Three runs out of {runs}, after each round: the middle one, and the ones a twentieth from the bottom and from the top.",
+            "caption": "What the player holds at the start and after {rounds} rounds",
+            "resource": "Resource",
+            "start": "At the start",
+            "low": "Low run",
+            "middle": "Middle run",
+            "high": "High run",
+            "cap": "Most it can be",
+            "noCap": "No limit written",
+            "noStart": "Not written",
+            "partly": "Only partly known. Some of what gives or takes it is left out.",
+            "none": "Not assessed.",
+            "noneWhy": {
+                "NO_NUMBERS": "No link says how many are given or taken.",
+                "NOT_IN_A_ROUND": "No round gives or takes any of it."
+            },
+            "more": "{count, plural, one {# more resource is not listed} other {# more resources are not listed}}",
+            "choose": "Show the rounds of",
+            "chosen": "Show the rounds of: {name}",
+            "legend": "The line is the middle run. The band goes from the low run to the high one.",
+            "table": "The same figures as a table",
+            "tableCaption": "{name}, round by round",
+            "round": "Round"
+        },
+        "drops": {
+            "title": "The chance of a reward",
+            "help": "Worked out exactly, not played: how likely the player is to have had it at least once within so many tries. Rounded down.",
+            "caption": "The chance of each reward within a number of tries",
+            "thing": "Reward",
+            "from": "Earned from",
+            "tries": "{count, plural, one {# try} other {# tries}}",
+            "percent": "{value} %"
+        },
+        "left": {
+            "title": "What the rounds leave out",
+            "noAmount": "These links do not say how many, so nothing is given or taken by them:",
+            "link": "{from} {label} {to}",
+            "notInARound": "No core loop runs through these, so they are never done:"
+        },
+        "checks": {
+            "title": "What the rounds were checked for",
+            "RAN": "Checked: {over}. Found: {found}.",
+            "PARTLY": "Not fully checked: {over}. Found: {found}.",
+            "NOT_ASSESSED": "Not assessed."
+        },
+        "over": {
+            "resources": "{count, plural, one {# resource} other {# resources}}",
+            "mechanics": "{count, plural, one {# mechanic that takes something} other {# mechanics that take something}}",
+            "prices": "{count, plural, one {# price} other {# prices}}"
+        },
+        "reason": {
+            "CUT": "Not everything of the game was read.",
+            "NO_FLOWS": "No link gives or takes a resource.",
+            "NO_NUMBERS": "No link says how many.",
+            "NO_LOOP": "The game has no core loop.",
+            "NOTHING": "The game holds nothing this check is about.",
+            "NUMBERS_MISSING": "The rest hangs on a number that is not written, or on a mechanic no core loop runs through.",
+            "STOPPED": "The rounds stopped early."
+        }
+    },
+    "readiness": {
+        "title": "Readiness",
+        "intro": "Each item below is worked out from your game's bible as it stands now. Nothing here is ticked by hand, and nothing is scored. An item reads done, what is still missing, or not assessed when there is nothing yet to judge it by.",
+        "later": "Two items are not on this list yet, because the entries they read are not in this version: an engine chosen, and budgets not passed.",
+        "status": {
+            "DONE": "Done",
+            "MISSING": "Missing",
+            "NOT_ASSESSED": "Not assessed"
+        },
+        "counts": "{done} done · {missing} missing · {notAssessed} not assessed",
+        "stage": {
+            "CONCEPT": "Concept",
+            "SYSTEMS": "Systems",
+            "CONTENT": "Content",
+            "PRODUCTION": "Production",
+            "VERTICAL_SLICE": "Vertical slice"
+        },
+        "stageHelp": {
+            "CONCEPT": "What the game is and what the player does again and again.",
+            "SYSTEMS": "The rules, and what is counted.",
+            "CONTENT": "The places, the quests and the names a player reads.",
+            "PRODUCTION": "What must be made, and what shows what.",
+            "VERTICAL_SLICE": "One level finished all the way through: the level, where it is set, what is met in it, and what shows each of them."
+        },
+        "item": {
+            "concept": {
+                "premise": "Core fields of the premise",
+                "core_loop": "Core fields of the core loop"
+            },
+            "systems": {
+                "mechanics": "Core fields of every mechanic",
+                "resource_flows": "Every resource has a way in and a way out",
+                "contradictions": "No open contradictions"
+            },
+            "content": {
+                "levels": "Core fields of every level",
+                "levels_set": "Every level is set in a setting",
+                "start_and_ending": "A level marked as the start and one as an ending",
+                "quests": "Core fields of every quest",
+                "shown_names": "Every item, ability, enemy, level and quest has the name a player reads"
+            },
+            "production": {
+                "assets": "Core fields of every asset",
+                "shown_by_asset": "Every item, enemy and level is shown by an asset",
+                "stale_entries": "No entries left stale by a later change"
+            },
+            "slice": {
+                "one_level": "One level settled, with everything in it",
+                "structure": "The structure checks find nothing certain"
+            }
+        },
+        "measure": {
+            "ratio": "{done} of {total}",
+            "open": "{open, plural, =0 {None open} one {# open} other {# open}}"
+        },
+        "subject": "Nearest to done: {name}",
+        "notAssessed": {
+            "NO_PREMISE": "There is no premise entry yet.",
+            "NO_CORE_LOOP": "There is no core loop entry yet.",
+            "NO_MECHANICS": "There is no mechanic yet.",
+            "NO_RESOURCES": "There is no resource yet.",
+            "NO_FACTS": "Nothing in the bible has been checked for contradictions yet.",
+            "NO_LEVELS": "There is no level yet.",
+            "NO_QUESTS": "There is no quest yet.",
+            "NOTHING_TO_NAME": "There is no item, ability, enemy, level or quest yet.",
+            "NO_ASSETS": "There is no asset yet.",
+            "NOTHING_TO_SHOW": "There is no item, enemy or level yet.",
+            "NOTHING_FROM_ANSWERS": "Nothing in the bible came from interview answers yet, so nothing can be left stale by a change.",
+            "READ_CUT": "Not everything was read: the game has more than is read at once, or a link leads to an entry of a kind this version does not know. So this cannot be said either way.",
+            "STRUCTURE_CUT": "The structure checks did not read everything, so what they found is not the whole answer.",
+            "STRUCTURE_NOT_MADE": "None of the three checks that are certain could be made yet. The structure page says what each is missing.",
+            "STRUCTURE_PARTLY_MADE": "The checks that were made found nothing, and one could not be made. The structure page says what it is missing."
+        },
+        "lacks": {
+            "FIELDS": "{count, plural, one {# core field empty} other {# core fields empty}}",
+            "SHOWN_NAME": "no name a player reads",
+            "SETTING": "not set in a setting",
+            "ASSET": "not shown by an asset",
+            "WAY_IN": "no way in",
+            "WAY_OUT": "no way out",
+            "NOT_SETTLED": "not settled",
+            "ENCOUNTER": "holds no encounter"
+        },
+        "missing": {
+            "entry": "{name} ({kind}): {lacks}",
+            "flowRole": {
+                "start": "No level is marked as the start.",
+                "ending": "No level is marked as an ending."
+            },
+            "stale": "{name}, since {upstream} changed",
+            "staleUnnamed": "An entry, since another changed",
+            "finding": "{title}: {count}",
+            "more": "Not listed here: {count}"
+        },
+        "link": {
+            "bible": "Open the bible",
+            "element": "Open the entry",
+            "structure": "Open the structure checks",
+            "continuity": "Open Continuity"
+        }
+    },
+    "milestones": {
+        "title": "Milestones",
+        "intro": "A milestone records the whole design as it stands now, under a title of yours. It locks nothing: you go on working, and it can show what changed since. A game spec can be made from it later, exactly as it was.",
+        "none": "No milestone marked yet.",
+        "stage": "Stage",
+        "titleLabel": "Title",
+        "titleHelp": "For example: First playable design. At most 120 characters.",
+        "mark": "Mark a milestone",
+        "marked": "Milestone marked.",
+        "markedOn": "{stage} · marked on {date}",
+        "markedBy": "{stage} · marked on {date} by {name}",
+        "spec": "Spec {name}",
+        "changes": "What changed since",
+        "hide": "Hide",
+        "delete": "Delete",
+        "deleteLabel": "Delete the milestone {title}",
+        "deleted": "Milestone deleted.",
+        "undo": "Undo",
+        "unchanged": "No entry or link a tool reads has changed since this milestone. Changes to design notes alone are not counted.",
+        "added": "Added ({count})",
+        "removed": "Removed ({count})",
+        "changed": "Changed ({count})",
+        "entry": "{name} ({kind})",
+        "link": "{name} — {kind} — {to}",
+        "more": "Not listed here: {count}",
+        "full": "This game holds {max} milestones, which is as many as it may. Its owner can delete one.",
+        "stages": {
+            "CONCEPT": "Concept",
+            "SYSTEMS": "Systems",
+            "CONTENT": "Content",
+            "PRODUCTION": "Production",
+            "VERTICAL_SLICE": "Vertical slice"
+        },
+        "errors": {
+            "EMPTY_GAME": "The game has no entries of its own yet, so there is nothing to record.",
+            "TITLE_INVALID": "Give the milestone a title of at most 120 characters.",
+            "MILESTONE_INVALID": "Choose a stage and give the milestone a title.",
+            "MILESTONES_FULL": "This game holds as many milestones as it may. Its owner can delete one.",
+            "GAME_TOO_LARGE": "This game is too large to record in one piece.",
+            "STREAM_CAPACITY": "Too much is being read at once just now. Nothing was changed. Try again in a moment.",
+            "readOnly": "This game is read-only, so no milestone can be marked or deleted.",
+            "generic": "That did not work. Nothing was changed."
+        }
+    },
+    "study": {
+        "refusals": {
+            "RIGHTS_BASIS_MISSING": "Say first what your right to study this game rests on. Nothing can be recorded until you have.",
+            "RIGHTS_BASIS_MISMATCH": "You said this game is your own work and that someone else holds the rights to it. Both cannot be so. Start a study on the ground that fits.",
+            "RIGHTS_ACT_NOT_ALLOWED": "Inkquisitor never does this with a game on this ground. There is no setting that changes it.",
+            "RIGHTS_AWAITS_OWNER": "Inkquisitor does not do this yet for a game on this ground. For now, anything beyond playing and writing notes is done only for a game that is your own work.",
+            "RIGHTS_AWAITS_COUNSEL": "Inkquisitor does not do this yet for a game someone else sells. You can still play it and write notes.",
+            "PERMISSION_OUT_OF_SCOPE": "The permission you recorded does not cover this.",
+            "PERMISSION_EXPIRED": "The permission you recorded has run out. Record a new one before going on.",
+            "DECLARATION_STALE": "The game's files have changed since you answered the questions about it. Answer them again for the files as they are now.",
+            "COPY_NOT_LAWFUL": "A game can be studied only from a copy you came by properly. Nothing was recorded.",
+            "DUTY_NOT_TO_LOOK": "You said that a job or an agreement asks you not to look into this game. Inkquisitor will not help with it. Nothing was recorded.",
+            "TARGET_PROTECTED": "These files are encrypted or protected. Inkquisitor never opens such files, whoever owns the game, and has no place to enter a key.",
+            "TARGET_PROTECTION_UNKNOWN": "Inkquisitor could not tell whether these files are protected, so it treats them as protected and leaves them shut.",
+            "TARGET_ANTI_CHEAT": "This game runs with anti-cheat. No tool is started on such a game.",
+            "TARGET_ONLINE": "This is about online play, a server or other people's data. Inkquisitor leaves all of that alone.",
+            "TARGET_CONSOLE_IMAGE": "This is a console or disc image. Inkquisitor does not open those.",
+            "ASSET_EXTRACTION_REFUSED": "Inkquisitor does not take pictures, models, sound or text out of a game for use. A study is for learning how the rules work.",
+            "TOOL_NOT_VERIFIED": "The tool on this computer is not the version Inkquisitor has checked, so it was not started.",
+            "CARD_SHAPE_INVALID": "This card is not in the shape a card must have, so it was not kept.",
+            "CARD_HOLDS_CODE": "This card holds program code. A card says how a rule works in your own words, so it was not kept.",
+            "CARD_COPIES_WORDS": "This card repeats the game's own words. Say it in yours.",
+            "CARD_NAMES_SOURCE": "This card names the game, its maker or something only that game has. A card names none of them.",
+            "CARD_HOLDS_TABLE": "This card holds the game's own figures. A card may say how a cost grows, never the numbers themselves.",
+            "CARD_NOT_REVIEWED": "Read this card and decide on it yourself before it goes any further.",
+            "STUDY_LOCAL_ONLY": "A study of a game is kept only on your own computer, in the desktop application. Nothing was recorded here.",
+            "TERMS_BAR_ANALYSIS": "You said this game's terms do not allow it to be analysed, so nothing is captured from it and none of its files is opened. You can still play it and write notes.",
+            "STUDIES_FULL": "This workspace holds as many studies as it may ({max}). Delete one to start another.",
+            "STUDY_FULL": "This study holds as much as it may ({max}). Nothing more was added.",
+            "STUDY_CLOSED": "This study is closed. Nothing more can be added to it."
         }
     }
 }

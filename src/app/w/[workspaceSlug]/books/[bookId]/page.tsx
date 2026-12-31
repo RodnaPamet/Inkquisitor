@@ -48,6 +48,7 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
                 'canvas.kinds',
                 'collaboration.nav',
                 'game.board',
+                'game.maps.kinds',
                 'game.project',
                 'interview.launch',
                 'interview.personas',
@@ -74,7 +75,9 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
                 tour={tour}
                 canSeeComments={ctx.permissions.comments.view}
                 canShare={ctx.permissions.books.share && !book.sample}
+                structureLabel={book.medium === 'GAME' ? (await getTranslations('game.structure'))('title') : null}
                 engineLabel={book.medium === 'GAME' && ctx.permissions.game.run && toolsAreOffered() ? (await getTranslations('game.engine'))('title') : null}
+                assetsLabel={book.medium === 'GAME' && toolsAreOffered() ? (await getTranslations('game.assets'))('title') : null}
             />
         </ClientMessages>
     );

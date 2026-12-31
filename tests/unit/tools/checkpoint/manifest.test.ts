@@ -43,9 +43,9 @@ it('a file or a link with the name of a cache is the author\'s, and a cache in a
 });
 
 it('version control\'s own folder is not read at any depth, nor the file a worktree has, nor our own notes; files beside them are', async () => {
-    await b.set({ '.git/config': '', 'sub/.git': 'gitdir: elsewhere', 'sub/x.txt': '', '.gitignore': '', '.svn/entries': '', '.inkquisitor/local/p.json': '', '.inkquisitor/project.json': '' });
+    await b.set({ '.git/config': '', 'sub/.git': 'gitdir: elsewhere', 'sub/x.txt': '', '.gitignore': '', '.svn/entries': '', '.lore/objects/a': '', '.diversion/db': '', '.inkquisitor/local/p.json': '', '.inkquisitor/project.json': '' });
     const { manifest: m } = await manifest();
-    const noted = ['.git', '.svn', 'sub/.git']; // that they are there, for a batch that removes one; not a file in them
+    const noted = ['.diversion', '.git', '.lore', '.svn', 'sub/.git']; // that they are there, for a batch that removes one; not a file in them
     expect([...m.keys()].filter((n) => !noted.includes(n))).toEqual(['.gitignore', '.inkquisitor/project.json', 'sub', 'sub/x.txt']);
     expect(noted.map((n) => m.get(n))).toEqual(noted.map((n) => ({ kind: 'OTHER', path: n })));
     expect(await measureProject({ root: b.root, tool: 'BLENDER', caseRule: 'AWARE', disk: later })).toEqual({ ok: true, value: { files: 3, bytes: 0 } });

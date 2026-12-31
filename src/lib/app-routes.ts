@@ -47,8 +47,14 @@ export const APP_ROUTES = {
     readiness: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/readiness`,
     /** A book's exports: the manuscript as DOCX, EPUB or print PDF and the bible as PDF or Markdown (Phase 6.2, D39). */
     exports: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/exports`,
+    /** A game's structure checks: what cannot be reached, what may be locked behind itself, what has no source (Phase 12.7, D74). */
+    structure: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/structure`,
     /** A game's engine project: its linked folders and its runs (Phase 13.2, D77). The desktop application's alone. */
     engine: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/engine`,
+    /** A game's asset files, their checks and the decisions on them (Phase 14.1, D77). The desktop application's alone. */
+    assets: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/assets`,
+    /** The book's board with the form for a new ASSET entry open and a name filled in (14.6). The name is in the fragment: it is the author's text, and a fragment is sent to no server. */
+    newAssetEntry: (workspaceSlug: string, bookId: string, name: string) => `${bookPath(workspaceSlug, bookId)}#${NEW_ASSET_FRAGMENT}${encodeURIComponent(name)}`,
     /** A book's submission and launch materials, each drafted from a short interview (Phase 6.3, D40). */
     materials: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/materials`,
     /** A book's book-level interrogation: the stress test, the gap hunt and the persona panel (Phase 4.3, D29). */
@@ -74,6 +80,8 @@ export const APP_ROUTES = {
     collaborators: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/collaborators`,
     /** The operator's switch for the nightly injection red-team (2026-12-17; a 404 for every other workspace). */
     operations: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/operations`,
+    /** The programs found on this computer (Phase 13.4, D77). The desktop application's alone. */
+    tools: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/tools`,
     /** A book's read-only share links (Phase 7.3, D46; the OWNER's). */
     bookSharing: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/sharing`,
     /** A book's comment threads (Phase 7.3, D46). */
@@ -96,6 +104,19 @@ export function workspaceSlugFromPath(pathname: string | null | undefined): stri
     if (first !== 'w' || !second) return null;
     try {
         return decodeURIComponent(second);
+    } catch {
+        return null;
+    }
+}
+
+/** The fragment `APP_ROUTES.newAssetEntry` writes and the board reads. */
+export const NEW_ASSET_FRAGMENT = 'new-asset=';
+/** The name in such a fragment, at most as long as a name is; null for any other fragment. */
+export function newAssetNameIn(hash: string): string | null {
+    const at = hash.startsWith('#') ? hash.slice(1) : hash;
+    if (!at.startsWith(NEW_ASSET_FRAGMENT)) return null;
+    try {
+        return decodeURIComponent(at.slice(NEW_ASSET_FRAGMENT.length)).slice(0, 200);
     } catch {
         return null;
     }

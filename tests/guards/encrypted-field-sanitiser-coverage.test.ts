@@ -41,6 +41,12 @@ interface Classification {
     sanitiser: string;
     /** Set when the value is not author input but built from stored, already-sanitised rows. */
     derived?: string;
+    /**
+     * For a DERIVED value alone: other serialisers of the same value, one per form it takes, any of which a caller may
+     * call in place of `sanitiser` (12.9: a recorded GAME version is written by the milestones too, which serialise no
+     * manuscript). Each is named here, so a caller that serialises with none of them still fails.
+     */
+    orBy?: readonly string[];
 }
 
 const PATH_WHY = 'A full path on this computer, refused by cleanRootPath unless it is one (length, control characters, a network or a relative path): cleaned as prose it would name another folder.';
@@ -172,10 +178,11 @@ const COVERAGE: Readonly<Record<string, Classification>> = {
         repository: 'ExportSnapshotRepository',
         writeMethods: ['create'],
         sanitiser: 'serialiseManuscriptPayload',
+        orBy: ['serialiseGamePayload'],
         derived:
             "The payload is serialised by code from rows the same build read: the live scenes' stored text (every one of which came " +
             'through storableSceneHtml), read back as styled blocks, and the titles beside them; or the bible bundle as the 1.3 export ' +
-            'reads it (every value through the bible sanitisers). Nothing in it is new input.',
+            'reads it (every value through the bible sanitisers); or a game as 12.4 reads it (`readGameSnapshot`: stored entries, fields and links). Nothing in it is new input.',
     },
     'Export.fileKey': {
         repository: 'ExportFileRepository',
@@ -190,6 +197,14 @@ const COVERAGE: Readonly<Record<string, Classification>> = {
         sanitiser: 'newFileKey',
         derived: 'A random 256-bit key, base64, made by newFileKey: no author text.',
     },
+    // Phase 17.1 (D82): a study's own key. The `sealed` columns it seals are not in the manifest: each is named, with its
+    // sanitiser, in `tests/guards/evidence-columns.test.ts`.
+    'EvidenceKey.studyKey': {
+        repository: 'EvidenceKeyRepository',
+        writeMethods: ['create'],
+        sanitiser: 'newStudyKey',
+        derived: 'A random 256-bit key, base64, made by newStudyKey (file-seal\'s newFileKey): no author text.',
+    },
     // Phase 6.3 (D40): the materials. An answer is plain text (one line an item for a list question); a version's
     // items are one JSON string, each item's text one plain line; an agent's name one line, the personal line paragraphs.
     'MaterialAnswer.text': { repository: 'MaterialAnswerRepository', writeMethods: ['create'], sanitiser: 'sanitiseMaterialAnswerForStorage' },
@@ -203,15 +218,27 @@ const COVERAGE: Readonly<Record<string, Classification>> = {
     'EditorQuestion.text': { repository: 'EditorQuestionRepository', writeMethods: ['create'], sanitiser: 'plainLine' },
     // Phase 13.2 (D77): a goal is prose. A path is checked and never cleaned (cleaned, it is another path), and a tool's or
     // a model's JSON is kept as it came: escaped where it is drawn, fenced before a model reads it.
-    'ToolConnection.executable': { repository: 'ToolConnectionRepository', writeMethods: ['create'], sanitiser: 'toolPathForStorage', derived: PATH_WHY },
+    'ToolConnection.executable': { repository: 'ToolConnectionRepository', writeMethods: ['create', 'found'], sanitiser: 'toolPathForStorage', derived: PATH_WHY },
     'GameProjectLink.rootPath': { repository: 'GameProjectLinkRepository', writeMethods: ['create'], sanitiser: 'toolPathForStorage', derived: PATH_WHY },
+    'GameProjectLink.checkpointRoot': { repository: 'GameProjectLinkRepository', writeMethods: ['keepCopiesIn'], sanitiser: 'toolPathForStorage', derived: PATH_WHY },
+    'GameProjectLink.versionControl': { repository: 'GameProjectLinkRepository', writeMethods: ['versionControlRead'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
     'GameDocument.body': { repository: 'GameDocumentRepository', writeMethods: ['create'], sanitiser: 'documentBodyForStorage', derived: 'a document made by code from the bible, whose text its own writers sanitised; it is kept byte for byte, because its hash names it' },
     'AgentRun.goal': { repository: 'AgentRunRepository', writeMethods: ['create'], sanitiser: 'sanitiseGoalForStorage' },
     'AgentStep.request': { repository: 'AgentStepRepository', writeMethods: ['create'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
     'AgentStep.answer': { repository: 'AgentStepRepository', writeMethods: ['create'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
     'AgentToolCall.args': { repository: 'AgentToolCallRepository', writeMethods: ['create'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
     'AgentToolCall.dryRun': { repository: 'AgentToolCallRepository', writeMethods: ['create'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
-    'AgentToolCall.result': { repository: 'AgentToolCallRepository', writeMethods: ['settle'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
+    // Phase 14.1 (D77): an asset's file. Its maker's name is prose; the rest is ids, figures and a file's own names, held to a schema.
+    'GameAsset.ask': { repository: 'GameAssetRepository', writeMethods: ['askFor', 'clearAsk'], sanitiser: 'assetAskForStorage' },
+    // Phase 12.9 (D74): a milestone's title, one line of the author's.
+    'GameMilestone.title': { repository: 'GameMilestoneRepository', writeMethods: ['create'], sanitiser: 'sanitiseMilestoneTitle' },
+    'GameAssetVersion.manifest': { repository: 'GameAssetVersionRepository', writeMethods: ['create', 'settleCheck', 'decide'], sanitiser: 'assetManifestForStorage' },
+    'AgentToolCall.result': { repository: 'AgentToolCallRepository', writeMethods: ['create', 'settle', 'refuseWithoutCopy'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
+    // Phase 13.3 (D78): where a copy of a project is, what changed in the project meanwhile, and what a rollback would do or did.
+    'ProjectCheckpoint.storeRoot': { repository: 'ProjectCheckpointRepository', writeMethods: ['create'], sanitiser: 'toolPathForStorage', derived: PATH_WHY },
+    'ProjectCheckpoint.manifest': { repository: 'ProjectCheckpointRepository', writeMethods: ['seen', 'pruned'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
+    'ProjectCheckpoint.rollback': { repository: 'ProjectCheckpointRepository', writeMethods: ['rollback', 'pruned'], sanitiser: 'rollbackNoteText', derived: TOOL_JSON_WHY },
+    'EngineReceipt.enginePath': { repository: 'EngineReceiptRepository', writeMethods: ['create'], sanitiser: 'enginePathForStorage', derived: 'where a thing stands in an engine, refused unless it is a path of a stored length without control characters: cleaned as prose it would name another place' },
 };
 
 /** Each repository object and the one file allowed to write its model through Prisma. */
@@ -256,6 +283,7 @@ const REPOSITORIES: Readonly<Record<string, { file: string; model: string }>> = 
     ExportSnapshotRepository: { file: 'src/app-layer/repositories/export-file.repository.ts', model: 'ExportSnapshot' },
     ExportFileRepository: { file: 'src/app-layer/repositories/export-file.repository.ts', model: 'Export' },
     ExportCoverRepository: { file: 'src/app-layer/repositories/export-file.repository.ts', model: 'ExportCover' },
+    EvidenceKeyRepository: { file: 'src/app-layer/repositories/evidence.repository.ts', model: 'EvidenceKey' },
     MaterialAnswerRepository: { file: 'src/app-layer/repositories/materials.repository.ts', model: 'MaterialAnswer' },
     MaterialVersionRepository: { file: 'src/app-layer/repositories/materials.repository.ts', model: 'MaterialVersion' },
     QueryLetterVariantRepository: { file: 'src/app-layer/repositories/materials.repository.ts', model: 'QueryLetterVariant' },
@@ -268,7 +296,12 @@ const REPOSITORIES: Readonly<Record<string, { file: string; model: string }>> = 
     GameDocumentRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'GameDocument' },
     AgentRunRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'AgentRun' },
     AgentStepRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'AgentStep' },
+    ProjectCheckpointRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'ProjectCheckpoint' },
+    EngineReceiptRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'EngineReceipt' },
     AgentToolCallRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'AgentToolCall' },
+    GameAssetRepository: { file: 'src/app-layer/repositories/game-asset.repository.ts', model: 'GameAsset' },
+    GameAssetVersionRepository: { file: 'src/app-layer/repositories/game-asset.repository.ts', model: 'GameAssetVersion' },
+    GameMilestoneRepository: { file: 'src/app-layer/repositories/game-readiness.repository.ts', model: 'GameMilestone' },
 };
 
 /** Wrappers, where each is defined and what it must call; the chain must end at a primitive. */
@@ -302,6 +335,7 @@ const WRAPPERS: Readonly<Record<string, { file: string; calls: readonly string[]
     sanitiseGapPicksForStorage: { file: 'src/lib/gap-hunt/storage.ts', calls: ['plainLine'] },
     sanitiseSummaryForStorage: { file: 'src/lib/interview/compaction-prompt.ts', calls: ['plainBlock'] },
     sanitiseManuscriptTitle: { file: 'src/lib/manuscript/storage.ts', calls: ['plainLine'] },
+    sanitiseMilestoneTitle: { file: 'src/lib/game/readiness/storage.ts', calls: ['plainLine'] },
     sanitiseStoryTime: { file: 'src/lib/manuscript/storage.ts', calls: ['plainLine'] },
     sanitiseSceneNote: { file: 'src/lib/manuscript/storage.ts', calls: ['plainBlock'] },
     storableSceneHtml: { file: 'src/lib/manuscript/scene-html.ts', calls: ['sanitizeSceneHtml'] },
@@ -316,6 +350,9 @@ const WRAPPERS: Readonly<Record<string, { file: string; calls: readonly string[]
     sanitiseQueryVariantForStorage: { file: 'src/lib/materials/storage.ts', calls: ['plainLine', 'plainBlock'] },
     sanitiseCommentBody: { file: 'src/lib/collaboration/storage.ts', calls: ['plainBlock'] },
     sanitiseGoalForStorage: { file: 'src/lib/tools/storage.ts', calls: ['plainBlock'] },
+    assetManifestForStorage: { file: 'src/lib/game/asset/storage.ts', calls: ['cleanAuthor'] },
+    assetAskForStorage: { file: 'src/lib/game/asset/storage.ts', calls: ['cleanAuthor'] },
+    cleanAuthor: { file: 'src/lib/game/asset/storage.ts', calls: ['plainLine'] },
 };
 
 const WRITE_OPS = ['create', 'createMany', 'createManyAndReturn', 'update', 'updateMany', 'updateManyAndReturn', 'upsert'];
@@ -449,7 +486,7 @@ export function coverageProblems(
         const callers = Object.entries(calls).filter(([, found]) => found.members.some((m) => m.object === c.repository && c.writeMethods.includes(m.method)));
         if (callers.length === 0) problems.push(`${field}: nothing calls ${c.repository}.${c.writeMethods.join('/')} (a check over no writer proves nothing)`);
         for (const [file, found] of callers) {
-            if (!found.names.has(c.sanitiser)) problems.push(`${field}: ${file} calls ${c.repository}.${c.writeMethods.join('/')} without calling ${c.sanitiser}`);
+            if (![c.sanitiser, ...(c.derived ? (c.orBy ?? []) : [])].some((name) => found.names.has(name))) problems.push(`${field}: ${file} calls ${c.repository}.${c.writeMethods.join('/')} without calling ${c.sanitiser}`);
         }
         // 5. Every other write method of the repository leaves the field alone, readably.
         const repoSf = parsed[repo.file];
@@ -511,6 +548,20 @@ it('a desktop module that writes an encrypted model itself, or calls its reposit
     const named = (file: string) => planted.filter((p) => p.startsWith(`${field}: ${file} `)).length;
     expect([named('desktop/x.ts'), named('desktop/y.ts'), named('desktop/z.mts')]).toEqual([1, 1, 1]);
     expect(planted.filter((p) => !p.includes('desktop/'))).toEqual([]);
+});
+
+it('a derived value written with one of its named serialisers passes, with none of them fails, and `orBy` counts for a derived value alone (12.9)', () => {
+    const field = 'ExportSnapshot.payload';
+    const write = `${COVERAGE[field].repository}.${COVERAGE[field].writeMethods[0]}(db, ws, { payload })`;
+    const plants = withPlants({
+        'desktop/game.ts': `export const w = (db: Db) => { const payload = serialiseGamePayload(game); return ${write}; };`,
+        'desktop/neither.ts': `export const w = (db: Db) => { const payload = JSON.stringify(game); return ${write}; };`,
+    });
+    const about = (coverage: typeof COVERAGE) => coverageProblems(sourcesOf(plants), ENCRYPTED_FIELDS, coverage).filter((p) => p.startsWith(`${field}: desktop/`));
+    expect(about(COVERAGE)).toEqual([expect.stringContaining('desktop/neither.ts')]);
+    // Without the reason it is derived, the other names count for nothing.
+    const notDerived = { ...COVERAGE, [field]: { ...COVERAGE[field], derived: undefined } };
+    expect(about(notDerived).filter((p) => p.includes('without calling')).length).toBe(2);
 });
 
 it('reads the repositories’ other write methods (rule 5 over none would prove nothing)', () => {

@@ -103,8 +103,19 @@ export const BookExportReaders = {
     agentSteps: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) => db.agentStep.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
     agentToolCalls: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.agentToolCall.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    /** 13.3: what was made in the engine. The checkpoints are copies on this computer, and are left out. */
+    engineReceipts: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.engineReceipt.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
     toolApprovals: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.toolApproval.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    /** 14.1: a game's assets, and every version's record of its files. Never what was asked to be added: that is where files are on this computer. */
+    gameAssets: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.gameAsset.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take, omit: { ask: true, askState: true, askedAt: true, askedById: true, askReason: true, askFile: true } }),
+    gameAssetVersions: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.gameAssetVersion.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    /** 12.9: a game's milestones (the title decrypted). The version each recorded is an export's own, and is left out. */
+    gameMilestones: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.gameMilestone.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
 } as const;
 
 export type BookExportTable = keyof typeof BookExportReaders;

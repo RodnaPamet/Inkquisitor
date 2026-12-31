@@ -13,7 +13,7 @@
 | Code proves, in CI with no Unity | A person must see, on a licensed machine |
 |---|---|
 | The adapter against a fake `unity` program: every outcome, exit code and refusal | 6000.3 LTS and 6000.7 LTS each PASS every command in an engine record |
-| The package's `Core` assembly under plain `dotnet test` | The L block faces the right way, and a walk from start to exit |
+| The package's `Core` assembly under plain `dotnet test` | The marker block faces the right way, and a walk from start to exit |
 | The transform, the row shapes, the plan hashes, the test-report reader | A rollback after an apply leaves the project as it was, byte for byte |
 | The play kit's `Core` gives the same answer as the TypeScript rules on every shared case | With the kit: from the start to an ending, save, quit, open the save and find the same place |
 | No code path sends `eval`, a shell string or a path outside the project | The Web preview draws its first frame; the desktop build starts and exits |
@@ -40,7 +40,7 @@
 
 ### 16.1 The spike: connect, compile, reload, test, capture (D77, D79)
 
-*Needs: 13.6, 14.1 (MARKER_MODEL and the transform), 14.4 (its FBX export), and the owner's written acceptance of the risk (Q10) if Unity has not answered. · Real · Reads: `docs/game/research/unity.md` whole; `game-spec-and-bridge-contract.md` sections 2.3 and 9.*
+*Needs: 13.6, 14.1 (the marker model and the transform), 14.4 (its FBX export), and the owner's written acceptance of the risk (Q10) if Unity has not answered. · Real · Reads: `docs/game/research/unity.md` whole; `game-spec-and-bridge-contract.md` sections 2.3 and 9.*
 
 ```text
 Run a spike of Unity's own command line tool on a licensed machine and write down what is true. The code is thrown away later. No product code, no page, no table and no package for authors is built here.
@@ -63,7 +63,7 @@ QUESTIONS. Answer each with the command run, its exit code, its JSON (cleaned of
 7. Close the Editor during a command (exit 12?), open a modal dialog (exit 18? had the command begun or not?), open a FILE PICKER (does the CLI notice?), and let a command pass its limit (exit 14?).
 8. Two Editors open on two projects: does `--project-path` always reach the right one? What does a batch run say when the Editor has the project open?
 9. An unfocused Editor window with Run In Background off: does the player loop stop?
-10. THE L BLOCK. Import MARKER_MODEL (14.1's fixture, an L of 1 x 2 x 3 m) through glTFast 6.22.0 as GLB, and 14.4's Unity FBX of it through Unity's own importer, once with "Bake Axis Conversion" on and once off. Place it at (2, 0, 3) turned +30 degrees in our frame. Expected in Unity: position (-2, 0, 3), quaternion (0, -0.258819, 0, 0.965926), Y -30 degrees, size (1, 2, 3). Read back three named points, the size and the sign of the volume. State any extra turn an import route needs.
+10. THE MARKER BLOCK. Import 14.1's marker model (`markerModelGlb` in `src/lib/game/marker-model.ts`: one corner with three arms, 1 m along X, 2 m up and 3 m along Z, because a flat L is its own mirror image) through glTFast 6.22.0 as GLB, and 14.4's Unity FBX of it through Unity's own importer, once with "Bake Axis Conversion" on and once off. Place it at (2, 0, 3) turned +30 degrees in our frame. Expected in Unity: position (-2, 0, 3), quaternion (0, -0.258819, 0, 0.965926), Y -30 degrees, size (1, 2, 3). Read back the three points of `MARKER_ENDS`, the size and the sign of the volume. State any extra turn an import route needs.
 11. JsonUtility.FromJsonOverwrite on a class with every field type of our row shape: does a missing field keep its old value, as the manual says?
 12. Does an asset post-processor in a package run for a glTFast import, or only for an FBX one? Open the licence file of AI Navigation 2.0.17 and write down its name.
 
@@ -96,13 +96,13 @@ THE PACKAGE, `bridges/unity/` (MIT, its own LICENSE; it lands in other people's 
 - `Core/`: plain C# with "No Engine References" on. Plan reading, hashing, row comparison, the transform, the ledger's rules. `Core.Tests/` runs it with `dotnet test`.
 - `Runtime/`: the ledger class now; data classes in 16.3.
 - `Commands/`: thin `[CliCommand]` methods. CI cannot compile this folder. The README says so.
-- Every file and folder has its `.meta`. Formatting by `dotnet format`; warnings are errors. The `Bridges` check of 14.2 gains `dotnet` for all this, and CodeQL gains C#.
-- Commands in this subphase: `ink.project check` (Editor, package and render pipeline versions; open scenes; unsaved; compiling, playing) and `ink.scene describe` (objects carrying our ids, at most 2,000, `truncated` when cut, and a state hash).
+- Every file and folder has its `.meta`. Formatting by `dotnet format`; warnings are errors. The `Bridges` check of 14.2 gains `dotnet` for all this, and the required CodeQL job gains C# (`build-mode: none`). A NuGet package, if any, has a lock file, and the required `Security` job audits it.
+- Commands in this subphase: `ink.project check` (Editor, package and render pipeline versions; open scenes; unsaved; compiling, playing) and `ink.scene describe` (objects carrying our ids, at most 2,000, `truncated` when cut, and a state hash). The state hash leaves out `.inkquisitor/local/` and the folders of version control (`.git` and the others of `src/lib/tools/checkpoint/caches.ts`), because a checkpoint writes a mark there between the yes and the change; the shared adapter suite checks it.
 
-HOW A CALL TRAVELS. The tool host writes `job.json` in the call's job folder, `<project>/.inkquisitor/local/calls/<callId>/` (15's words): command, version, arguments, mode DRY_RUN or APPLY, `planPath`, `planSha256`, `stateSha256`, `checkpointId`. The Unity method takes that one path. It refuses a path outside `.inkquisitor/`, a plan whose hash differs, a state that moved, and a `callId` it finished before (it keeps the last 200). It answers one JSON object, at most 1 MiB.
+HOW A CALL TRAVELS. The tool host writes `job.json` in the call's job folder, `<project>/.inkquisitor/local/calls/<callId>/` (15's words): command, version, arguments, mode DRY_RUN or APPLY, `planPath`, `planSha256`, `stateSha256`, `checkpointId`. The Unity method takes that one path. It refuses a path outside `.inkquisitor/`, a plan whose hash differs, a state that moved, and a `callId` it finished before (it keeps the last 200). As in 15.1, a dry run's `writes` never lists a file in that folder. It answers one JSON object, at most 1 MiB.
 
-THE ADAPTER, `src/lib/tools/adapters/unity/`:
-- `cli.ts`: the only file that calls `unity`, through 13.2's launch policy (`src/lib/tools/launch.ts`): an argument array, never a shell; `--project-path` always; its clean environment plus the three UNITY_NO_ variables of 16.1; output capped at 4 MiB; our own deadline on every call, because a file picker may block unseen; the process tree killed on time-out.
+THE ADAPTER, `src/lib/tools/adapters/unity/`, is another end of `ChannelAdapter` (`src/lib/tools/channel.ts`), as Blender's is, and joins `offerTools` in `src/app-layer/tool-host/deps.ts`. Its `discover` asks 13.4's `ToolAsked.find`, which answers UNTESTED for every program; `versions.json` says which are supported. `ToolAsked.mayStart` is asked again right before an Editor is started.
+- `cli.ts`: the only file that calls `unity`, through 13.2's launch policy (`src/lib/tools/launch.ts`): an argument array, never a shell; `--project-path` always; our own deadline on every call, because a file picker may block unseen; the process tree killed on time-out. Which form depends on whether the call needs the one place for a heavy tool. A call that only talks to the open Editor does not: `startHelper` (13.6), whose profile adds constants to the clean environment and says how much output is kept (`outputMaxBytes`, here 4 MiB). A call that starts an Editor does: `launchTool`, which keeps 64 KiB, and whose `variables` are the program's whole environment, so let its profile also add constants to the clean one. In both, the three UNITY_NO_ variables of 16.1 come from the one constant 13.4 has (`QUIET` in `src/lib/tools/discovery/start.ts`: export it, write no second), never from a command.
 - `allowlist.ts`: exact names, each with its effect class. In this subphase: our two commands, `editors` and `license` (READ), `pipeline install` (from the install screen alone) and `script recompile` (BUILD: it compiles and reloads the author's code). A later subphase adds its names one by one. For `unity command` the INNER name is judged. An empty list blocks everything. `eval`, `script eval`, `asset import` and `build run` are in a refused list that wins over the first: they run code or accept any path.
 - `exit-codes.ts`: 6 COMPILE_FAILED; 8 is "tests failed", not an error of the tool; 12 UNKNOWN / EDITOR_EXITED; 14 UNKNOWN / TIMEOUT; 18, a dialog is open: BUSY for a read, and for a write only when 16.1 proved that the command had not begun, else UNKNOWN / TIMEOUT, because BUSY promises that nothing changed. `EDITOR_CONNECTION_LOST` is UNKNOWN: the command MAY HAVE RUN. Any code not listed, after sending, is UNKNOWN / BAD_ANSWER. Nothing is tried again by itself.
 - `versions.json`, dated and reviewed, with the lowest patch of each line we accept: Editors 6000.3 and 6000.7 YES; 7000.0 and any other from 6000.3 up UNTESTED; 6000.5.0 to 6000.5.2 NO (the CLI will not install its package there); below 6000.3 NO. CLI 1.3 and up, Pipeline 1.2.0 and up. Unity Hub updates the CLI by itself, so the versions are read at every session, never remembered.
@@ -116,13 +116,13 @@ INSTALLING. One screen, never opened by a plan. It is the whole of "installing o
 A checkpoint covers `Packages/` and `ProjectSettings/`. After it, `script recompile`, then `project.check` reads back which packages are really there.
 Nothing is offered or advertised inside the Editor.
 
-THE PAGE is 13.4's Tools page, with rows for the CLI, the Pipeline package and ours. Words, not lights: "Found", "Version 6000.7.1, supported", "Editor not open", "Package not installed", "Not checked". "Not found" never reads as "not installed". Under the Pipeline row: "Any program running as you can also drive this Editor. That is how Unity's tool works." If "Allow Browser Clients" is on, say so and refuse to connect.
+THE PAGE is 13.4's Tools page, with rows for the CLI, the Pipeline package and ours. Words, not lights: "Found", "Version 6000.7.1, supported", "Editor not open", "Package: not in this project", "Not checked". "Not found" never reads as "not installed", and 13.4's test refuses those two words anywhere on the page. Under the Pipeline row: "Any program running as you can also drive this Editor. That is how Unity's tool works." If "Allow Browser Clients" is on, say so and refuse to connect.
 
-THE FAKE, `tests/fakes/engines/unity/`: a small program with the same arguments, exit codes and JSON, from 16.1's recordings, each with its provenance. It refuses an unknown argument. Bad modes: slow, dead mid-answer, wrong version, wrong project, too large, planted instructions.
+THE FAKE, `tests/fakes/engines/unity/`: a small program with the same arguments, exit codes and JSON, from 16.1's recordings, each with the label that `tests/fakes/engines/README.md` asks for. The recording of `editors` takes the place of `editors-list.json` there, which 13.4 wrote by hand, and 13.4's reader (`editorsIn` in `src/lib/tools/discovery/unity.ts`) follows the real one. It refuses an unknown argument. Bad modes: slow, dead mid-answer, wrong version, wrong project, too large, planted instructions.
 
 LEFT FOR LATER: data (16.3), scenes and models (16.4).
 
-BY HAND. THE BY-HAND RECORD, with `npm run engine:record -- --tool unity` (13.1's script; add the Unity part), on 6000.3 and 6000.7, Windows. A write with no record is refused and a record needs writes, so the script works only in a throwaway project it makes itself, as 15.1's does; macOS as a second record when a machine exists. Pass: both commands PASS, and an install and an uninstall leave `git status` clean but for the listed files.
+BY HAND. THE BY-HAND RECORD, with `npm run engine:record -- --tool unity --role <role>` (13.1's script; add Unity to `RECORDERS` in `src/lib/tools/record-run.ts`), on 6000.3 and 6000.7, Windows. A write with no record is refused and a record needs writes, so the script works only in a throwaway project it makes itself, as 15.1's does; macOS as a second record when a machine exists. Pass: both commands PASS, and an install and an uninstall leave `git status` clean but for the listed files.
 
 TESTS
 - Connecting is refused VENDOR_NOT_PERMITTED at WAITING, REFUSED and WITHDRAWN, and ALLOWED cannot be committed while the letters table says SENT.
@@ -173,7 +173,7 @@ THE SCRIPT. The argument `script` (15.2) names a READY `INK_SOURCE` export of 12
 
 TWO ENGINES, ONE GAME. A game may link an Unreal folder and a Unity folder at once (13.2). Both take the same `GameDocument`. Each link has its own receipts, checkpoints, held edits and "behind" line; a send, a refusal or an undo in one never touches the other.
 
-READ BACK. The package loads every asset named in the plan again and exports its values. OUR code compares each field with the spec. MATCHED needs every row found once and every field equal. No row checked is NOT_ASSESSED, and so is a truncated answer. An `EngineReceipt` with subject SPEC keeps the counts and both hashes.
+READ BACK. The package loads every asset named in the plan again and exports its values. OUR code compares each field with the spec. MATCHED needs every row found once and every field equal. No row checked is NOT_ASSESSED, and so is a truncated answer. An `EngineReceipt` with subject SPEC keeps the counts and both hashes. Our last receipt, here and in 16.4, is the newest with no `rolledBackAt`.
 
 THE PAGE. On 13.2's Engine page: "Data: same as your bible", "12 rows changed since you sent it", "Not sent yet", or "Sent, not checked on this version". A button "See what would change". After an apply, "Undo this batch".
 
@@ -213,26 +213,26 @@ Build four commands for Unity: `level.greybox`, `asset.import`, `level.assemble`
 ONE FRAME. The package converts through its own copy of the rule, held to src/lib/game/transform.ts by shared fixtures: position (x, y, z) to (-x, y, z); quaternion (qx, qy, qz, qw) to (qx, -qy, -qz, qw); scale unchanged; metres. A negative scale is refused. A piece's origin is the MIDDLE OF ITS BASE. Unity's stock cube has its origin at its centre, so build our own meshes for BOX, RAMP, CYLINDER, STAIRS and MARKER_MODEL and do not use the stock ones. Fixture: a 1 x 2 x 3 block at (2, 0, 3) turned +30 degrees reads (-2, 0, 3), (0, -0.258819, 0, 0.965926), Y -30, size (1, 2, 3).
 
 `level.greybox` (`ink.level greybox`).
-- Input: a `GameDocument` of kind LAYOUT, by hash. `PARTLY_SOLVED` is refused unless the author ticked "Build it anyway", with the unmet rules listed. No pieces: nothing to build, said in words.
+- Input: a `GameDocument` of kind LAYOUT, by hash. Ask `buildRefusal` (`src/lib/game/layout/check.ts`) and the `outOfDate` that `src/app-layer/usecases/game-layouts.ts` works out; compare nothing a second time. One that is out of date is solved again first. `PARTLY_SOLVED` is refused unless the author ticked "Build it anyway", with the unmet rules listed, and with each thing that has no place (`unplacedIn`): it is left out of the scene. No pieces, or not solved: nothing to build, said in words. Each place is `placeOf` (the pin, else the solved one).
 - One scene a level: `Assets/Inkquisitor/Levels/<level key>.unity`, name fixed at creation. We never write into the author's own scene, and never close it: ours is opened beside it, saved alone, and closed again. Unsaved work in ours is UNSAVED_WORK; Play Mode is BUSY.
 - The scene has one root of ours with an `InkLevel` component (the level's id, layout number and hash). Each piece is an object below it with an `InkPiece` component (id, layout hash, and the ASSET entry it shows, if any), a mesh and a collider. Each marker is an empty object with `InkMarker` (type, element id, relation id, radius). Types: PLAYER_START, EXIT, SPAWN, PICKUP, OBJECTIVE, TRIGGER, CHECKPOINT, PATROL_POINT, VIEWPOINT, SOUND.
 - Bounds: 2,000 pieces and 2,000 markers. The scene work goes in one Undo group.
 - NEVER edit a `.unity` or `.prefab` file as text. In one published run an agent moved 115 objects that way and checked the file with its own parser. Unity loaded something else, and the task scored 0 of 9.
 
 `asset.import` (`ink.prefab build`).
-- Only an APPROVED `GameAssetVersion`, its Unity file (14.1's representation `engine-unity`) by hash, from the blob store. Code copies the file to `Assets/Inkquisitor/Models/<asset key>/`; Unity's `asset import` is not used, since it takes any source path.
-- glTFast stays on 6.x. The GLB is plain: PNG or JPEG, no Draco, meshopt, KTX2 or WebP. glTFast reads no MSFT_lod, so each LOD is a file of its own. The package builds one LOD Group from `_LOD0`, `_LOD1`. At most 4 bone weights a vertex.
-- FBX, static meshes only, is 14.4's Unity file through Unity's own importer. CONVERT ONCE: that file is already baked at export. Whether Unity's "Bake Axis Conversion" must then be off is what 16.1's question 10 measured. The setting and any extra turn stand in `versions.json` for each route and Editor version; our package sets them by code below `Assets/Inkquisitor/` alone and records them. A route with no measurement for this version refuses to import.
+- Only an APPROVED `GameAssetVersion` whose manifest still has the approved hash (`versionSha256` equals `decidedSha256`), and only while `engineVerdicts` (`src/lib/game/asset/states.ts`) says Unity is ready, with the asset's engines and budget as they are now: APPROVED alone is not enough, since the author may pick Unity after the approval. Ask the same of every version in `dependsOn`. Its Unity files (14.1's role `engine-unity`) come from the blob store, each held to the hash the manifest gives for it. Code copies them to `Assets/Inkquisitor/Models/<asset key>/`; Unity's `asset import` is not used, since it takes any source path.
+- glTFast stays on 6.x. The GLB is plain: PNG or JPEG, no Draco, meshopt, KTX2 or WebP. glTFast reads no MSFT_lod, so each LOD is a file of its own: `<key>.glb`, then `<key>_LOD1.glb`, and the same with `.fbx`. The first level's file has no `_LOD0` in its name, while the mesh inside a model with smaller versions is `SM_<Key>_LOD0`. The package builds one LOD Group from `_LOD0`, `_LOD1`. A model with no smaller versions whose key ends as a level does (`wall_lod1`) carries one part named `SM_Wall_Lod1_LOD0` and no `_LOD1`: try one. At most 4 bone weights a vertex.
+- FBX, static meshes only, is 14.4's Unity file through Unity's own importer. It names no picture: base colour, normals (green up) and the mask stand beside it as PNG files, each a row of the manifest's `prepared.beside` with its map, its colour space and which way its green means, and the package connects them. The manifest says `axes: 'UNCONFIRMED'` of the FBX, the only value its schema takes, and only what is measured here or in 15.4 may add another. CONVERT ONCE: that file is already baked at export. Whether Unity's "Bake Axis Conversion" must then be off is what 16.1's question 10 measured. The setting and any extra turn stand in `versions.json` for each route and Editor version; our package sets them by code below `Assets/Inkquisitor/` alone and records them. A route with no measurement for this version refuses to import.
 - Unity knows no `UCX_` names. `ink.prefab build` turns each such part into a convex collider and leaves its mesh out of the prefab, for both routes. Do not count on an asset post-processor for a GLB: 16.1's question 12 says whether it runs.
-- Render pipeline: URP only. Another pipeline is refused in words. Normal maps are +Y. The URP mask is 14.4's: R metal, G occlusion, A smoothness = 1 - roughness, stored linear. Check the green channel with 14.1's normal-map fixture.
+- Render pipeline: URP only. Another pipeline is refused in words. Normal maps are +Y. The URP mask is 14.4's: R metal, G occlusion, A smoothness = 1 - roughness, stored linear. G is 255 where the material reads occlusion on other UVs than its roughness and metal, or moved another way. 14.4 makes the mask only where an FBX was asked for: a version with GLB files alone has none. Check the green channel with 14.1's normal-map fixture.
 - The prefab: `Assets/Inkquisitor/Prefabs/<asset key>.prefab`, one root, our id on it, no script of the author's. A material's name is ours.
 - Replacing an existing version is DESTROY, listed with every scene and prefab that uses it. The author's prefab VARIANTS keep working, because the GUID stays.
 
-`level.assemble` (`ink.level assemble`). The same layout, with a piece's `assetId` resolved to its prefab. An asset with no APPROVED version keeps its grey box and is counted: "7 of 12 pieces have a model".
+`level.assemble` (`ink.level assemble`). The same layout, with a piece's `assetId` resolved to its prefab. An asset with no version that `asset.import` would take keeps its grey box and is counted: "7 of 12 pieces have a model".
 
 `nav.bake` (`ink.nav bake`). Unity's own `navmesh bake_surfaces` is a stub that always fails. So our command adds one NavMeshSurface under our root (AI Navigation 2.0.17) and bakes it. Without that package the command is refused BRIDGE_MISSING and points to the install screen of 16.2. Walker size comes from the spec when it has one, else the package's default, shown.
 
-MOVED BY HAND. A piece whose place differs from the last receipt is held. The author picks: keep it (it becomes a PROPOSED PIN on the layout, 14.3's `proposedPin`, accepted in the Layout tab), leave it for now, or put ours back.
+MOVED BY HAND. A piece whose place differs from our last receipt is held. When a rollback was itself taken back, the files are there again and their receipts stay marked: then read what is in the scene off the Editor, by the ids and hashes on our components, and ask the author about it before anything of it is replaced. The author picks one of the two choices of `handEdits`: keep mine (LEAVE: it stays where it stands and becomes a PROPOSED PIN on the newest layout, 14.3's `proposedPin`, accepted or rejected in the Layout tab), or put ours back (PUT_BACK).
 
 READ BACK, by our code over what the package reports: every id once; position within 1 mm; turn within 0.1 degree; for a model its size within 0.1 %, triangles, materials, no missing texture, no missing script; for navigation an area above 0 and a path from PLAYER_START to EVERY EXIT. No EXIT is NOT_ASSESSED. An EXIT with no path is MISMATCHED and named. `EngineReceipt` with subject LAYOUT or ASSET_VERSION.
 
@@ -240,16 +240,16 @@ ROLLBACK, in order: ask the author to leave Play Mode; close our scenes; hold au
 
 LEFT FOR LATER: Mesh LOD, HDRP, Addressables, terrain, splines, cameras. A skinned model is refused here in words; 18.4 adds that case.
 
-BY HAND. On 6000.3 and 6000.7: the grey level of the shared sample, one GLB prop and one FBX prop with collision, one hand-moved piece, one rollback. A person walks from start to exit, and looks at the L block's picture beside Blender's. Pass: same handedness and front, nothing magenta, no fall through the floor.
+BY HAND. On 6000.3 and 6000.7: the grey level of the shared sample, one GLB prop and one FBX prop with collision, one hand-moved piece, one rollback. A person walks from start to exit, and looks at the marker block's picture beside Blender's. Pass: same handedness and front, nothing magenta, no fall through the floor.
 
 TESTS
 - Each fixture row converts in C# and in TypeScript to the same six decimals; a flipped sign fails both.
 - A piece of height 2 has its base at the layout's y, not its middle.
-- A PARTLY_SOLVED layout is refused without the tick.
+- A PARTLY_SOLVED layout is refused without the tick; with it, a thing with no place is left out and named. One that is out of date is refused.
 - The author's own scene is in no write list.
-- An unapproved, superseded or wrong-hash asset version is refused.
+- An unapproved, superseded or wrong-hash asset version is refused, and so is one approved before Unity was picked for the asset, and one that depends on such a version.
 - A GLB with a compression extension is refused by our check before Unity sees it.
-- A route with no measured setting for this Editor version refuses; an FBX baked at export and again at import is caught by the L block.
+- A route with no measured setting for this Editor version refuses; an FBX baked at export and again at import is caught by the marker block.
 - A read-back with one id twice, or one missing, is MISMATCHED.
 - A piece moved 2 mm is reported; 0.5 mm is not.
 - A moved piece yields a proposed pin and no change to the bible.
@@ -468,7 +468,7 @@ End with "Report what you could not verify."
 | Competing products | Unity's terms bar work that competes with its offerings, and Unity now has an idea-to-game tool in closed beta. Counsel and Unity decide | Q10 |
 | Runs without a window | Whether one local batch run on a Personal or Pro seat needs a build-server licence was not answered anywhere. The open Editor is the default for that reason | Q10 |
 | Signing | Unity says packages must be signed, and signing needs a Unity organisation. Which form keeps the signature is 16.1's question 4 | Q10 |
-| Machines | Which licensed machines exist, which systems, and who runs the records | Q23, Q24 |
+| Machines | Which licensed machines exist, which systems, and who runs the records. That a write with no current record is refused is answered (Q24, 2026-12-29) | Q23 |
 | Order | If the owner wants Unity before Unreal, 15's shared parts (the makers' standing, the named acts, the arguments of `data.apply`, the result shape, pictures, the evidence pack, the code loop, the play kit's rules, cases and page) move here | Q9 |
 | Packages by others | glTFast, AI Navigation and the Test Framework are code in the author's project. The install screen treats them as parts of our bridge; the owner may want `docs/game/ROADMAP.md` to say so where it names the two exceptions to EXEC_CODE | |
 | First guesses | 5 % magenta, 1 m of fall, 60 s to a first frame and 5,000 rows have no source. The first records tune them | |

@@ -12,7 +12,7 @@
  * broken on purpose and expects them to fail.
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { capabilityText, commandSha256, sha256Of } from '@/lib/tools/command';
 import { settleUnknown, type AdapterErrorCode, type ApplyOutcome, type CallOptions, type Capability, type Command, type DryRun, type EditorAdapter, type Session, type UnknownReason } from '@/lib/tools/contract';
@@ -28,10 +28,12 @@ export interface ContractSubject {
     /** A command that only reads and leaves an output. */
     readonly reading: Command;
     /**
-     * A command that changes at least two things, with no plan yet. Each `n` is another plan over the SAME things, so the
+     * A command that changes at least two things (one, with `writesOne`), with no plan yet. Each `n` is another plan over the SAME things, so the
      * second one updates what the first one made. For `writes: false`, any command the adapter does not have.
      */
     writing(n: number): Command;
+    /** The one thing a command changes is one file, which is there whole or not at all: half a call is no change. */
+    readonly writesOne?: true;
     /** Makes a mac the adapter takes. */
     readonly sign: (cap: Omit<Capability, 'mac'>) => Capability;
     /** What goes wrong with the next calls, one each. */
@@ -157,6 +159,24 @@ export interface ContractCheck {
 
 const looks: ContractCheck[] = [
     {
+        name: 'what lies in the folder of version control is no part of its state: a checkpoint writes a mark there after the yes (13.3)',
+        writes: false,
+        run: async (s) => {
+            const session = await connected(s);
+            const state = async () => {
+                const r = await s.adapter.read(session, { limit: 1 }, aCall());
+                if (!r.ok) throw new Error(r.error.code);
+                return r.value.stateSha256;
+            };
+            const before = await state();
+            const mark = path.join(s.projectRoot, '.git', 'refs', 'inkquisitor', 'pin');
+            await mkdir(mark, { recursive: true });
+            await writeFile(path.join(mark, 'a-checkpoint'), `${'0'.repeat(40)}\n`);
+            expect(await state()).toBe(before);
+            await session.close();
+        },
+    },
+    {
         name: 'it finds a tool, connects to the project it was given and to no other',
         writes: false,
         run: async (s) => {
@@ -248,7 +268,7 @@ const changes: ContractCheck[] = [
             const before = await stateOf(s, session);
             const first = await carriedOut(s, session, c);
             expect(first.dry.stateSha256).toBe(before);
-            expect(first.dry.changes.length).toBeGreaterThanOrEqual(2);
+            expect(first.dry.changes.length).toBeGreaterThanOrEqual(s.writesOne ? 1 : 2);
             expect(isExactlyRead(first.dry.effects)).toBe(false);
             if (first.outcome.outcome !== 'EXECUTED') throw new Error(`not executed: ${JSON.stringify(first.outcome)}`);
             const done = first.outcome.value;
@@ -396,7 +416,7 @@ const changes: ContractCheck[] = [
                     expect(outcome).toEqual({ outcome: 'UNKNOWN', reason: expected.unknown });
                     const back = await s.adapter.readBack(now, c, aCall());
                     if (!back.ok) throw new Error(`no read-back: ${back.error.code}`);
-                    expect(settleUnknown(dry.stateSha256, back.value)).toBe(expected.settles);
+                    expect(settleUnknown(dry.stateSha256, back.value)).toBe(s.writesOne && fault === 'DEAD_HALF_WAY' ? 'FAILED' : expected.settles);
                 }
             },
         }),

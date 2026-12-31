@@ -18,8 +18,13 @@ import { codeModuleFiles, REPO_ROOT, repoRelative } from '../helpers/repo-files'
 
 /** The host's own modules. */
 const isTheHosts = (rel: string): boolean =>
-    /^src\/app-layer\/tool-host\/|^src\/lib\/tools\/(host|fake)\//.test(rel) ||
-    ['scripts/tool-host.ts', 'src/lib/tools/launch.ts', 'src/lib/tools/project-folder.ts', 'src/app-layer/usecases/tool-call-steps.ts'].includes(rel);
+    /^src\/app-layer\/tool-host\/|^src\/lib\/tools\/(host|fake|discovery)\//.test(rel) ||
+    // 14.2: a real tool's adapter; a page reads which versions are taken, and nothing more of it
+    (/^src\/lib\/tools\/adapters\//.test(rel) && !rel.endsWith('/version.ts')) ||
+    /^src\/lib\/tools\/checkpoint\//.test(rel) || // 13.3: what copies a project and moves its files; a page takes its types alone
+    ['scripts/tool-host.ts', 'src/lib/tools/channel.ts', 'src/lib/tools/launch.ts', 'src/lib/tools/project-folder.ts', 'src/app-layer/usecases/tool-call-steps.ts', 'src/app-layer/usecases/checkpoint-steps.ts', 'src/app-layer/usecases/asset-file-steps.ts', 'src/app-layer/usecases/asset-prepare-steps.ts', 'src/lib/game/asset/blobs.ts', 'src/lib/game/asset/preview-keep.ts'].includes(rel) ||
+    // What starts `git` and what speaks to another tool's server (13.6). `detect.ts` and `perforce.ts` only look at files.
+    /^src\/lib\/tools\/(mcp-client|local-fetch|vcs\/(git|objects|lfs|read))\.ts$/.test(rel);
 
 /** The one process that may, what builds the by-hand records of a tool (13.1), and the desktop application, which starts the host as a process. */
 const MAY = ['scripts/tool-host.ts', 'scripts/engine-record.ts'];
@@ -68,18 +73,21 @@ it('the host itself does, so the names above are the ones that exist', () => {
     const files = new Set(GIT_POPULATION.files);
     const seen = new Set<string>(['scripts/tool-host.ts']);
     for (const rel of seen) for (const next of importsOf(GIT_POPULATION, rel, files)) seen.add(next);
-    for (const rel of ['src/app-layer/tool-host/run.ts', 'src/app-layer/tool-host/folder.ts', 'src/lib/tools/host/machine-lock.ts', 'src/lib/tools/project-folder.ts', 'src/lib/tools/fake/index.ts', 'src/app-layer/usecases/tool-call-steps.ts']) {
+    for (const rel of ['src/app-layer/tool-host/run.ts', 'src/app-layer/tool-host/folder.ts', 'src/lib/tools/host/machine-lock.ts', 'src/lib/tools/project-folder.ts', 'src/lib/tools/fake/index.ts', 'src/lib/tools/launch.ts', 'src/lib/tools/discovery/host.ts', 'src/app-layer/usecases/tool-call-steps.ts', 'src/app-layer/tool-host/rollback.ts', 'src/app-layer/usecases/checkpoint-steps.ts', 'src/lib/tools/checkpoint/store.ts', 'src/lib/tools/checkpoint/rollback.ts', 'src/lib/game/asset/blobs.ts', 'src/lib/game/asset/preview-keep.ts']) {
         expect([rel, seen.has(rel), isTheHosts(rel)]).toEqual([rel, true, true]);
     }
-    // What starts a program waits for the first adapter that does (13.4); it is the host's already.
-    expect([files.has('src/lib/tools/launch.ts'), isTheHosts('src/lib/tools/launch.ts')]).toEqual([true, true]);
+    // 13.6's: the reader is the host's now, the client is once the first server is (15.x).
+    for (const rel of ['src/lib/tools/vcs/git.ts', 'src/lib/tools/vcs/read.ts']) expect([rel, seen.has(rel), isTheHosts(rel)]).toEqual([rel, true, true]);
+    for (const rel of ['src/lib/tools/mcp-client.ts', 'src/lib/tools/local-fetch.ts']) expect([rel, files.has(rel), isTheHosts(rel)]).toEqual([rel, true, true]);
 });
 
 it.each([
     ['a route', 'src/app/api/planted/route.ts', "import { launchTool } from '@/lib/tools/launch';"],
     ['a page, through a module between', 'src/app/planted/page.tsx', "import '@/lib/planted';"],
+    ['a page that copies a project', 'src/app/planted/page.tsx', "import { rollBack } from '@/lib/tools/checkpoint/rollback';"],
     ['the desktop application', 'desktop/planted.ts', "import '../src/app-layer/tool-host/run';"],
     ['another script, late', 'scripts/planted.ts', "void import('../src/lib/tools/host/machine-lock');"],
+    ['a route that would look for a tool itself', 'src/app/api/planted/route.ts', "import { lookForTools } from '@/lib/tools/discovery';"],
     ['the worker', 'scripts/worker.ts', "import '../src/app-layer/usecases/tool-call-steps.js';"],
 ])('%s that reached it would be named', (_what, file, text) => {
     const found = reaching(withPlants({ [file]: text, 'src/lib/planted.ts': "export * from './tools/project-folder';" }));

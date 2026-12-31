@@ -219,11 +219,18 @@ describe('wiring', () => {
             Comment: ['body'],
             EditorQuestion: ['text'],
             ToolConnection: ['executable'],
-            GameProjectLink: ['rootPath'],
+            GameProjectLink: ['rootPath', 'checkpointRoot', 'versionControl'],
             GameDocument: ['body'],
             AgentRun: ['goal'],
             AgentStep: ['request', 'answer'],
             AgentToolCall: ['args', 'dryRun', 'result'],
+            GameAsset: ['ask'],
+            GameAssetVersion: ['manifest'],
+            GameMilestone: ['title'],
+            ProjectCheckpoint: ['storeRoot', 'manifest', 'rollback'],
+            EngineReceipt: ['enginePath'],
+            // 17.1 (D82): a study's own key, and the only column of the evidence room here; its text is sealed with that key.
+            EvidenceKey: ['studyKey'],
         });
         expect(compileManifest(ENCRYPTED_FIELDS).isEmpty).toBe(false);
     });

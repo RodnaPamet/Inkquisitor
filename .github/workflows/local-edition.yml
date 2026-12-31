@@ -44,10 +44,23 @@ on:
       - src/app-layer/tool-host/**
       - src/app-layer/usecases/agent-run-common.ts
       - src/app-layer/usecases/agent-runs.ts
+      - src/app-layer/usecases/asset-files.ts
+      - src/app-layer/usecases/asset-page.ts
+      - src/app-layer/usecases/asset-previews.ts
+      - src/app-layer/usecases/checkpoint-steps.ts
       - src/app-layer/usecases/engine-page.ts
+      - src/app-layer/usecases/game-assets.ts
+      - src/app-layer/usecases/game-layouts.ts
       - src/app-layer/usecases/game-projects.ts
+      - src/app-layer/usecases/level-build-steps.ts
+      - src/app-layer/usecases/level-builds.ts
+      - src/app-layer/usecases/run-rollback.ts
       - src/app-layer/usecases/tool-call-steps.ts
+      - src/app-layer/usecases/tools.ts
+      - src/components/assets/**
       - src/components/engine/**
+      - src/components/tools/**
+      - src/components/game/**
       - src/lib/game/**
       - src/lib/tools/**
       - tests/e2e/helpers.ts
@@ -77,10 +90,23 @@ on:
       - src/app-layer/tool-host/**
       - src/app-layer/usecases/agent-run-common.ts
       - src/app-layer/usecases/agent-runs.ts
+      - src/app-layer/usecases/asset-files.ts
+      - src/app-layer/usecases/asset-page.ts
+      - src/app-layer/usecases/asset-previews.ts
+      - src/app-layer/usecases/checkpoint-steps.ts
       - src/app-layer/usecases/engine-page.ts
+      - src/app-layer/usecases/game-assets.ts
+      - src/app-layer/usecases/game-layouts.ts
       - src/app-layer/usecases/game-projects.ts
+      - src/app-layer/usecases/level-build-steps.ts
+      - src/app-layer/usecases/level-builds.ts
+      - src/app-layer/usecases/run-rollback.ts
       - src/app-layer/usecases/tool-call-steps.ts
+      - src/app-layer/usecases/tools.ts
+      - src/components/assets/**
       - src/components/engine/**
+      - src/components/tools/**
+      - src/components/game/**
       - src/lib/game/**
       - src/lib/tools/**
       - tests/e2e/helpers.ts
@@ -162,6 +188,7 @@ jobs:
           tests/integration/readyz.test.ts
           tests/integration/sign-up.test.ts
           tests/integration/session-revocation.test.ts
+          tests/integration/game-layouts.test.ts
           tests/integration/interview-model-wiring.test.ts
           tests/integration/interview-stream.test.ts
           tests/integration/collaboration.test.ts
@@ -169,6 +196,9 @@ jobs:
           tests/integration/tool-host.test.ts
           tests/integration/tool-routes.test.ts
           tests/integration/tool-runs.test.ts
+          tests/integration/tools-found.test.ts
+          tests/integration/blender-host.test.ts
+          tests/integration/level-builds.test.ts
         env:
           INKQUISITOR_EDITION: local
           INKQUISITOR_LOCAL_TEST_LANE: '1'

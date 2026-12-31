@@ -28,6 +28,7 @@
     "test:integration": "jest --selectProjects integration --runInBand",
     "test:load": "BIBLE_LOAD_ELEMENTS=2000 BIBLE_LOAD_VERSIONS=20000 BIBLE_LOAD_MANUSCRIPT_WORDS=150000 CONTINUITY_LOAD_FACTS=10000 MANUSCRIPT_LOAD_WORDS=150000 EXPORT_LOAD_WORDS=150000 jest --selectProjects integration --runInBand tests/integration/bible-load.test.ts tests/integration/export-load.test.ts tests/integration/continuity-load.test.ts tests/integration/manuscript-load.test.ts tests/integration/readiness-load.test.ts",
     "test:local": "jest --selectProjects local --runInBand",
+    "test:blender": "jest --selectProjects blender --runInBand",
     "test:local:browser": "playwright test --config tests/local/browser/playwright.config.ts",
     "test:e2e": "playwright test",
     "db:generate": "prisma generate",
@@ -57,6 +58,9 @@
     "@aws-sdk/client-s3": "^3.1171.0",
     "@aws-sdk/s3-request-presigner": "^3.1171.0",
     "@dagrejs/dagre": "^3.1.3",
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@modelcontextprotocol/client": "2.6.0",
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/context-async-hooks": "^3.1.1",
     "@opentelemetry/core": "^3.1.1",
@@ -110,10 +114,12 @@
     "epub-gen-memory": "^1.1.2",
     "fflate": "^0.8.3",
     "fontkit": "^2.0.4",
+    "gltf-validator": "2.0.0-dev.3.10",
     "htmlparser2": "^12.0.0",
     "ioredis": "^5.11.1",
     "lucide-react": "^1.72.0",
     "mammoth": "^1.13.0",
+    "meshoptimizer": "1.3.0",
     "motion": "^13.5.1",
     "next": "16.4.6",
     "next-auth": "4.24.15",
@@ -134,10 +140,12 @@
     "retext-profanities": "8.0.0",
     "retext-repeated-words": "5.0.0",
     "sanitize-html": "^2.18.2",
+    "sharp": "0.35.5",
     "sonner": "^2.0.8",
     "stripe": "^23.1.0",
     "subset-font": "2.9.0",
     "tailwind-merge": "^3.7.0",
+    "three": "0.188.0",
     "tldraw": "^3.15.6",
     "undici": "^8.12.4",
     "unpdf": "^2.2.1",
@@ -148,6 +156,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "@playwright/test": "^1.65.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
@@ -165,6 +174,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/sanitize-html": "^2.16.2",
+    "@types/three": "0.188.0",
     "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.4.6",
@@ -207,6 +217,9 @@
     "domutils": "4.1.2",
     "prisma": {
       "mysql2": "3.26.1"
+    },
+    "@sentry/bundler-plugins": {
+      "glob": "^15.0.14"
     }
   }
 }

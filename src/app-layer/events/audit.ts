@@ -205,10 +205,45 @@ export type AuditAction =
     // stopped. Ids, codes, counts and effects only: never a path, a goal, a name or a tool's words.
     | 'GAME_PROJECT_LINKED'
     | 'GAME_PROJECT_UNLINKED'
+    // Phase 13.4: what the author said of a program found on this computer. The tool's code, never a path.
+    | 'TOOL_CHOSEN'
+    | 'TOOL_TURNED_OFF'
+    | 'TOOL_TURNED_ON'
+    // Phase 13.6: the author's answer to "do you trust this project's files" (`trusted`).
+    | 'GAME_PROJECT_TRUST_SET'
     | 'TOOL_CALL_APPROVED'
     | 'TOOL_CALL_REFUSED'
     | 'TOOL_CALL_SETTLED'
-    | 'AGENT_RUN_STOPPED';
+    | 'AGENT_RUN_STOPPED'
+    // Phase 14.1 (D77): an asset made or changed, a version of it recorded, and the author's decision on one. Ids, codes,
+    // counts and the hash that was decided on: never a key, a maker's name or an address.
+    | 'GAME_ASSET_CREATED'
+    | 'GAME_ASSET_CHANGED'
+    | 'GAME_ASSET_FILES_ASKED'
+    // 14.6: the free library turned on or off for this computer (`library`, `on`), and the credits file handed out (counts).
+    | 'GAME_ASSET_LIBRARY_SET'
+    | 'GAME_ASSET_CREDITS_EXPORTED'
+    | 'GAME_ASSET_VERSION_REGISTERED'
+    | 'GAME_ASSET_VERSION_DECIDED'
+    // 13.3: a copy of the project before a change, and going back to it. Ids, codes and counts, never a path.
+    | 'PROJECT_CHECKPOINT_FOLDER_SET'
+    | 'PROJECT_CHECKPOINT_TAKEN'
+    | 'PROJECT_CHECKPOINT_NOT_TAKEN'
+    | 'PROJECT_CHECKPOINTS_PRUNED'
+    | 'PROJECT_ROLLBACK_APPROVED'
+    | 'PROJECT_ROLLBACK_REFUSED'
+    | 'PROJECT_ROLLED_BACK'
+    // Phase 14.3 (D77): a level's layout saved as its next number. Ids, the state code and counts only.
+    | 'GAME_LAYOUT_SAVED'
+    // Phase 12.9 (D74): a game's milestone marked or deleted. Ids, the stage code and counts only, never its title.
+    | 'GAME_MILESTONE_MARKED'
+    | 'GAME_MILESTONE_DELETED'
+    // Phase 17.1 (D81, D82): a study of a game declared, refused or deleted. The basis, the country, a refusal's code and
+    // counts only: never a game's, a studio's or a file's name, and never a file's plain hash, which names the game.
+    | 'GAME_STUDY_CREATED'
+    | 'GAME_STUDY_DECLARED'
+    | 'GAME_STUDY_REFUSED'
+    | 'GAME_STUDY_DELETED';
 
 export interface AuditEventPayload {
     action: AuditAction;

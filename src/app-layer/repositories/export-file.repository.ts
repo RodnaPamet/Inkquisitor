@@ -52,6 +52,7 @@ export const EXPORT_SELECT = {
     snapshotId: true,
     coverId: true,
     coverGone: true,
+    fromMilestone: true,
     rebuildOfId: true,
     requestedById: true,
     failureReason: true,
@@ -111,6 +112,8 @@ export const ExportFileRepository = {
             coverId: string | null;
             /** The cover the export it rebuilds carried was deleted (owner decision 2026-12-22): `coverId` is then null. */
             coverGone?: boolean;
+            /** 12.9: asked from a milestone (its recorded version is then `snapshotId`, named at the request). */
+            fromMilestone?: boolean;
             snapshotId: string | null;
             rebuildOfId: string | null;
         },
@@ -124,6 +127,7 @@ export const ExportFileRepository = {
                 requestedById: input.requestedById,
                 coverId: input.coverId,
                 coverGone: input.coverGone ?? false,
+                fromMilestone: input.fromMilestone ?? false,
                 snapshotId: input.snapshotId,
                 rebuildOfId: input.rebuildOfId,
             },
@@ -283,10 +287,25 @@ export const ExportFileRepository = {
         return r.count === 1;
     },
 
-    /** A newer export of the kind is ready: every older ready one of the book is due now (D39: the newest is kept). */
-    async expireOlderOfKind(db: Db, workspaceId: string, bookId: string, kind: ExportKind, newerId: string, now: Date): Promise<number> {
+    /**
+     * A newer export of the kind is ready: every older ready one of the book IN ITS GROUP is due now (D39: the newest is
+     * kept). The group is the kind for an export of the book as it stands. A spec made FROM A MILESTONE (12.9; owner,
+     * 2026-12-30) is a group of its own with the other specs of the same recorded version (`snapshotId`, which is how a
+     * row names its milestone: the row holds no milestone id, and two milestones of one version give the same bytes),
+     * so a spec of the game now never makes a milestone's due, nor the other way round, nor one milestone's another's.
+     */
+    async expireOlderOfKind(db: Db, workspaceId: string, bookId: string, kind: ExportKind, newer: { id: string; fromMilestone: boolean; snapshotId: string }, now: Date): Promise<number> {
         const r = await db.export.updateMany({
-            where: { workspaceId, bookId, kind, status: 'READY', id: { not: newerId }, expiresAt: { gt: now } },
+            where: {
+                workspaceId,
+                bookId,
+                kind,
+                status: 'READY',
+                id: { not: newer.id },
+                expiresAt: { gt: now },
+                fromMilestone: newer.fromMilestone,
+                ...(newer.fromMilestone ? { snapshotId: newer.snapshotId } : {}),
+            },
             data: { expiresAt: now },
         });
         return r.count;
@@ -360,12 +379,14 @@ export const SNAPSHOT_META_SELECT = { id: true, bookId: true, kind: true, conten
 /**
  * A recorded version last used before `cutoff` (#88: an export naming it renews its year) that no UNEXPIRED export names: one queued or running (a lost one too: the
  * job writes it FAILED first), or ready with its file kept. A version an expired or failed export names goes; that
- * export can then no longer be rebuilt.
+ * export can then no longer be rebuilt. Never one a milestone names (12.9): the foreign key refuses that delete too.
  */
 function snapshotDueWhere(cutoff: Date, now: Date): Prisma.ExportSnapshotWhereInput {
     return {
         lastUsedAt: { lt: cutoff },
         exports: { none: { OR: [{ status: { in: ['QUEUED', 'RUNNING'] } }, { status: 'READY', OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }] } },
+        // 12.9: a version a game's milestone recorded is kept while that milestone stands, however long nobody exports it.
+        milestones: { none: {} },
     };
 }
 

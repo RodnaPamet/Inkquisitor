@@ -47,6 +47,12 @@ const ANSWER_MAX_BYTES = 1_024 * KIB;
 export const INK_IDS_MAX = 200;
 /** The model files a command may open. */
 export const MODEL_EXTENSIONS: readonly string[] = ['.glb', '.gltf', '.fbx'];
+/** A scene file of a tool's own that we have written ourselves. Only a look may name one, and its adapter opens no other. */
+export const SCENE_EXTENSIONS: readonly string[] = [...MODEL_EXTENSIONS, '.blend'];
+/** Things of one level somebody moved by hand, each with an answer: as many as a layout may hold. */
+export const HAND_EDITS_MAX = 4_000;
+export const HAND_EDIT_CHOICES = ['PUT_BACK', 'LEAVE'] as const;
+export type HandEditChoice = (typeof HAND_EDIT_CHOICES)[number];
 /** The named places a picture is taken from. No command gives a camera a position of its own. */
 export const VIEWS = ['FRONT', 'RIGHT', 'BACK', 'LEFT', 'TOP', 'THREE_QUARTER'] as const;
 export const PICTURE_SIDE_MIN = 64;
@@ -60,6 +66,38 @@ export const projectFileSchema = (extensions: readonly string[]): z.ZodType<Proj
         .refine((text) => projectPathProblem(text) === null, { message: 'not a path inside the project' })
         .refine((text) => extensions.includes(extensionOf(text)), { message: 'not a file ending this command takes' })
         .meta({ format: 'project-file', endings: [...extensions] }) as unknown as z.ZodType<ProjectPath, string>;
+
+/** Points closer than this may be made one, at most: a hand's breadth would melt a small thing. In metres. */
+export const MERGE_METRES_MAX = 0.01;
+export const LEVELS_MADE_MAX = 4;
+const fileHash = z.string().regex(/^[0-9a-f]{64}$/);
+/** What is done to a model to make it ready, each step with a version of its own (14.4). */
+const prepareStep = z.discriminatedUnion('id', [
+    /** The model onto its origin, with its sizes and turns worked into it. BASE_CENTRE: under the middle of it, on the ground. */
+    z.strictObject({ id: z.literal('transform.normalise'), version: z.literal(1), pivot: z.enum(['KEEP', 'BASE_CENTRE']) }),
+    z.strictObject({ id: z.literal('mesh.clean'), version: z.literal(1), mergeMetres: z.number().min(0).max(MERGE_METRES_MAX), normals: z.enum(['KEEP', 'OUTWARD']) }),
+    /** MISSING lays out only the parts that have no UVs. */
+    z.strictObject({ id: z.literal('uv.auto'), version: z.literal(1), angleDegrees: z.number().min(1).max(89), margin: z.number().min(0).max(0.1), where: z.enum(['MISSING', 'ALL']) }),
+    /** Pictures of the same version, by their hashes. `packed`: occlusion in red, roughness in green, metal in blue. */
+    z
+        .strictObject({ id: z.literal('material.assign_maps'), version: z.literal(1), baseColour: fileHash.nullable(), normal: fileHash.nullable(), packed: fileHash.nullable() })
+        .refine((s) => s.baseColour !== null || s.normal !== null || s.packed !== null, { message: 'no picture' }),
+    /** How much of the model each smaller version keeps, the largest first. */
+    z.strictObject({
+        id: z.literal('mesh.lods'),
+        version: z.literal(1),
+        ratios: z
+            .array(z.number().min(0.01).max(0.95))
+            .min(1)
+            .max(LEVELS_MADE_MAX)
+            .refine((r) => r.every((n, i) => i === 0 || n < r[i - 1]!), { message: 'each smaller than the one before' }),
+    }),
+    /** One shape round the whole model, for a game to bump into. It takes the place of any the model brought. */
+    z.strictObject({ id: z.literal('mesh.collision'), version: z.literal(1), shape: z.enum(['BOX', 'CONVEX']) }),
+]);
+export type PrepareStep = z.infer<typeof prepareStep>;
+/** The order they are done in, whatever is left out. */
+export const PREPARE_STEPS = ['transform.normalise', 'mesh.clean', 'uv.auto', 'material.assign_maps', 'mesh.lods', 'mesh.collision'] as const satisfies ReadonlyArray<PrepareStep['id']>;
 
 /** The scene to look at: null for the one that is open, or a model file, which a tool with no window opens by itself. */
 const subject = projectFileSchema(MODEL_EXTENSIONS).nullable();
@@ -78,9 +116,9 @@ export const COMMANDS = {
         readBack: 'The figures themselves.',
     },
     'scene.describe': {
-        version: 1,
+        version: 2,
         does: 'Lists what is in the scene, with our id where a thing carries one.',
-        args: z.strictObject({ file: subject, inkIds: z.array(inkIdSchema).min(1).max(INK_IDS_MAX).nullable(), limit: z.int().min(1).max(SCENE_OBJECTS_MAX) }),
+        args: z.strictObject({ file: projectFileSchema(SCENE_EXTENSIONS).nullable(), inkIds: z.array(inkIdSchema).min(1).max(INK_IDS_MAX).nullable(), limit: z.int().min(1).max(SCENE_OBJECTS_MAX) }),
         effectsOf: reads,
         timeLimitMs: 2 * MINUTE,
         answerMaxBytes: ANSWER_MAX_BYTES,
@@ -124,9 +162,22 @@ export const COMMANDS = {
         readBack: 'Its size in metres, its triangles, its materials and its path.',
     },
     'asset.prepare': {
-        version: 1,
-        does: 'Cleans a mesh and makes its smaller versions, in the job folder.',
-        args: 'LATER',
+        version: 2,
+        does: 'Makes a model ready for its engines, in the job folder.',
+        args: z.strictObject({
+            assetVersionId: inkIdSchema,
+            /** The version as it was shown (`versionSha256`): another one stops it. */
+            sha256: fileHash,
+            steps: z
+                .array(prepareStep)
+                .min(1)
+                .max(PREPARE_STEPS.length)
+                .refine((s) => s.every((step, i) => i === 0 || PREPARE_STEPS.indexOf(step.id) > PREPARE_STEPS.indexOf(s[i - 1]!.id)), { message: 'each step once, in its order' })
+                // A GLB holds one point once for each face with another normal: thinned like that, the surface comes apart.
+                .refine((s) => !s.some((step) => step.id === 'mesh.lods') || s.some((step) => step.id === 'mesh.clean'), { message: 'smaller versions of a mesh nobody cleaned' }),
+            /** An FBX for each engine beside its GLB. */
+            fbx: z.boolean(),
+        }),
         effectsOf: reads,
         timeLimitMs: 30 * MINUTE,
         answerMaxBytes: ANSWER_MAX_BYTES,
@@ -134,14 +185,25 @@ export const COMMANDS = {
         readBack: 'The output is opened in a second process and measured.',
     },
     'asset.export': {
-        version: 1,
-        does: 'Writes an asset as a model file.',
-        args: 'LATER',
+        version: 2,
+        does: 'Writes a model of the project, or an approved version of an asset, as a model file.',
+        args: z
+            .strictObject({
+                file: projectFileSchema(['.glb']).nullable(),
+                /** The version as it was shown (`versionSha256`): another one stops it. */
+                asset: z.strictObject({ assetVersionId: inkIdSchema, sha256: fileHash }).nullable(),
+                /** Whom an FBX is for: each engine reads another one. A GLB is the same for all. */
+                engine: z.enum(['unity', 'unreal']).nullable(),
+                to: projectFileSchema(['.glb', '.fbx']),
+            })
+            .refine((a) => (a.file === null) !== (a.asset === null), { message: 'one model, of the project or of the assets' })
+            .refine((a) => (a.engine !== null) === (extensionOf(a.to) === '.fbx'), { message: 'an FBX is for one engine' })
+            .refine((a) => a.file?.toLowerCase() !== a.to.toLowerCase(), { message: 'an export over the file it is made from' }),
         effectsOf: () => ['WRITE_FILE'],
         timeLimitMs: 10 * MINUTE,
         answerMaxBytes: ANSWER_MAX_BYTES,
-        writes: [],
-        readBack: 'The file is opened in a second process and measured, and a validator reads it.',
+        writes: ['.glb', '.fbx'],
+        readBack: 'The file is opened in a second process and measured. Which way an FBX stands in an engine is not known from that.',
     },
     'rig.build': {
         version: 1,
@@ -166,12 +228,22 @@ export const COMMANDS = {
     'level.greybox': {
         version: 1,
         does: 'Builds a grey version of a level from its layout.',
-        args: 'LATER',
+        args: z.strictObject({
+            /** The layout, as it was stored: a later one is another document. */
+            documentId: inkIdSchema,
+            /** Build it although a rule that must hold does not. */
+            buildPartly: z.boolean(),
+            /** What the author said of each thing somebody moved by hand since the last time. One with no answer stops the build. */
+            handEdits: z
+                .array(z.strictObject({ inkId: inkIdSchema, choice: z.enum(HAND_EDIT_CHOICES) }))
+                .max(HAND_EDITS_MAX)
+                .refine((h) => new Set(h.map((e) => e.inkId)).size === h.length, { message: 'one thing answered twice' }),
+        }),
         // Blender has no open scene of the author's: it builds in a job file, and the finished file is copied in
         effectsOf: (tool) => (tool === 'BLENDER' ? ['WRITE_FILE'] : ['WRITE_SCENE', 'WRITE_FILE']),
         timeLimitMs: 10 * MINUTE,
         answerMaxBytes: ANSWER_MAX_BYTES,
-        writes: [],
+        writes: ['.glb', '.blend'],
         readBack: 'Every id once, each position within 1 mm and each turn within 0.1 degree.',
     },
     'level.assemble': {

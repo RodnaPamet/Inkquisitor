@@ -55,6 +55,11 @@ You need both entries only when there is something to say on both sides.
 
 If an entry a door needs is deleted, the door says so. It is never treated as open.
 
+Four maps draw all of this: [Use a game's maps](how-to/game-maps.md).
+
+To see whether every level can be reached, and whether a key lies behind its own door, open **Does it hang together** on
+the game's page. See [Check that a game hangs together](how-to/game-structure.md).
+
 ## Finding, earning and paying
 
 - **found in** is for things that lie in a level or an encounter.
@@ -65,6 +70,10 @@ If an entry a door needs is deleted, the door says so. It is never treated as op
 - **Rarity** is how special an item should feel. It never sets how often one turns up.
 
 A figure you have not decided stays empty. Empty means not decided; it is never read as zero.
+
+To see what these figures come to over many rounds, and whether anything can never be paid for, look under **Does the
+money add up** on the **Does it hang together** page. See [Check that a game hangs
+together](how-to/game-structure.md).
 
 ## The words the player reads
 
@@ -106,6 +115,87 @@ Exporting the same game twice, with the same choices, gives the same file. The f
 fingerprint, so two files with the same name are the same spec. If you rename an entry, its id in the file stays, so a
 tool can tell it is the same thing.
 
+## How far the design is, and milestones
+
+A game's **Readiness** page lists, stage by stage, what the design holds and what it still lacks: Concept, Systems,
+Content, Production and Vertical slice. It is worked out from the bible each time you open it, with no score. Under it you
+can **mark a milestone**, which records the whole design as it stands and later shows what changed since.
+[See how far a game's design is](how-to/game-readiness.md) says what each item means.
+
+## The design document
+
+On the **Exports** page a game has a **Design document**, as Markdown, as a Word file or as a PDF. It is your bible
+printed in order, never a second document to keep in step:
+
+What this game is · What the player does again and again · Systems and rules · What is counted · Abilities and items ·
+Enemies · Places and the ways through · Encounters and quests · The world and its people · How it looks and sounds · What
+must be made · Limits · Still open.
+
+- Every section is always there. One with nothing in it says "Not written yet".
+- Every entry carries its kind, its state and its version. Figures carry their units. What a link needs is written with
+  the names of the entries, as they were when the document was made.
+- **Still open** lists the core fields that are empty, the entries opened by more than one thing where you have not said
+  how they combine, and anything that needs an entry that was deleted.
+- The only words in it that are not yours are the headings and the labels of the fields.
+- All three forms are made from one recorded version of the game, so they hold the same entries.
+
+A game with no entry of its own has no design document yet. The Markdown form is on every plan, as a novel's Markdown
+is; the Word and PDF forms are on the same plans as the game spec.
+
+## Starting a game from a novel
+
+A book's bible can be copied into a game, once, while the game holds no entry yet.
+
+1. On the book's page, export the bible as Markdown.
+2. On the new game's page, choose **Import** and give it that file.
+
+Characters, settings, factions, world rules, the timeline and every other entry arrive as new entries of the game, with
+their fields and their relations. The book's target length and the author name as published are left out, because a game
+has neither, and the import says so. The manuscript does not come.
+
+**This is a copy. Later changes in the book do not follow.** The book itself is not changed. A game that already holds an
+entry refuses the file and nothing is written, and a game's bible never imports into a book.
+
+## Linking your engine's project folder
+
+**This is not open yet.** It comes with the desktop version. This is what will happen in the folder, so that you can
+decide with your eyes open.
+
+Before a step changes your project, Inkquisitor makes a copy of it, so that you can go back. Every file is copied unless
+you say otherwise.
+
+If the project is in Git, you are asked one question: **I trust the files of this project**. Until you say yes, Git is
+never started on it, and everything is copied. With a yes:
+
+- Git is asked what changed since your last commit.
+- A file that is exactly as your last commit has it, and that the step does not plan to change, may stay in Git instead of
+  being copied.
+- For that, **a small mark is written into the project's `.git`**: a reference named `refs/inkquisitor/pin/`, followed by
+  the copy's number. It makes Git keep that commit, even if you rewrite or delete it afterwards. Your branches, your
+  stashes, what you staged and your files stay as they are.
+- The mark is taken away when its copy is deleted. If you say no again, everything a copy still needs is copied out of Git
+  first, and then the mark goes. If you let the folder go, or delete the game for good, it goes within the hour, or when
+  the app next starts.
+- `git push --mirror` sends every reference, this one too. An ordinary `git push` does not.
+
+If you move or delete `.git`, the old content of a file that was left there may be gone with it. You are then told which
+files cannot come back. All the others still can.
+
+### When a going back was cut off and its copies are gone
+
+If the app stops while your project is being put back, it finishes that the next time it starts. It needs the copies for
+it. If they are on a disk that is not connected, connect it, then choose **Look again**.
+
+If the copies are gone for good, it cannot be finished, and nothing new starts on that folder. This is the way out:
+
+1. Close every program that has the project open, and rename the project's folder.
+2. Choose **Look again**. The folder is now shown as not found.
+3. Choose **Let go**.
+4. Link the folder again, under its new name.
+
+The project is then as it was left: part of its files are back, and others are not. Files that were being moved are inside
+it, in `.inkquisitor/local`, in a folder whose name begins with `rollback-`. They are not deleted.
+
 ## What does not work for a game yet
 
 - **Interviews** ask about the story's entries only. An entry of the game has no **Enrich**, and its card no
@@ -114,4 +204,4 @@ tool can tell it is the same thing.
 - **Research** can be about the story's entries, not the game's.
 - **Facts** are read from the story's entries only.
 
-A game has no Readiness page, no submission materials, no manuscript import and no prose checks.
+A game has no submission materials, no manuscript import and no prose checks.

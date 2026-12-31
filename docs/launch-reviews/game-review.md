@@ -47,8 +47,21 @@ of these files are still to be written; the subphase that writes each is named:
 - `src/lib/game/readiness`: the labels of a game's own checklist (12.9);
 - `src/lib/game/document/headings.ts`: the headings of the design document (12.9);
 - `src/lib/game/wording.ts`: the game wording code gives itself (12.3: the words a condition's sentence is made of);
+- `src/lib/game/asset/licences.json`: what each licence an asset may come under allows, in plain words (14.1; its facts are
+  for counsel to confirm too);
+- `src/lib/game/asset/credits.ts`: the sentences of the `CREDITS.md` file an author downloads for a game (14.6: what was
+  recorded of each approved asset; it says nothing of who owns what);
+- `src/lib/game/dissection/vocabulary.ts`: the words a studied game is described in (17.1: what a thing is in a game,
+  what happens in one and how two things are tied, each with a one-sentence definition of our own);
+- `src/lib/game/dissection/role-kinds.json`: which kinds of the author's own bible each of those may stand for, each
+  with its reason (17.1);
 - `docs/user/game.md` and the game how-tos, the files of `docs/user/how-to/` named `game-<topic>.md`: the help guides
   (each written by the subphase that builds what it explains).
+
+Two claims in those files are for counsel to read in particular (owner's answer, 2026-12-30): what the Assets page
+(`messages/game/en.json`, `assets.bring.library` and `tools.library`) and the guide `docs/user/how-to/game-bring-in-a-model.md`
+say of the free library's CC0 files, that they "may be used for anything, and no credit is asked", and the line every
+result carries, "From Poly Haven, CC0".
 
 Later subphases add their own files to the list and to this section: the study vocabulary and questions (17.1, 17.2), the
 patterns we write (17.7) and the play-test questions (19.1).
@@ -245,6 +258,11 @@ row. The mark is a hidden one in the picture, and a signed record in the file wh
 4. Is our duty met by the files we hand over, when an engine's import then removes the mark?
 5. Is the statement for a game store, which the app builds from the record of where each asset came from, one an author
    may rely on?
+6. An author may bring in a model that somebody else made under a share-alike licence (Creative Commons
+   Attribution-ShareAlike). Before they approve it the app asks them to tick one sentence: "If you change this asset and
+   give the changed copy to anyone, that copy may have to carry the same licence." What does such a licence mean for the
+   whole game that the model is in, sold as one product? Is the sentence enough, and may the app say more? Until counsel
+   answers, no page says anything about the whole game.
 
 ### 6. Reports of security holes (Regulation (EU) 2024/2847; before the release of 11.8)
 

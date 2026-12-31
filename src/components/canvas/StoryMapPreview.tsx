@@ -30,8 +30,10 @@ import { useTranslations } from 'next-intl';
 import { APP_ROUTES } from '@/lib/app-routes';
 import type { StoryMapView } from '@/lib/canvas/api-client';
 import { deriveLaneLayout, participantsByEvent } from '@/lib/canvas/lanes';
-import { mapKindSlug, type ShippedMapKind } from '@/lib/canvas/map-kinds';
+import { isGameMap, mapKindSlug, type ShippedMapKind } from '@/lib/canvas/map-kinds';
+import { edgeLookOf } from '@/lib/canvas/display';
 import { truncateGraphemes } from '@/lib/text/truncate';
+import { useMapLabel } from './use-map-label';
 
 export interface StoryMapPreviewProps {
     workspaceSlug: string;
@@ -53,7 +55,11 @@ const short = (s: string) => truncateGraphemes(s, NAME_MAX);
 
 export function StoryMapPreview({ workspaceSlug, bookId, mapKind, map, currentElementId, kindLabels, shared = false }: StoryMapPreviewProps) {
     const t = useTranslations('canvas');
-    const mapLabel = t(`kinds.${mapKind}`);
+    // 12.6: a game's maps have names no "the" can stand before, so their sentences are their own.
+    const tGame = useTranslations('game.maps.preview');
+    const tEdge = useTranslations('game.maps.edge');
+    const mapLabel = useMapLabel()(mapKind);
+    const say = (key: 'title' | 'empty' | 'notOnMap' | 'open' | 'label', values: Record<string, string> = {}) => (isGameMap(mapKind) ? tGame(key, { map: mapLabel, ...values }) : t(`preview.${key}`, { map: mapLabel, ...values }));
     const lanes = useMemo(() => {
         const participants = participantsByEvent(map.participants);
         return deriveLaneLayout(
@@ -88,18 +94,18 @@ export function StoryMapPreview({ workspaceSlug, bookId, mapKind, map, currentEl
     return (
         <section className="space-y-tight" aria-labelledby={`map-preview-${mapKind}`} data-testid={`map-preview-${mapKind}`}>
             <h3 id={`map-preview-${mapKind}`} className="text-sm font-semibold text-content-emphasis">
-                {t('preview.title', { map: mapLabel })}
+                {say('title')}
             </h3>
             {box === null ? (
-                <p className="text-xs text-content-muted">{t('preview.empty', { map: mapLabel })}</p>
+                <p className="text-xs text-content-muted">{say('empty')}</p>
             ) : (
                 <>
-                    {current || shared ? null : <p className="text-xs text-content-muted">{t('preview.notOnMap', { map: mapLabel })}</p>}
+                    {current || shared ? null : <p className="text-xs text-content-muted">{say('notOnMap')}</p>}
                     <svg
                         viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
                         className="block max-h-80 w-full rounded-md border border-border-subtle bg-bg-default"
                         role="group"
-                        aria-label={shared ? t('preview.title', { map: mapLabel }) : t('preview.label', { map: mapLabel, name: current?.element.name ?? '' })}
+                        aria-label={shared ? say('title') : say('label', { name: current?.element.name ?? '' })}
                         data-map-preview={mapKind}
                     >
                         {(lanes?.bands ?? []).map((b) => (
@@ -114,9 +120,10 @@ export function StoryMapPreview({ workspaceSlug, bookId, mapKind, map, currentEl
                             const a = centre.get(e.sourceElementId);
                             const b = centre.get(e.targetElementId);
                             if (!a || !b) return null;
+                            const { note } = edgeLookOf(e, { needs: (what) => tEdge('needs', { what }), broken: tEdge('broken') });
                             return (
-                                <line key={e.relationId} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="stroke-[var(--border-strong)]" strokeWidth={2} aria-hidden="true">
-                                    <title>{e.label}</title>
+                                <line key={e.relationId} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="stroke-[var(--border-strong)]" strokeWidth={2} {...(e.broken ? { strokeDasharray: '6 6' } : {})} aria-hidden="true">
+                                    <title>{note ? `${e.label}: ${note}` : e.label}</title>
                                 </line>
                             );
                         })}
@@ -172,7 +179,7 @@ export function StoryMapPreview({ workspaceSlug, bookId, mapKind, map, currentEl
             )}
             {shared ? null : (
                 <Link href={mapHref} className="inline-block text-xs font-medium text-content-brand underline-offset-2 hover:underline" data-testid={`map-preview-open-${mapKind}`}>
-                    {t('preview.open', { map: mapLabel })}
+                    {say('open')}
                 </Link>
             )}
         </section>
