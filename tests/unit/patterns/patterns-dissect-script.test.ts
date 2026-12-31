@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { EVAL_RUN_BUDGET_MAX_USD } from '@/lib/interview/evals/run-evaluations';
+import { EVAL_RUN_BUDGET_MAX_USD, patternRunMonthRefusal } from '@/lib/interview/evals/run-evaluations';
 
 const ROOT = path.resolve(__dirname, '../../..');
 const SCRIPT = 'scripts/patterns-dissect.ts';
@@ -101,11 +101,16 @@ describe('the catalogue reading under a model (8.2; D90, D111)', () => {
         // The refusal itself (an unreviewed or stale table) is catalogueTablesRefusal's, tested in catalogue-tables.test.ts;
         // its place before anything is read is the next test's. Here the committed tables pass, so the reading goes on
         // to the pinned texts, which this directory does not hold.
+        // The script reads the real clock, and near a UTC month's end it refuses for that before it reads a text (the rule
+        // has its own test, on a pinned clock). Both come after the tables; one of these two instants is the script's.
         const out = path.join(dir, 'reviewed.json');
+        const before = patternRunMonthRefusal(new Date());
         const r = run(['--work', 'commedia', '--sources', dir, '--budget-usd', '20', '--generator', 'model', '--out', out], EVALS);
         expect([r.status, r.stdout]).toEqual([2, '']);
         expect(r.stderr).not.toContain("waits for the owner's review");
-        expect(r.stderr).toContain('1004.txt is not in');
+        const crossing = [before, patternRunMonthRefusal(new Date())].filter((refusal) => refusal !== null);
+        const refusals = crossing.length === 2 ? crossing : ['1004.txt is not in', ...crossing];
+        expect(refusals.filter((refusal) => r.stderr.includes(refusal))).not.toEqual([]);
         expect(fs.existsSync(out)).toBe(false);
     });
 
