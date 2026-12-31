@@ -622,7 +622,6 @@
  "node_modules/@sentry/bundler-plugins/node_modules/balanced-match",
  "node_modules/@sentry/bundler-plugins/node_modules/brace-expansion",
  "node_modules/@sentry/bundler-plugins/node_modules/glob",
- "node_modules/@sentry/bundler-plugins/node_modules/lru-cache",
  "node_modules/@sentry/bundler-plugins/node_modules/minimatch",
  "node_modules/@sentry/bundler-plugins/node_modules/path-scurry",
  "node_modules/@sentry/cloudflare",
