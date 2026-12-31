@@ -3,7 +3,8 @@
  * mounted yet; a mounted one shows each pattern's roles, steps and constraints in our words, opens a pattern's
  * passages with the translator and the citation named (the translator's words in a blockquote, our note apart), names
  * the shared patterns, says a work's coverage is partial, and reads an absence "not found in the reviewed dissection"
- * only where the work is covered and "not checked" elsewhere; axe.
+ * over a covered work, "not found in the units reviewed so far" with what is left over a partly covered one (D112), and
+ * "not checked" otherwise; axe.
  */
 import { render, screen, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
@@ -64,9 +65,20 @@ const VIEW: PatternsPageView = {
             constraints: [],
             shared: false,
             works: [
-                { work: 'commedia', witnessCount: 0, cut: false, absent: 'UNKNOWN', witnesses: [] },
+                { work: 'commedia', witnessCount: 0, cut: false, absent: 'NOT_FOUND_IN_REVIEWED', witnesses: [] },
                 { work: 'odyssey', witnessCount: 1, cut: false, absent: null, witnesses: [{ passages: [{ step: 'the leading of the dead', citation: 'Butler XXIV ¶1', before: 'Then ', quote: 'Mercury of Cyllene summoned the ghosts of the suitors', after: ', and in his hand', gloss: 'Mercury gathers the suitors’ ghosts.' }] }] },
             ],
+        },
+        {
+            name: 'FixtureCut',
+            label: 'a pattern the reading could not settle',
+            definition: 'A figure is cut off before the end.',
+            roles: [],
+            steps: [{ key: 'cut', label: 'the cutting off' }],
+            frames: [],
+            constraints: [],
+            shared: false,
+            works: [{ work: 'commedia', witnessCount: 0, cut: true, absent: 'UNKNOWN', witnesses: [] }],
         },
         {
             name: 'FixtureLeading',
@@ -105,12 +117,13 @@ describe('the patterns page', () => {
         expect(within(passages[0]).queryByText(/Virgil offers/)).toBeNull();
     });
 
-    it('reads an absence NOT_FOUND only where the work is covered, "not checked" elsewhere, and says the coverage is partial', () => {
+    it('reads an absence NOT_FOUND over a covered work, "not found in the units reviewed so far" naming what is left over a partly covered one, "not checked" otherwise (D112)', () => {
         render(<PatternsCatalogue view={VIEW} />);
         const absences = screen.getAllByTestId('pattern-absent');
         expect(absences.map((a) => [a.getAttribute('data-absent'), a.textContent])).toEqual([
             ['NOT_FOUND', 'Not found in the reviewed dissection.'],
-            ['UNKNOWN', 'Not checked: these units were not fully reviewed.'],
+            ['NOT_FOUND_IN_REVIEWED', 'Not found in the units reviewed so far (2 of 100); 98 still to review.'],
+            ['UNKNOWN', 'Not checked: what has been reviewed of this work cannot settle it.'],
         ]);
         const coverage = screen.getAllByTestId('patterns-coverage');
         expect(coverage.map((c) => c.getAttribute('data-partial'))).toEqual(['true', 'false']);

@@ -4892,13 +4892,17 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   every check, none stopping the others: the files against the record, each quote at its offsets (and the verse fold), a
   verdict of the owner's with the occurrence's own content hash for every mounted one, the dissection record judged FROM THE
   READING'S PIN (never the live prompt's gate, so a prompt edit cannot unmount it; a real model's in production), the
-  `aliases`, `figures` and `tie-relation-type` tables reviewed (`MOUNT_TABLES`, D62), the label refusals over every label,
+  `aliases` and `figures` tables reviewed (`MOUNT_TABLES`, D62; `tie-relation-type` rejoins it in the subphase that mounts
+  ties, D112), the label refusals over every label,
   definition, mounted gloss and table string (the work texts excluded: third-party wording), the evidence recomputed through
   the engine equal to the record, and EMPTY_EVIDENCE (a pattern with no witness in any work refuses the whole catalogue).
   WHAT MOUNTS: accepted or corrected occurrences only; ties, frames and story order carry no verdict and are not mounted
   (`STRUCTURE_MOUNTED` false). A unit is COVERED when it was read and every occurrence proposed in it was judged; the
-  mounted dissection marks the rest CUT, so an absence is NOT_FOUND ("not found in the reviewed dissection") only over a
-  wholly covered work and UNKNOWN otherwise. THE PAGE (`/w/<slug>/patterns`, `patterns.view`, which every role and
+  mounted dissection marks the rest CUT. COVERAGE IS PER UNIT (D112): an absence is NOT_FOUND ("not found in the reviewed
+  dissection") over a wholly covered work; when the work's evaluation reads UNKNOWN only for uncovered units, a second
+  evaluation over the covered units alone (`reviewedPartDissection`, keyed as an author's own work) decides
+  NOT_FOUND_IN_REVIEWED ("not found in the units reviewed so far", with how many are left; never "absent"); no covered
+  unit, or any other cut, is UNKNOWN. THE PAGE (`/w/<slug>/patterns`, `patterns.view`, which every role and
   collaborator kind holds; 404 while the PATTERNS switch is off) reads the process's mount and never runs a model or the
   engine on a request: roles, steps and constraints in our words, passages as bounded text with translator and citation,
   shared patterns, coverage. It is linked from Settings, EXEMPT in the help-site test, seeded in `.zap/seeds.txt`. The

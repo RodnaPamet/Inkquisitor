@@ -18,7 +18,7 @@ export interface PatternsWorkView {
     readonly translator: 'Longfellow' | 'Butler';
     readonly units: number;
     readonly covered: number;
-    /** Some unit is not covered: its absences read "not checked", never "not found". */
+    /** Some unit is not covered: an absence reads "not found in the parts reviewed so far", never "not found". */
     readonly partial: boolean;
 }
 
@@ -49,8 +49,12 @@ export interface PatternsPatternWorkView {
     readonly witnessCount: number;
     /** More witnesses than the record keeps, or the evaluation was cut: the count is "at least". */
     readonly cut: boolean;
-    /** How an absence reads here: NOT_FOUND only over a work whose every unit is covered, UNKNOWN otherwise. */
-    readonly absent: 'NOT_FOUND' | 'UNKNOWN' | null;
+    /**
+     * How an absence reads here (D112, coverage per unit): NOT_FOUND over a work whose every unit is covered;
+     * NOT_FOUND_IN_REVIEWED when it is not found in the covered units and others are still to review; UNKNOWN when no
+     * unit is covered or the reading of it was cut.
+     */
+    readonly absent: 'NOT_FOUND' | 'NOT_FOUND_IN_REVIEWED' | 'UNKNOWN' | null;
     readonly witnesses: readonly PatternsWitnessView[];
 }
 

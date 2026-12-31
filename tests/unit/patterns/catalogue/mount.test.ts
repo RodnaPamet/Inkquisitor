@@ -3,10 +3,11 @@
  * temporary directory from the committed public-domain unit texts (`tests/helpers/pattern-catalogue.ts`: test
  * fixtures, never reviewed catalogue data). Each case fails when the gate stops refusing what it names:
  *   - a valid synthetic catalogue MOUNTS, with the evidence, coverage and shared patterns its record holds, and an
- *     absence reading NOT_FOUND only over a work whose every unit is covered, UNKNOWN elsewhere (hazard 12);
+ *     absence reading NOT_FOUND over a work whose every unit is covered, NOT_FOUND_IN_REVIEWED when it is not found
+ *     in the covered units of a partly covered one, UNKNOWN when none is covered (hazard 12, D112);
  *   - no record at all is NOT_PRESENT, never a failure;
  *   - it refuses, naming each: a changed file; a moved quote; an unreviewed occurrence and a re-hashed one; an
- *     unreviewed table; a structural record in production; a pattern with no witness; and the rest of its checks;
+ *     unreviewed alias or figure table (never the tie-relation-type table, D112); a structural record in production; a pattern with no witness; and the rest of its checks;
  *   - the build writes the same bytes from the same files, and refuses a pattern with no witness;
  *   - the start-up line carries codes and counts, and nothing when the catalogue mounts.
  */
@@ -17,7 +18,7 @@ import { catalogueMountReport, dissectionRecordPin, judgeCatalogue, type Catalog
 import { CATALOGUE_RECORD_FILE, workFilePath, type CatalogueRecord } from '@/lib/patterns/catalogue/record';
 import { patternDissectRecordPin, PATTERN_DISSECT_RECORDS } from '@/lib/patterns/dissect/record-gate';
 import { TENSOR_LOGIC_VERSION } from '@/lib/tensor-logic';
-import { makeFixtureCatalogue, reviewedTables, type FixtureCatalogue } from '../../../helpers/pattern-catalogue';
+import { FIXTURE_WORKS, makeFixtureCatalogue, reviewedTables, type FixtureCatalogue } from '../../../helpers/pattern-catalogue';
 
 const TABLES_REVIEWED = reviewedTables();
 const judge = (c: FixtureCatalogue, mode: 'model' | 'structural' = 'model', tables = TABLES_REVIEWED): CatalogueMount => judgeCatalogue({ root: c.root, mode, tables });
@@ -42,9 +43,10 @@ describe('a valid synthetic catalogue mounts', () => {
         const ev = new Map(m.catalogue.evidence.map((e) => [e.name, new Map(e.works.map((w) => [w.work, w] as const))] as const));
         // The descent with a guide: the offer in Inf. 1 told before the descent in Inf. 3.
         expect(ev.get('FixtureDescentWithAGuide')?.get('commedia')?.witnesses).toEqual([{ roles: { traveller: 'e.dante', guide: 'e.virgil', realm: 'e.hell' }, steps: { offer: 'inf.1:o1', descent: 'inf.3:o1' } }]);
-        // The Odyssey is covered whole, so the absence reads NOT_FOUND; the Commedia's partial coverage reads UNKNOWN.
+        // The Odyssey is covered whole, so the absence reads NOT_FOUND; over the Commedia, partly covered, the escort
+        // is not found in the covered units (Inf. 1 and 3) and reads NOT_FOUND_IN_REVIEWED (D112).
         expect(ev.get('FixtureDescentWithAGuide')?.get('odyssey')).toMatchObject({ witnesses: [], absent: 'NOT_FOUND' });
-        expect(ev.get('FixtureEscortOfTheDead')?.get('commedia')).toMatchObject({ witnesses: [], absent: 'UNKNOWN' });
+        expect(ev.get('FixtureEscortOfTheDead')?.get('commedia')).toMatchObject({ witnesses: [], absent: 'NOT_FOUND_IN_REVIEWED' });
         expect(ev.get('FixtureEscortOfTheDead')?.get('odyssey')?.witnesses).toEqual([{ roles: { escort: 'e.mercury', dead: 'e.suitors' }, steps: { escort: 'od.24:o1' } }]);
         expect(m.catalogue.shared).toEqual(['FixtureLeading']);
         const works = new Map(m.catalogue.works.map((w) => [w.work, w] as const));
@@ -83,6 +85,39 @@ describe('a valid synthetic catalogue mounts', () => {
     it('pins the dissection record exactly as the reading gate pins one', () => {
         const committed = PATTERN_DISSECT_RECORDS.NARRATIVE as { format: string };
         expect(dissectionRecordPin(committed, committed.format)).toEqual(patternDissectRecordPin(committed));
+    });
+});
+
+describe('coverage is judged per unit (D112)', () => {
+    type RecordedAbsence = { name: string; works: { work: string; witnesses: unknown[]; absent: string | null }[] };
+    const absenceOf = (c: FixtureCatalogue, name: string, work: string) => c.readJson<{ patterns: RecordedAbsence[] }>(CATALOGUE_RECORD_FILE).patterns.find((p) => p.name === name)?.works.find((w) => w.work === work);
+    const withPattern = (pattern: unknown) => {
+        const file = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'tests/fixtures/patterns/catalogue-mount/patterns.json'), 'utf8')) as { patterns: unknown[] };
+        file.patterns.push(pattern);
+        return JSON.stringify(file, null, 4);
+    };
+    const SETTING_OUT = { name: 'FixtureSettingOut', label: 'a figure sets out', definition: 'A figure leaves for a journey.', roles: [{ key: 'traveller', label: 'the traveller' }], steps: [{ key: 'out', move: 'DEPART', slots: { traveller: 'traveller' }, label: 'the setting out' }] };
+
+    it('a pattern not found in the covered units of a partly covered work reads NOT_FOUND_IN_REVIEWED, and so does the build', () => {
+        const c = fixture();
+        expect(absenceOf(c, 'FixtureEscortOfTheDead', 'commedia')).toMatchObject({ witnesses: [], absent: 'NOT_FOUND_IN_REVIEWED' });
+        expect(absenceOf(c, 'FixtureDescentWithAGuide', 'odyssey')).toMatchObject({ witnesses: [], absent: 'NOT_FOUND' });
+    });
+
+    it('a pattern whose only possible witness is an unjudged occurrence of an uncovered unit is still NOT_FOUND_IN_REVIEWED: true of the reviewed part, which never holds it', () => {
+        // Inf. 2's departure is unreviewed (Inf. 2 is not covered) and Inf. 1's is rejected: no departure is mounted.
+        const c = fixture({ patterns: withPattern(SETTING_OUT), allowEmptyEvidence: true });
+        expect(absenceOf(c, 'FixtureSettingOut', 'commedia')).toMatchObject({ witnesses: [], absent: 'NOT_FOUND_IN_REVIEWED' });
+        expect(absenceOf(c, 'FixtureSettingOut', 'odyssey')).toMatchObject({ witnesses: [], absent: 'NOT_FOUND' });
+    });
+
+    it('a work with no covered unit reads UNKNOWN: nothing reviewed settles an absence there', () => {
+        // Inf. 1's guide is accepted, but its other occurrence is left unjudged, and so is Inf. 2's: something is mounted,
+        // and no unit is covered.
+        const commedia = { ...FIXTURE_WORKS[0], read: ['inf.1', 'inf.2'], occurrences: FIXTURE_WORKS[0].occurrences.filter((o) => o.unit !== 'inf.3').map((o) => (o.key === 'inf.1:o2' ? { ...o, verdict: null } : o)) };
+        const c = fixture({ works: [commedia, FIXTURE_WORKS[1]], allowEmptyEvidence: true });
+        expect(absenceOf(c, 'FixtureEscortOfTheDead', 'commedia')).toMatchObject({ witnesses: [], absent: 'UNKNOWN' });
+        expect(c.readJson<{ works: { work: string; covered: string[] }[] }>(CATALOGUE_RECORD_FILE).works.find((w) => w.work === 'commedia')?.covered).toEqual([]);
     });
 });
 
@@ -150,11 +185,18 @@ describe('the gate refuses, naming each failure', () => {
         expect(codes(judge(c))).toEqual(expect.arrayContaining(['REVIEW_HASH_MISMATCH']));
     });
 
-    it('an unreviewed table: the committed tie-relation-type table is not reviewed yet', () => {
+    it('an unreviewed table: the alias and figure tables must each be reviewed (D62)', () => {
         const c = fixture();
-        const m = judgeCatalogue({ root: c.root, mode: 'model' });
-        expect(codes(m)).toContain('UNREVIEWED_TABLE');
-        expect(m.state === 'REFUSED' && m.failures.filter((f) => f.code === 'UNREVIEWED_TABLE').map((f) => f.where)).toContain('tie-relation-type');
+        const unreviewed = { reviewedAt: null, reviewedBy: null, reviewedHash: null };
+        const tables = { ...TABLES_REVIEWED, aliases: { ...TABLES_REVIEWED.aliases, ...unreviewed }, figures: { ...TABLES_REVIEWED.figures, ...unreviewed } };
+        const m = judgeCatalogue({ root: c.root, mode: 'model', tables });
+        expect(m.state === 'REFUSED' && m.failures.filter((f) => f.code === 'UNREVIEWED_TABLE').map((f) => f.where).sort()).toEqual(['aliases', 'figures']);
+    });
+
+    it('the tie-relation-type table is not asked (D112): no tie is mounted, so it may stand unreviewed', () => {
+        const c = fixture();
+        const tables = { ...TABLES_REVIEWED, 'tie-relation-type': { ...TABLES_REVIEWED['tie-relation-type'], reviewedAt: null, reviewedBy: null, reviewedHash: null } };
+        expect(judgeCatalogue({ root: c.root, mode: 'model', tables }).state).toBe('MOUNTED');
     });
 
     it('a stale table review: the content changed after the owner reviewed it', () => {

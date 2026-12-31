@@ -65,7 +65,7 @@
         "notMountable": "The story-pattern catalogue cannot be shown right now: its files do not pass the checks it must pass before it is used.",
         "coverage": "What the reviewed readings cover",
         "coverageFull": "all {units} units reviewed",
-        "coveragePartial": "{covered} of {units} units fully reviewed; elsewhere a pattern's absence is not checked",
+        "coveragePartial": "{covered} of {units} units fully reviewed; a pattern not found is not found only in those",
         "ourWords": "Labels, definitions and notes are ours. Quoted passages are the translators' words.",
         "shared": "Patterns both works share",
         "sharedNone": "No pattern occurs in both works' reviewed readings.",
@@ -80,7 +80,8 @@
         "occurs": "Occurrences in the reviewed reading: {count}",
         "occursAtLeast": "Occurrences in the reviewed reading: at least {count}",
         "notFound": "Not found in the reviewed dissection.",
-        "notChecked": "Not checked: these units were not fully reviewed.",
+        "notFoundInReviewed": "Not found in the units reviewed so far ({covered} of {units}); {remaining} still to review.",
+        "notChecked": "Not checked: what has been reviewed of this work cannot settle it.",
         "translatorCitation": "{translator}'s translation, {citation}",
         "gloss": "Our note",
         "constraints": {

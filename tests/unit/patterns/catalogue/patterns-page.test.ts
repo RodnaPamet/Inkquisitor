@@ -3,7 +3,8 @@
  * (`tests/helpers/pattern-catalogue.ts`). It asks `patterns.view` first; it is a 404 while PATTERNS is off; a
  * catalogue that does not mount is 503 CATALOGUE_NOT_MOUNTABLE naming each failure; no catalogue reads NOT_PRESENT;
  * and a mounted one is the patterns in our words beside the translators' passages, with each work's coverage and
- * an absence read NOT_FOUND only over a fully covered work.
+ * an absence read NOT_FOUND over a fully covered work and NOT_FOUND_IN_REVIEWED over the covered units of a partly
+ * covered one (D112).
  */
 jest.mock('@/app-layer/policies/permission.policy', () => ({ assertPermission: jest.fn(async () => undefined) }));
 
@@ -41,9 +42,9 @@ describe('the patterns page', () => {
     });
 
     it('answers 503 CATALOGUE_NOT_MOUNTABLE with each failure\'s code and where, for a catalogue that does not mount', async () => {
-        const refusal = getPatternsPage(ctx, { mount: () => judgeCatalogue({ root: catalogue.root, mode: 'model' }) });
+        const refusal = getPatternsPage(ctx, { mount: () => judgeCatalogue({ root: catalogue.root, mode: 'structural', tables: { ...reviewedTables(), aliases: { ...reviewedTables().aliases, reviewedAt: null, reviewedBy: null, reviewedHash: null } } }) });
         await expect(refusal).rejects.toBeInstanceOf(ServiceUnavailableError);
-        await expect(refusal).rejects.toMatchObject({ status: 503, details: { reason: 'CATALOGUE_NOT_MOUNTABLE', failures: expect.arrayContaining([{ code: 'UNREVIEWED_TABLE', where: 'tie-relation-type' }]) } });
+        await expect(refusal).rejects.toMatchObject({ status: 503, details: { reason: 'CATALOGUE_NOT_MOUNTABLE', failures: expect.arrayContaining([{ code: 'UNREVIEWED_TABLE', where: 'aliases' }]) } });
     });
 
     it('a mounted catalogue: our words, the translators\' passages with their citations, the shared patterns and the coverage', async () => {
@@ -66,10 +67,11 @@ describe('the patterns page', () => {
         expect(offer.before.length + offer.after.length).toBeGreaterThan(0);
         expect(offer.before.length).toBeLessThanOrEqual(300);
         expect(down.citation).toBe('Inf. 3.3');
-        // The Odyssey is covered whole: the absence reads NOT_FOUND. The Commedia is not: UNKNOWN (hazard 12).
+        // The Odyssey is covered whole: the absence reads NOT_FOUND. The Commedia is not, and the escort is not found in
+        // its two covered units: NOT_FOUND_IN_REVIEWED, beside the work's own count of what is covered (hazard 12, D112).
         expect(descent.works.find((w) => w.work === 'odyssey')).toMatchObject({ witnessCount: 0, absent: 'NOT_FOUND' });
         const escort = view.patterns.find((p) => p.name === 'FixtureEscortOfTheDead')!;
-        expect(escort.works.find((w) => w.work === 'commedia')).toMatchObject({ witnessCount: 0, absent: 'UNKNOWN' });
+        expect(escort.works.find((w) => w.work === 'commedia')).toMatchObject({ witnessCount: 0, absent: 'NOT_FOUND_IN_REVIEWED' });
         expect(escort.works.find((w) => w.work === 'odyssey')!.witnesses[0].passages[0].citation).toMatch(/^Butler XXIV ¶/);
     });
 });

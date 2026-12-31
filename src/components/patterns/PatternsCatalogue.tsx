@@ -70,7 +70,11 @@ function PatternCard({ p, works }: { p: PatternsPatternView; works: readonly Pat
                         <h3 className="text-sm font-medium text-content-emphasis">{t(`works.${pw.work}`)}</h3>
                         {pw.witnessCount === 0 ? (
                             <p className="text-sm text-content-muted" data-testid="pattern-absent" data-absent={pw.absent ?? ''}>
-                                {pw.absent === 'NOT_FOUND' ? t('notFound') : t('notChecked')}
+                                {pw.absent === 'NOT_FOUND'
+                                    ? t('notFound')
+                                    : pw.absent === 'NOT_FOUND_IN_REVIEWED' && w !== undefined
+                                      ? t('notFoundInReviewed', { covered: w.covered, units: w.units, remaining: w.units - w.covered })
+                                      : t('notChecked')}
                             </p>
                         ) : (
                             <>

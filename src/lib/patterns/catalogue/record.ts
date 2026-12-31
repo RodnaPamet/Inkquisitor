@@ -16,12 +16,15 @@
  *                     witness until a review covers them (an owner question, recorded in the 8.2b note)
  *   COVERAGE          a unit is COVERED when the reading read it in full (READ) and the review judged every occurrence
  *                     the reading proposed in it; zero proposed in a unit read in full is covered (nothing was left
- *                     unjudged). The mounted dissection marks a covered unit READ and every other unit CUT, so an
- *                     absence reads NOT_FOUND only over covered units and UNKNOWN elsewhere (hazard 12)
+ *                     unjudged). The mounted dissection marks a covered unit READ and every other unit CUT. Coverage is
+ *                     judged PER UNIT (D112): an absence reads NOT_FOUND over a work whose every unit is covered,
+ *                     NOT_FOUND_IN_REVIEWED when it is not found over the covered units alone (a second evaluation,
+ *                     `reviewedPartDissection`, run only when the whole work's reads UNKNOWN for uncovered units and
+ *                     nothing else), and UNKNOWN when nothing is covered or anything else cut it (hazard 12)
  *   EVIDENCE          each pattern's rule (POSITIVE atoms only, `patternRule(…, 'MATCH')`) evaluated over each work's
  *                     mounted dissection: every true tuple with its least witness (T = 0) by stable keys, the roles'
- *                     entities and the steps' occurrences; with none, how the absence reads (NOT_FOUND, UNKNOWN or
- *                     EMPTY_POPULATION)
+ *                     entities and the steps' occurrences; with none, how the absence reads (NOT_FOUND,
+ *                     NOT_FOUND_IN_REVIEWED, UNKNOWN or EMPTY_POPULATION)
  *   SHARED            the patterns with a witness in both works
  *   EMPTY_EVIDENCE    a pattern with no witness in any work: the build refuses to record it, and the gate refuses it
  *
@@ -228,7 +231,14 @@ export interface PatternWitness {
     readonly steps: Readonly<Record<string, string>>;
 }
 
-export type PatternAbsence = 'NOT_FOUND' | 'UNKNOWN' | 'EMPTY_POPULATION';
+/**
+ * How an absence reads in a work (D112: coverage is per unit). NOT_FOUND over a work whose every unit is covered;
+ * NOT_FOUND_IN_REVIEWED when some units are not covered and the pattern is not found over the covered ones alone (true
+ * of the reviewed part, and worded so: never "absent"); UNKNOWN when nothing is covered, or the evaluation was cut for
+ * any other reason; EMPTY_POPULATION when there was nothing to look among.
+ */
+export type PatternAbsence = 'NOT_FOUND' | 'NOT_FOUND_IN_REVIEWED' | 'UNKNOWN' | 'EMPTY_POPULATION';
+export const PATTERN_ABSENCES = ['NOT_FOUND', 'NOT_FOUND_IN_REVIEWED', 'UNKNOWN', 'EMPTY_POPULATION'] as const satisfies readonly PatternAbsence[];
 
 export interface PatternWorkEvidence {
     readonly work: CatalogueReviewWork;
@@ -246,7 +256,31 @@ export interface PatternEvidence {
 
 export type EvidenceResult = { readonly ok: true; readonly evidence: readonly PatternEvidence[]; readonly shared: readonly string[] } | { readonly ok: false; readonly problems: readonly string[] };
 
-function workEvidence(work: CatalogueReviewWork, defs: readonly PatternDef[], evaluation: Evaluation): PatternWorkEvidence[] {
+/**
+ * The dissection of a work's COVERED units alone (D112): the same entities, every covered unit READ, and only the
+ * mounted occurrences inside them. It is keyed as an author's own work, since a catalogue work's units must be all of
+ * its units; its keys are the catalogue's, unchanged.
+ */
+export function reviewedPartDissection(m: WorkMount): WorkDissection {
+    const covered = new Set(m.covered);
+    return {
+        work: { own: true },
+        workUnits: [...m.covered],
+        units: m.covered.map((u) => ({ key: u, state: 'READ' as const })),
+        entities: m.dissection.entities,
+        occurrences: m.dissection.occurrences.filter((o) => covered.has(o.at.unit)),
+        ties: [],
+        frames: [],
+        storyOrder: [],
+    };
+}
+
+/** A head with no witness that reads UNKNOWN only because units were not covered: nothing truncated, every reason UNCOVERED_UNIT. */
+function unknownOnlyForCoverage(head: Evaluation['heads'][number]): boolean {
+    return head.truncation === null && head.tuples.length === 0 && head.population !== 'EMPTY' && head.absent.value === 'UNKNOWN' && head.absent.reasons.length > 0 && head.absent.reasons.every((r) => r.code === 'UNCOVERED_UNIT');
+}
+
+function workEvidence(work: CatalogueReviewWork, defs: readonly PatternDef[], evaluation: Evaluation, reviewedPart: () => Evaluation | null): PatternWorkEvidence[] {
     return defs.map((def) => {
         const head = evaluation.heads.find((h) => h.name === def.name);
         if (head === undefined) return { work, witnesses: [], absent: 'UNKNOWN' as const, cut: true };
@@ -260,7 +294,17 @@ function workEvidence(work: CatalogueReviewWork, defs: readonly PatternDef[], ev
         });
         const cut = head.truncation !== null || head.tuples.length > WITNESSES_PER_WORK_MAX;
         let absent: PatternAbsence | null = null;
-        if (witnesses.length === 0) absent = head.population === 'EMPTY' ? 'EMPTY_POPULATION' : head.absent.value === 'NOT_FOUND' && !cut ? 'NOT_FOUND' : 'UNKNOWN';
+        if (witnesses.length === 0) {
+            if (head.population === 'EMPTY') absent = 'EMPTY_POPULATION';
+            else if (head.absent.value === 'NOT_FOUND' && !cut) absent = 'NOT_FOUND';
+            else {
+                absent = 'UNKNOWN';
+                if (unknownOnlyForCoverage(head)) {
+                    const scoped = reviewedPart()?.heads.find((h) => h.name === def.name);
+                    if (scoped !== undefined && scoped.truncation === null && scoped.tuples.length === 0 && scoped.population !== 'EMPTY' && scoped.absent.value === 'NOT_FOUND') absent = 'NOT_FOUND_IN_REVIEWED';
+                }
+            }
+        }
         return { work, witnesses, absent, cut };
     });
 }
@@ -275,7 +319,17 @@ export function catalogueEvidence(defs: readonly PatternDef[], mounts: readonly 
     for (const m of mounts) {
         const input = workInput(m.dissection);
         if (!input.ok) return { ok: false, problems: input.problems.map((p) => `${m.work}: ${p.code} ${p.path}`) };
-        perWork.push(workEvidence(m.work, defs, evaluate(compiled.program, input.input, { mode: 'JOB' })));
+        // The reviewed part is evaluated at most once a work, and only when some pattern needs it (D112).
+        let scoped: Evaluation | null | undefined;
+        const reviewedPart = (): Evaluation | null => {
+            if (scoped !== undefined) return scoped;
+            scoped = null;
+            if (m.covered.length === 0 || m.uncovered.length === 0) return scoped;
+            const part = workInput(reviewedPartDissection(m));
+            if (part.ok) scoped = evaluate(compiled.program, part.input, { mode: 'JOB' });
+            return scoped;
+        };
+        perWork.push(workEvidence(m.work, defs, evaluate(compiled.program, input.input, { mode: 'JOB' }), reviewedPart));
     }
     const evidence: PatternEvidence[] = defs.map((d, i) => ({ name: d.name, works: perWork.map((w) => w[i]) }));
     const shared = mounts.length < 2 ? [] : evidence.filter((e) => e.works.every((w) => w.witnesses.length > 0)).map((e) => e.name);
@@ -325,7 +379,7 @@ const CatalogueRecordSchema = z
                 z
                     .object({
                         name: z.string().max(48),
-                        works: z.array(z.object({ work: WorkName, witnesses: z.array(Witness).max(WITNESSES_PER_WORK_MAX), absent: z.enum(['NOT_FOUND', 'UNKNOWN', 'EMPTY_POPULATION']).nullable(), cut: z.boolean() }).strict()).max(2),
+                        works: z.array(z.object({ work: WorkName, witnesses: z.array(Witness).max(WITNESSES_PER_WORK_MAX), absent: z.enum(PATTERN_ABSENCES).nullable(), cut: z.boolean() }).strict()).max(2),
                     })
                     .strict(),
             )

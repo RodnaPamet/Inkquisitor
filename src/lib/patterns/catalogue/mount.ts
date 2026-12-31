@@ -26,11 +26,12 @@
  *   - the review is the owner's, of this very reading (`parseReviewFile`), and every occurrence the record mounts
  *     carries a verdict, ACCEPT or CORRECT, whose content hash is its own (UNREVIEWED_OCCURRENCE,
  *     REVIEW_HASH_MISMATCH); what the review mounts now equals what the record says it mounts (MOUNTED_CHANGED);
- *   - the alias, figure and named-relation tables are reviewed by the owner over exactly their committed content
- *     (UNREVIEWED_TABLE, D62): `aliases`, `figures`, and `tie-relation-type` (each tie's bible relation type, read as
- *     the roadmap's "named-relation" table);
+ *   - the alias and figure tables are reviewed by the owner over exactly their committed content (UNREVIEWED_TABLE,
+ *     D62). The roadmap's "named-relation" table, `tie-relation-type` (each tie's bible relation type), is left out by
+ *     the owner's decision (D112): no tie is mounted (`STRUCTURE_MOUNTED` is false), so nothing reads it yet, and it
+ *     rejoins this list in the subphase that mounts ties;
  *   - the framework-name scan passes over the patterns' labels and definitions (`parseCataloguePatterns`), every
- *     mounted gloss, and the three tables' text (FRAMEWORK_NAME). The work texts are excluded, with the reason:
+ *     mounted gloss, and the two tables' text (FRAMEWORK_NAME). The work texts are excluded, with the reason:
  *     third-party public-domain wording is not product wording, and those texts are guard-scanned as model input when
  *     they are read;
  *   - every pattern's evidence, recomputed through the engine over the mounted dissections, equals the record, and so
@@ -77,7 +78,7 @@ import {
 import { CANDIDATE_FILE_MAX_BYTES, CATALOGUE_REVIEW_WORKS, parseCatalogueCandidate, type CatalogueReviewWork, type ReviewCandidate } from './review';
 
 /** The tables the catalogue reads names and relations through (D62): they must be reviewed for it to mount. */
-export const MOUNT_TABLES: readonly BuiltTableName[] = ['aliases', 'figures', 'tie-relation-type'];
+export const MOUNT_TABLES: readonly BuiltTableName[] = ['aliases', 'figures'];
 
 export const MOUNT_FAILURE_CODES = [
     'RECORD_UNREADABLE',

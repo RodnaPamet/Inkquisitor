@@ -9,8 +9,9 @@
  *                 503 CATALOGUE_NOT_MOUNTABLE with each failure's code and where, never a word of the texts; a mounted
  *                 one is every pattern's roles, steps and constraints, where it occurs in each work (each passage the
  *                 translator's words, bounded, with the citation), which patterns both works share, and each work's
- *                 coverage: an absence reads "not found in the reviewed dissection" only over a work whose every
- *                 unit is covered, "not checked" otherwise
+ *                 coverage, judged per unit (D112): an absence reads "not found in the reviewed dissection" over a
+ *                 work whose every unit is covered, "not found in the units reviewed so far" (with how many are left)
+ *                 when it is not found in the covered ones, "not checked" otherwise
  */
 import { env } from '@/env';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
@@ -80,7 +81,7 @@ function viewOf(c: MountedCatalogue): PatternsPageView {
                     work: we.work,
                     witnessCount: we.witnesses.length,
                     cut: we.cut,
-                    absent: we.witnesses.length > 0 ? null : we.absent === 'NOT_FOUND' ? ('NOT_FOUND' as const) : ('UNKNOWN' as const),
+                    absent: we.witnesses.length > 0 ? null : we.absent === 'NOT_FOUND' || we.absent === 'NOT_FOUND_IN_REVIEWED' ? we.absent : ('UNKNOWN' as const),
                     witnesses: we.witnesses.slice(0, PAGE_WITNESSES_MAX).map((wit) => ({
                         passages: p.steps.flatMap((s) => {
                             const o = w?.occurrences.get(wit.steps[s.key] ?? '');
