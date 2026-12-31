@@ -5,7 +5,7 @@
  * and the body serialises it) with the whole output budget, PLUS the one repair attempt 2.1 may make — as 4.0's and
  * 4.1's prompts are priced (`sources/cost.ts`).
  */
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import { worstCaseCostMicroUsd } from '@/lib/ai/pricing';
 import { buildModelRequest, inputTokenBound, neutralizeAuthorText, resolveCall, type AuthorDataBlock } from '@/lib/ai/prompt';
 import { modelForTier } from '@/lib/ai/tiers';

@@ -189,6 +189,7 @@ describe('append-only, with the cascades', () => {
         await expect(
             workspaceAiLedger(ctx).settle({
                 ...record,
+                provider: 'anthropic',
                 costMicroUsd: Number(record.costMicroUsd),
                 worstCaseMicroUsd: Number(record.worstCaseMicroUsd),
                 tier: 'fast',
@@ -226,6 +227,7 @@ describe('append-only, with the cascades', () => {
             promptId: 'test.lost-ack',
             promptVersion: '1',
             tier: 'fast',
+            provider: 'anthropic',
             model: 'claude-haiku-5-5',
             outputMode: 'json_schema',
             attempts: 1,
@@ -392,6 +394,7 @@ describe('the spend ceiling, under concurrency', () => {
             promptId: 'test.late',
             promptVersion: '1',
             tier: 'fast',
+            provider: 'anthropic',
             model: 'claude-haiku-5-5',
             outputMode: 'json_schema',
             attempts: 1,

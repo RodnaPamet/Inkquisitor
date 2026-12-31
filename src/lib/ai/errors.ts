@@ -221,7 +221,7 @@ export class AiCallAbortedError extends AiCallError {
 }
 
 /**
- * This process refused a request on its way out (`./client.ts`'s
+ * This process refused a request on its way out (`./providers/anthropic.ts`'s
  * messages-only middleware). A programming error, never the provider's
  * answer; `callStructured` reports it as `AiProviderError` REQUEST_REFUSED.
  */

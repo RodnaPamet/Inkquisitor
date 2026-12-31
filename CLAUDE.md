@@ -317,7 +317,7 @@ tests/guards/schema-index-coverage, find-many-bounded; tests/helpers/prisma-sche
 Phase 2.1 (the model layer) added:
 
 ```
-src/lib/ai/client.ts         → clientForRun: the ONE file that loads @anthropic-ai/sdk; the messages-only middleware
+src/lib/ai/client.ts         → clientForRun: the ONE file that loads @anthropic-ai/sdk; the messages-only middleware (since 10.4 src/lib/ai/providers/anthropic.ts)
 src/lib/ai/call-structured.ts → callStructured: one streamed, Zod-validated call (guard, ceiling, one repair, one record)
 src/lib/ai/prompt.ts         → definePrompt, the nonce fence (fenceData), the request and repair builders
 src/lib/ai/{tiers,model-capabilities,pricing,config,errors,call-record}.ts, src/lib/ai/guard/ (lifted scanners + thin wrapper)
@@ -1391,6 +1391,20 @@ tests/integration/game-study-play.test.ts; tests/unit/game/{play-questions,study
 tests/local/browser/game-study.spec.ts (here, not tests/e2e: the hosted server keeps no evidence)
 ```
 
+Subphase 10.4 (model providers behind one interface; D76) added:
+
+```
+src/lib/ai/providers/        → types (ModelProvider, PROVIDER_IDS), registry (PROVIDER_SEAMS from seams.json, providerForRun: THE way to a
+                               provider), anthropic (what was client.ts: the SDK, its host, the middleware); the ESLint rule and the host
+                               guard read seams.json
+src/lib/ai/model-id.ts       → MODEL_ID_PATTERN: the one shape of a model id (env overrides, the ledger, records, the CHECK)
+prisma/migrations/20261231180000_ai_call_log_provider, …180100_…_checks_validate → AiCallLog.provider (CHECKed, NOT VALID then validated)
+src/lib/evals/record-generator.ts → a record's provider and models; every D11 gate refuses RECORD_FOR_ANOTHER_MODEL for a record not
+                               made on the provider and model each of its tiers would call now (an AI_MODEL_* override included)
+src/lib/ai/pricing.ts        → the 1-hour cache write (cacheWrite1h) priced from usage; model-capabilities.ts: rows a deployment may
+                               name (no tier moves without a record), ZDR_ELIGIBLE false for a model that requires retention
+```
+
 Phase 14.H (hardening Phase 14; D77, D80) added:
 
 ```
@@ -1411,7 +1425,7 @@ if the two ever differ.
 
 1. **The author decides.** No model output changes a bible entry until the author accepts it. Every accepted change is a new version naming the answers it came from, or, for structure a pattern plan proposes, the plan step and the pattern it came from (D55, Phase 8). No tool writes to a project outside the app without a plan the author approved and a checkpoint that undoes it (D77, D78).
 2. **Grounded enrichment.** A proposed bible change cites the answer(s) it is drawn from. A sentence with no source is refused, not softened. A structural proposal a pattern plan makes cites its plan step and pattern, carries no sentence and leaves every prose field empty (D55, Phase 8). Every row of a game's exported spec names the entry and version it came from (D77).
-3. **One file loads the model SDK** (`clientForRun`), enforced by the lifted ESLint rule.
+3. **One file per provider loads that provider's SDK or speaks to its address.** They live in `src/lib/ai/providers/` and nowhere else. Only `providerForRun` hands one out (D76).
 4. **Author text is untrusted input to the model** (guard-scanned, fenced as data) and private data everywhere else (encrypted at rest, never logged, never in analytics). So is every name, log, error and string read back from a tool (D77).
 5. **Never ask what the bible already answers.** The frontier is computed against stored facts first.
 6. **Zero is never complete.** A readiness figure over no questions, no scenes or no checks reads "not assessed", never 100%. A tool that is not connected, tests that did not run and a version nobody checked are said in those words (D77).
@@ -1958,8 +1972,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   workspace's monthly ceiling (`AI_MONTHLY_CEILING_USD_DEFAULT`, $50, D10) is
   checked against the call's worst case BEFORE it is sent, under a
   per-workspace advisory lock plus a reservation row; `AI_DISABLED=1` refuses
-  everything. Only `src/lib/ai/client.ts` loads the SDK or names the
-  provider's host (`model-provider-host-single-seam`), and its middleware
+  everything. Only `src/lib/ai/providers/anthropic.ts` loads the SDK or names the
+  provider's host (`model-provider-host-single-seam`, over `PROVIDER_SEAMS`; 10.4), and its middleware
   sends Messages calls only, by allowlist: body members
   (`PERMITTED_BODY_MEMBERS`), `output_config` members and content block types
   (`PERMITTED_CONTENT_BLOCK_TYPES`: no `url` or `file` sources) are each a
@@ -4594,8 +4608,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `ReconcileAttention.modelRefused`; a material's 409; the stress test's view; the gap hunt's unranked reason; a
   source's declined passages, each marked read with `SourceChunk.unreadableReason` MODEL_REFUSED and counted from the
   chunks, so the count survives a resume, never retried); a new author-started model surface does the same. THE CEILING: only `src/app-layer/usecases/model-calls.ts` reaches the model-call cores as a
-  value and only the cores name `clientForRun` (`tests/guards/model-calls-pass-the-ledger.test.ts`, relative
-  specifiers resolved), so every call
+  value and only the cores and the registry name `providerForRun` (only `providers/anthropic.ts` names `clientForRun`;
+  `tests/guards/model-calls-pass-the-ledger.test.ts`, relative specifiers resolved), so every call
   meets the workspace's stored ceiling (Free's $2) and every share of it is a fraction resolved under the spend lock.
   PAYMENTS (D48): `past_due` keeps the paid plan; `unpaid` is stored `UNPAID` and is FREE with the subscription KEPT
   (paying its invoice brings the plan back; a new checkout is refused SUBSCRIPTION_ACTIVE, the portal is the way);

@@ -3,7 +3,7 @@
  * schema (the first attempt, every UTF-8 byte a token, the whole output budget, plus 2.1's one repair). Server-only.
  * The usecase ENFORCES the template's per-call budget with it, and holds the session's token budget to the tokens.
  */
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import { worstCaseCostMicroUsd } from '@/lib/ai/pricing';
 import { buildModelRequest, inputTokenBound, neutralizeAuthorText, resolveCall, type AuthorDataBlock } from '@/lib/ai/prompt';
 import { modelForTier } from '@/lib/ai/tiers';

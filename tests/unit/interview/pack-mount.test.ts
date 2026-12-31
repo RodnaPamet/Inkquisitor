@@ -26,6 +26,7 @@ import type { InterviewableKind } from '@/lib/bible/kinds';
 import { fakeGenerator } from '../../helpers/fake-question-generator';
 import { structuralPacks, type StructuralPacks } from '../../helpers/structural-packs';
 import { ONLINE } from '../../helpers/edition';
+import { HOSTED_VOUCH } from '../../helpers/record-generator';
 
 /** The shipped packs, each with a real model's record since 2026-12-18. */
 const shipped = getPacks();
@@ -185,14 +186,14 @@ describe('a record’s generator claim is checked, not believed (D11)', () => {
     const reworded = fakeGenerator({ mutate: (q) => ({ ...q, text: q.text.replace(/\?$/, ', as you see it?'), rationale: `${q.rationale} (model)` }) });
 
     it('a structural record relabelled as a model’s does not mount in production: STRUCTURAL_OUTPUT_AS_MODEL', async () => {
-        const forged = { ...committed(), generator: { kind: 'model' as const, id: 'evals-run:1' } };
+        const forged = { ...committed(), generator: { kind: 'model' as const, id: 'evals-run:1', ...HOSTED_VOUCH } };
         expect(await checkPackRecord(forged, packs.files[name], packs)).toMatchObject({ ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL' });
         const reg = copyWith((dir) => fs.writeFileSync(path.join(dir, 'craft/character', PACK_RECORD_FILE), JSON.stringify(forged, null, 2) + '\n'));
         expect(await checkPackMountable(reg.files[name], reg, 'model')).toMatchObject({ ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL' });
     });
 
     it('so is one with every case but one reworded', async () => {
-        const { record } = await evaluatePack(packs, name, reworded, { kind: 'model', id: 'evals-run:1' }, new Date(0));
+        const { record } = await evaluatePack(packs, name, reworded, { kind: 'model', id: 'evals-run:1', ...HOSTED_VOUCH }, new Date(0));
         const original = committed();
         const i = original.answers.findIndex((a) => a.outputs.length > 0);
         const forged = { ...record, answers: record.answers.map((a, j) => (j === i ? original.answers[i] : a)) };
@@ -200,7 +201,7 @@ describe('a record’s generator claim is checked, not believed (D11)', () => {
     });
 
     it('a model record in a model’s own words mounts in production', async () => {
-        const { record } = await evaluatePack(packs, name, reworded, { kind: 'model', id: 'evals-run:1' }, new Date(0));
+        const { record } = await evaluatePack(packs, name, reworded, { kind: 'model', id: 'evals-run:1', ...HOSTED_VOUCH }, new Date(0));
         expect(await checkPackRecord(record, packs.files[name], packs)).toMatchObject({ ok: true });
         const reg = copyWith((dir) => fs.writeFileSync(path.join(dir, 'craft/character', PACK_RECORD_FILE), JSON.stringify(record, null, 2) + '\n'));
         expect(await checkPackMountable(reg.files[name], reg, 'model')).toMatchObject({ ok: true, pin: { recordKind: 'model' } });
@@ -232,8 +233,8 @@ describe('a record is graded by replaying it through the round engine', () => {
         const reworded = fakeGenerator({ mutate: (q) => ({ ...q, text: q.text.replace(/\?$/, ', as you see it?'), rationale: `${q.rationale} (model)` }) });
         const wrong = fakeGenerator({ mutate: (q) => ({ ...q, targetsFieldKeys: ['arc'], text: q.text.replace(/\?$/, ', as you see it?') }) });
         const name = 'craft-character';
-        const { record } = await evaluatePack(packs, name, reworded, { kind: 'model', id: 'evals-run:1' }, new Date(0));
-        const { record: wrongRecord, grades: wrongGrades } = await evaluatePack(packs, name, wrong, { kind: 'model', id: 'evals-run:1' }, new Date(0));
+        const { record } = await evaluatePack(packs, name, reworded, { kind: 'model', id: 'evals-run:1', ...HOSTED_VOUCH }, new Date(0));
+        const { record: wrongRecord, grades: wrongGrades } = await evaluatePack(packs, name, wrong, { kind: 'model', id: 'evals-run:1', ...HOSTED_VOUCH }, new Date(0));
         const missing = wrongGrades.filter((g) => !g.passed).map((g) => g.caseId);
         expect(missing.length).toBeGreaterThanOrEqual(2);
         const withMisses = (ids: string[]): PackEvaluationRecord => ({

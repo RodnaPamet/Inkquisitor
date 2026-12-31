@@ -142,7 +142,7 @@ describe('the three forms', () => {
 });
 
 describe('no model takes part (D3, D75)', () => {
-    const CORE = ['src/lib/ai/client.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts', 'src/lib/ai/model-stub.ts', 'src/app-layer/usecases/model-calls.ts'].map((f) => path.join(REPO_ROOT, f));
+    const CORE = ['src/lib/ai/providers/anthropic.ts', 'src/lib/ai/providers/registry.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts', 'src/lib/ai/model-stub.ts', 'src/app-layer/usecases/model-calls.ts'].map((f) => path.join(REPO_ROOT, f));
 
     it('nothing the document, the checklist or the milestones import reaches a model module', () => {
         const core = new Set(CORE);

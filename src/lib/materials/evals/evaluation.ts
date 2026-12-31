@@ -19,6 +19,7 @@ import { MaterialOutputSchema } from '../schema';
 import { validateMaterialOutput } from '../validate';
 import { MATERIAL_KINDS, type MaterialKind } from '../vocabulary';
 import { caseBlocks, caseSources, casesOf, materialCases, materialEvalSet, type MaterialEvalCase } from './eval-set';
+import { RecordGeneratorSchema } from '@/lib/evals/record-generator';
 
 export const MATERIALS_RECORD_FORMAT = 'inkquisitor-materials-evaluation/1';
 export const REFERENCE_MATERIAL_DRAFTER_ID = 'reference-material-drafter.1';
@@ -42,7 +43,7 @@ export const MaterialsRecordSchema = z
         promptVersion: z.string().min(1).max(200),
         promptHash: SHA256,
         prompts: z.partialRecord(z.enum(MATERIAL_KINDS), SHA256),
-        generator: z.object({ kind: z.enum(['structural', 'model']), id: z.string().min(1).max(128) }).strict(),
+        generator: RecordGeneratorSchema,
         ranAt: z.iso.datetime(),
         answers: z.array(z.object({ caseId: z.string().min(1).max(64), output: z.unknown() }).strict()).max(200),
     })

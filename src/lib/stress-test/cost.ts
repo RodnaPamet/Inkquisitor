@@ -8,7 +8,7 @@
  *   `stressTestWorstCase(blocks)`  the call about to be made (what the author confirms, and the job's budget)
  *   `fitStressInput(sources)`      the input cut until its worst case fits the ENFORCED per-call budget
  */
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import { worstCaseCostMicroUsd } from '@/lib/ai/pricing';
 import { buildModelRequest, inputTokenBound, neutralizeAuthorText, resolveCall, type AuthorDataBlock } from '@/lib/ai/prompt';
 import { modelForTier } from '@/lib/ai/tiers';

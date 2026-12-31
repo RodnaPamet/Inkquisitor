@@ -7,7 +7,7 @@
  * nothing answered makes no call. No network.
  */
 import { callStructured as callStructuredCore } from '@/lib/ai/call-structured';
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import type { AiEnvRecord } from '@/lib/ai/config';
 import { stubReconcileAnswer } from '@/lib/ai/model-stub';
 import { allReconcileCases, type ReconcileEvalCase } from '@/lib/enrichment/evals/eval-set';

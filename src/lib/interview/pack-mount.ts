@@ -72,10 +72,12 @@ import { processSharedMap } from '@/lib/process-shared-cache';
 import { ServiceUnavailableError } from '@/lib/errors/types';
 import type { PersonaKey } from './vocabulary';
 import type { PackRecordMode } from './pack-records-config';
+import { RECORD_FOR_ANOTHER_MODEL, recordForAnotherModel, vouchedModelsNow, vouchKey } from '@/lib/evals/record-generator';
+import { QUESTION_PROMPT } from './prompt';
 
 export { PACK_RECORD_MODES, packRecordModeOf, packRecordModeOfEnvironment, type PackEnvRecord, type PackRecordMode } from './pack-records-config';
 
-export type MountRefusal = 'TEXT_REFUSED' | 'NO_RECORD' | 'RECORD_UNREADABLE' | 'STRUCTURAL_RECORD_REFUSED' | RecordRefusal;
+export type MountRefusal = 'TEXT_REFUSED' | 'NO_RECORD' | 'RECORD_UNREADABLE' | 'STRUCTURAL_RECORD_REFUSED' | typeof RECORD_FOR_ANOTHER_MODEL | RecordRefusal;
 
 /** What a session records about each pack it mounted: enough to say what it was taught. */
 export interface PackPin {
@@ -100,6 +102,9 @@ export async function checkPackMountable(file: PackFile, registry: PackRegistry,
     if (mode === 'model' && check.record.generator.kind !== 'model') {
         return { ok: false, reason: 'STRUCTURAL_RECORD_REFUSED', detail: 'production mounts a pack only on a real model’s evaluation record (D11)' };
     }
+    // D76 (10.4): a model's record vouches only for the provider and model the question prompt's tier resolves to now.
+    const another = recordForAnotherModel(check.record.generator, vouchedModelsNow([QUESTION_PROMPT.tier]));
+    if (another !== null) return { ok: false, reason: RECORD_FOR_ANOTHER_MODEL, detail: another };
     return {
         ok: true,
         pin: { name: file.name, version: file.version, contentHash: file.contentHash, recordHash: file.record.hash, recordKind: check.record.generator.kind },
@@ -137,7 +142,8 @@ function recordKeyOf(file: PackFile): string {
 function verdictOf(registry: PackRegistry, name: string, mode: PackRecordMode): Promise<MountVerdict> {
     const file = registry.files[name];
     // The question prompt's hash too: a record is checked against it, and the map outlives a reloaded module graph.
-    const key = file ? `${mode}\u0000${questionPromptHash()}\u0000${registryKeyOf(registry)}\u0000${name}\u0000${file.contentHash}\u0000${file.setHash}\u0000${recordKeyOf(file)}\u0000${file.scan.rules.length === 0 ? 'scan-ok' : 'scan-refused'}` : `${mode}\u0000${name}\u0000missing`;
+    // And the tier as it resolves (D76): a verdict made under one model never outlives an override to another.
+    const key = file ? `${mode}\u0000${vouchKey(vouchedModelsNow([QUESTION_PROMPT.tier]))}\u0000${questionPromptHash()}\u0000${registryKeyOf(registry)}\u0000${name}\u0000${file.contentHash}\u0000${file.setHash}\u0000${recordKeyOf(file)}\u0000${file.scan.rules.length === 0 ? 'scan-ok' : 'scan-refused'}` : `${mode}\u0000${name}\u0000missing`;
     let verdict = cache.get(key);
     if (!verdict) {
         verdict = !file

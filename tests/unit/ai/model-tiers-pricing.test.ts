@@ -18,7 +18,7 @@ import {
     zdrConfirmed,
 } from '@/lib/ai/config';
 import { CONSERVATIVE_CAPABILITIES, MODEL_CAPABILITIES, MODEL_FAMILIES, modelCapabilitiesFor, modelFamilyOf } from '@/lib/ai/model-capabilities';
-import { costMicroUsd, MODEL_PRICES, priceFor, tokensCost, UNKNOWN_MODEL_PRICE, worstCaseCostMicroUsd } from '@/lib/ai/pricing';
+import { costMicroUsd, MODEL_PRICES, PRICES_READ_ON, priceFor, tokensCost, UNKNOWN_MODEL_PRICE, worstCaseCostMicroUsd } from '@/lib/ai/pricing';
 import { MODEL_TIERS, modelForTier, TIER_DEFAULTS, TIER_MODEL_ENV } from '@/lib/ai/tiers';
 import { ONLINE } from '../../helpers/edition';
 
@@ -96,9 +96,30 @@ describe('model capabilities', () => {
 
 describe('pricing', () => {
     it('reads the list prices of the three default models (µUSD per million tokens)', () => {
-        expect(MODEL_PRICES['claude-opus-5-5']).toEqual({ input: 4_000_000, cacheWrite: 5_000_000, cacheRead: 200_000, output: 20_000_000 });
-        expect(MODEL_PRICES['claude-sonnet-5-5']).toEqual({ input: 2_000_000, cacheWrite: 2_500_000, cacheRead: 100_000, output: 10_000_000 });
-        expect(MODEL_PRICES['claude-haiku-5-5']).toMatchObject({ input: 100_000, cacheWrite: 125_000, cacheRead: 10_000, output: 500_000 });
+        expect(MODEL_PRICES['claude-opus-5-5']).toEqual({ input: 4_000_000, cacheWrite: 5_000_000, cacheWrite1h: 8_000_000, cacheRead: 200_000, output: 20_000_000 });
+        expect(MODEL_PRICES['claude-sonnet-5-5']).toEqual({ input: 2_000_000, cacheWrite: 2_500_000, cacheWrite1h: 4_000_000, cacheRead: 100_000, output: 10_000_000 });
+        expect(MODEL_PRICES['claude-haiku-5-5']).toMatchObject({ input: 100_000, cacheWrite: 125_000, cacheWrite1h: 200_000, cacheRead: 10_000, output: 500_000 });
+        expect(MODEL_PRICES['claude-haiku-5-5'].longPrompt).toEqual({ input: 500_000, cacheWrite: 625_000, cacheWrite1h: 1_000_000, cacheRead: 50_000, output: 2_500_000, aboveInputTokens: 100_000 });
+        expect(PRICES_READ_ON).toBe('2026-12-31');
+    });
+
+    it('the two newer rows (Phase 10.4) carry their list prices, and no tier moves to them', () => {
+        expect(MODEL_PRICES['claude-opus-5-6']).toEqual(MODEL_PRICES['claude-opus-5-5']);
+        expect(MODEL_PRICES['claude-sonnet-5-6']).toEqual(MODEL_PRICES['claude-sonnet-5-5']);
+        expect(Object.values(TIER_DEFAULTS).map((d) => d.model)).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5']);
+        expect(modelCapabilitiesFor('claude-opus-5-6')).toEqual({ effort: true, structuredOutput: true });
+        expect(modelCapabilitiesFor('claude-sonnet-5-6')).toEqual({ effort: true, structuredOutput: true });
+        // Neither is read as the family before it, nor the family before it as either.
+        expect(modelFamilyOf('claude-opus-5-6')).toBe('claude-opus-5-6');
+        expect(modelFamilyOf('claude-opus-5-5')).toBe('claude-opus-5-5');
+        expect(modelFamilyOf('claude-sonnet-5-6-20261201')).toBe('claude-sonnet-5-6');
+    });
+
+    it('every 1-hour cache write is twice the base input, as the page states', () => {
+        for (const f of MODEL_FAMILIES) {
+            const p = MODEL_PRICES[f];
+            for (const r of p.longPrompt ? [p, p.longPrompt] : [p]) expect([f, r.cacheWrite1h]).toEqual([f, 2 * r.input]);
+        }
     });
 
     it('integer arithmetic, rounded up, never below the bill', () => {
@@ -120,6 +141,16 @@ describe('pricing', () => {
         expect(c).toBe(200 + 2_500_000 + 100_000);
     });
 
+    it('a write the provider reports as 1-hour is priced at the 1-hour rate, the rest at the 5-minute one', () => {
+        const usage = { inputTokens: 0, outputTokens: 0, cacheWriteTokens: 1_000_000, cacheWrite1hTokens: 250_000 };
+        expect(costMicroUsd('claude-sonnet-5-5', usage)).toBe(750_000 * 2.5 + 250_000 * 4);
+        // A 1-hour figure past the total prices the whole write at the dearer rate, never more tokens than were written.
+        expect(costMicroUsd('claude-sonnet-5-5', { ...usage, cacheWrite1hTokens: 5_000_000 })).toBe(4_000_000);
+        expect(costMicroUsd('claude-sonnet-5-5', { ...usage, cacheWrite1hTokens: -3 })).toBe(2_500_000);
+        // Absent, every write is the 5-minute cache's, as before.
+        expect(costMicroUsd('claude-sonnet-5-5', { inputTokens: 0, outputTokens: 0, cacheWriteTokens: 1_000_000 })).toBe(2_500_000);
+    });
+
     it('Haiku 5.5: a prompt over 100 000 tokens pays the long-prompt row for every token', () => {
         const short = costMicroUsd('claude-haiku-5-5', { inputTokens: 100_000, outputTokens: 1_000 });
         const long = costMicroUsd('claude-haiku-5-5', { inputTokens: 100_001, outputTokens: 1_000 });
@@ -136,7 +167,9 @@ describe('pricing', () => {
         for (const f of MODEL_FAMILIES) {
             expect(UNKNOWN_MODEL_PRICE.output).toBeGreaterThanOrEqual(MODEL_PRICES[f].output);
             expect(UNKNOWN_MODEL_PRICE.input).toBeGreaterThanOrEqual(MODEL_PRICES[f].input);
+            expect(UNKNOWN_MODEL_PRICE.cacheWrite1h).toBeGreaterThanOrEqual(MODEL_PRICES[f].cacheWrite1h);
         }
+        expect(UNKNOWN_MODEL_PRICE.cacheWrite1h).toBe(20_000_000);
         expect(UNKNOWN_MODEL_PRICE.output).toBe(50_000_000);
     });
 

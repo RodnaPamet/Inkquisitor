@@ -7,7 +7,7 @@ import { definePrompt } from '@/lib/ai/prompt';
 import { NON_TEXT_FETCH_TOKENS_BOUND, runServerToolLoop, serverTurnWorstCase, webToolDefinitions, type ServerToolLoopInput } from '@/lib/ai/server-tool-loop';
 import { costMicroUsd, webSearchCostMicroUsd, worstCaseCostMicroUsd } from '@/lib/ai/pricing';
 import { WEB_SEARCH_MICRO_USD_PER_REQUEST } from '@/lib/ai/pricing';
-import { AiSpendCeilingError, AiToolUseRefusedError, AiUnavailableError } from '@/lib/ai/errors';
+import { AiOutputInvalidError, AiSpendCeilingError, AiToolUseRefusedError, AiUnavailableError } from '@/lib/ai/errors';
 import { fakeAnthropic, setFakeApiKey, type FakeTurn } from '../../helpers/fake-anthropic';
 import { gatherEvents } from '../../helpers/fake-web';
 import { memoryLedger } from '../../helpers/memory-ai-ledger';
@@ -90,6 +90,27 @@ it('reserves each request’s worst case — every sampling iteration, every rem
     expect(ledger.records[0]).toMatchObject({ outcome: 'CEILING', attempts: 0 });
     const worst = serverTurnWorstCase('claude-sonnet-5-5', { model: 'claude-sonnet-5-5', max_tokens: 2_000, messages: [] }, { searches: 3, fetches: 4, maxContentTokens: 8_000 });
     expect(worst).toBeGreaterThan(3 * WEB_SEARCH_MICRO_USD_PER_REQUEST);
+});
+
+it('records the provider each request went to (Phase 10.4, D76)', async () => {
+    const { ledger, promise } = run([{ kind: 'events', events: gatherEvents({ query: 'falconry training', pages: [PAGE] }) }]);
+    await promise;
+    expect(ledger.records).toHaveLength(1);
+    expect(ledger.records[0]).toMatchObject({ provider: 'anthropic', outputMode: 'server_tools' });
+});
+
+it('a `schema_enforcement_failed` turn is discarded: nothing read or returned, no continuation, its tokens charged (10.4)', async () => {
+    const { api, ledger, promise } = run([
+        { kind: 'events', events: gatherEvents({ query: 'falconry training', pages: [PAGE], stop: 'schema_enforcement_failed' }) },
+        { kind: 'events', events: gatherEvents({ query: 'again', pages: [PAGE] }) },
+    ]);
+    const err = await promise.catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AiOutputInvalidError);
+    expect((err as AiOutputInvalidError).reason).toBe('NO_OUTPUT');
+    expect(api.requests).toHaveLength(1);
+    expect(ledger.records).toHaveLength(1);
+    expect(ledger.records[0]).toMatchObject({ outcome: 'INVALID_OUTPUT', errorCode: 'NO_OUTPUT', webSearchRequests: 1 });
+    expect(ledger.records[0].costMicroUsd).toBeGreaterThanOrEqual(WEB_SEARCH_MICRO_USD_PER_REQUEST);
 });
 
 it('the kill switch refuses before anything is sent', async () => {

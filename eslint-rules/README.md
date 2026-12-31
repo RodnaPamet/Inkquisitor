@@ -25,7 +25,7 @@ the scope eslint-config-next registers its plugins for.
 
 | Rule | Scope (eslint.config.mjs) | Holds |
 | --- | --- | --- |
-| `anthropic-client-single-seam` | `src/**`, except `src/lib/ai/client.ts` | Roadmap rule 3: one file loads `@anthropic-ai/*`. `import type` is allowed. |
+| `anthropic-client-single-seam` | `src/**`, `scripts/**`, `bridges/**`; each provider's file in `src/lib/ai/providers/seams.json` loads its own packages | Roadmap rule 3 (D76): one file per provider loads that provider's SDK (`@anthropic-ai/*` in `src/lib/ai/providers/anthropic.ts`). `import type` is allowed. |
 | `no-raw-prompt-logging` | server code under `src/` (not `src/components/`) | Roadmap rule 4: a log, error-report or audit call carries ids, digests and counts, never author text, a prompt or a completion. |
 | `no-request-derived-public-url` | `src/app/api/**` | A URL handed outside the process comes from `publicBaseUrl()` (APP_URL), never `req.nextUrl.host`. |
 | `no-brand-focus-indicator` | `src/components/**`, `packages/ui/**` | A focus ring reads the accent token, not a brand token. |

@@ -3,7 +3,7 @@
  * required, no optional and no union), its codes the vocabulary's, its raw bounds above what is kept, and each rule read
  * on its own so a malformed one costs only itself.
  */
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import { MOVES_BY_DOMAIN, TIE_CODES } from '@/lib/patterns/vocabulary';
 import {
     ABSTRACT_CITES_PER_STEP_MAX,

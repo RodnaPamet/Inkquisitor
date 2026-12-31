@@ -19,7 +19,7 @@
  * The planner (`./call-plan.ts`) is pure and is handed the worst case as a function, so nothing it imports, nor the
  * validator, the replay or the record gate, loads this module.
  */
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import { costMicroUsd, worstCaseCostMicroUsd } from '@/lib/ai/pricing';
 import { buildModelRequest, inputTokenBound, resolveCall, type AuthorDataBlock } from '@/lib/ai/prompt';
 import { modelForTier } from '@/lib/ai/tiers';

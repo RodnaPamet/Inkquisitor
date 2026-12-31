@@ -4,7 +4,7 @@
  * inside its per-call budget at the interview's own bounds; production drafts only on a real model's record.
  */
 import { buildModelRequest, resolveCall } from '@/lib/ai/prompt';
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import { stubMaterialAnswer } from '@/lib/ai/model-stub';
 import { BOOK_LABEL_MAX, BOOK_LOGLINE_MAX, BOOK_TITLE_MAX } from '@/app-layer/schemas/bible';
 import { STATEMENT_MAX } from '@/lib/sources/schema';

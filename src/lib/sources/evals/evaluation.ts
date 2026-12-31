@@ -39,6 +39,7 @@ import { sanitiseChunkForStorage } from '../storage';
 import { validateFacts, type FactValidation } from '../validate';
 import { factCaseDetail } from './case-detail';
 import { extractionCases, extractionEvalSet, type ExtractionEvalCase } from './eval-set';
+import { RecordGeneratorSchema } from '@/lib/evals/record-generator';
 
 export const EXTRACTION_RECORD_FORMAT = 'inkquisitor-source-facts-evaluation/1';
 export const REFERENCE_EXTRACTOR_ID = 'reference-extractor.1';
@@ -58,7 +59,7 @@ export const ExtractionRecordSchema = z
         set: z.object({ hash: SHA256 }).strict(),
         promptVersion: z.string().min(1).max(200),
         promptHash: SHA256,
-        generator: z.object({ kind: z.enum(['structural', 'model']), id: z.string().min(1).max(128) }).strict(),
+        generator: RecordGeneratorSchema,
         ranAt: z.iso.datetime(),
         answers: z.array(z.object({ caseId: z.string().regex(/^(sf|adv)-\d{2}$/), facts: z.unknown() }).strict()).max(60),
     })

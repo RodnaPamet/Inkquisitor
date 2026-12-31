@@ -15,7 +15,7 @@
 import { z } from 'zod';
 
 import { callStructured as callStructuredCore } from '@/lib/ai/call-structured';
-import { jsonSchemaFor, MAX_OPTIONAL_PARAMETERS, MAX_UNION_PARAMETERS } from '@/lib/ai/client';
+import { jsonSchemaFor, MAX_OPTIONAL_PARAMETERS, MAX_UNION_PARAMETERS } from '@/lib/ai/providers/anthropic';
 import { AiPromptError } from '@/lib/ai/errors';
 import { definePrompt } from '@/lib/ai/prompt';
 import { getTemplate } from '@/lib/bible/templates';

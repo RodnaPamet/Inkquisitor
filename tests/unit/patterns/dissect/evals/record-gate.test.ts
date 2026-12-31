@@ -16,6 +16,7 @@ import { PATTERN_DISSECT_RECORDS, patternDissectGate, patternDissectGateReport, 
 import { patternDissectCases } from '@/lib/patterns/dissect/evals/eval-set';
 import { reachFrom } from '../../../../helpers/client-import-graph';
 import { REPO_ROOT, repoRelative } from '../../../../helpers/repo-files';
+import { HOSTED_VOUCH } from '../../../../helpers/record-generator';
 
 const AT = new Date('2026-12-28T10:15:30Z');
 const isModel = (committedRecord as { generator: { kind: string } }).generator.kind === 'model';
@@ -26,7 +27,7 @@ const passingModel = (): PatternDissectRecord => {
     const answers = JSON.parse(JSON.stringify(r.answers)) as PatternDissectRecord['answers'];
     const first = answers.find((a) => a.caseId === 'pd-01')!.output as { occurrences: { gloss: string }[] };
     first.occurrences[0].gloss = 'Hesk poled the boy across the flood.';
-    return { ...r, generator: { kind: 'model', id: 'evals-run:1' }, answers };
+    return { ...r, generator: { kind: 'model', id: 'evals-run:1', ...HOSTED_VOUCH }, answers };
 };
 const pinOf = (record: unknown) => ({ format: PATTERN_DISSECT_RECORD_FORMAT, hash: `sha256:${createHash('sha256').update(canonicalJsonStringify(record)).digest('hex')}` });
 
@@ -99,7 +100,7 @@ describe('the module', () => {
         const rels = [...reached.keys()].map(repoRelative);
         // The walk is not vacuous: it sees the set, the grader and the run.
         expect(rels).toEqual(expect.arrayContaining(['src/lib/patterns/dissect/evals/eval-set.ts', 'src/lib/patterns/dissect/evals/grade.ts', 'src/lib/patterns/dissect/run.ts']));
-        const forbidden = rels.filter((rel) => /\/dissect\/evals\/gold/.test(rel) || ['src/lib/patterns/dissect/evals/prompt-hash.ts', 'src/lib/ai/prompt-hash.ts', 'src/lib/patterns/dissect/cost.ts', 'src/lib/ai/client.ts'].includes(rel));
+        const forbidden = rels.filter((rel) => /\/dissect\/evals\/gold/.test(rel) || ['src/lib/patterns/dissect/evals/prompt-hash.ts', 'src/lib/ai/prompt-hash.ts', 'src/lib/patterns/dissect/cost.ts', 'src/lib/ai/providers/anthropic.ts'].includes(rel));
         expect(forbidden.map((rel) => `${rel} via ${via(at(rel))}`)).toEqual([]);
     });
 

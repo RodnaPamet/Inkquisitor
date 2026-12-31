@@ -76,6 +76,7 @@ import { bulkEligible } from '../review-rules';
 export { nameKey };
 import type { RefusalCode } from '../vocabulary';
 import { allReconcileCases, reconcileEvalSets, type BehaviourCode, type ReconcileEvalCase } from './eval-set';
+import { RecordGeneratorSchema } from '@/lib/evals/record-generator';
 
 export const RECONCILE_RECORD_FORMAT = 'inkquisitor-reconcile-evaluation/1';
 export const RECORD_KINDS = ['structural', 'model'] as const;
@@ -105,7 +106,7 @@ export const ReconcileRecordSchema = z
         promptVersion: z.string().min(1).max(64),
         /** The reconcile prompt's content hash under that version (`promptContentHash`, Phase 2.H item 7). */
         promptHash: SHA256,
-        generator: z.object({ kind: z.enum(RECORD_KINDS), id: z.string().min(1).max(128) }).strict(),
+        generator: RecordGeneratorSchema,
         ranAt: z.iso.datetime(),
         answers: z
             .array(z.object({ caseId: z.string().regex(/^(en|adv)-\d{2}$/), output: z.unknown() }).strict())

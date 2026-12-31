@@ -20,6 +20,7 @@ import { GAP_RANK_PROMPT, GAP_RANK_PROMPT_VERSION } from '../prompt';
 import { GapRankOutputSchema } from '../schema';
 import { validateGapPicks } from '../validate';
 import { caseBlocks, caseCandidates, gapHuntCases, gapHuntEvalSet, type GapHuntEvalCase } from './eval-set';
+import { RecordGeneratorSchema } from '@/lib/evals/record-generator';
 
 export const GAP_RANK_RECORD_FORMAT = 'inkquisitor-gap-rank-evaluation/1';
 export const REFERENCE_GAP_RANKER_ID = 'reference-gap-ranker.1';
@@ -36,7 +37,7 @@ export const GapRankRecordSchema = z
         set: z.object({ hash: SHA256 }).strict(),
         promptVersion: z.string().min(1).max(200),
         promptHash: SHA256,
-        generator: z.object({ kind: z.enum(['structural', 'model']), id: z.string().min(1).max(128) }).strict(),
+        generator: RecordGeneratorSchema,
         ranAt: z.iso.datetime(),
         answers: z.array(z.object({ caseId: z.string().regex(/^(gh-\d{2}|adv-\d{2})$/), output: z.unknown() }).strict()).max(60),
     })

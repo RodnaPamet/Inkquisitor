@@ -35,7 +35,7 @@
  * (Anthropic's "API and data retention" documentation, read 2026-11-19). So
  * nothing in code can make a call zero-retention. What code can do is (a)
  * refuse to send anything a ZDR arrangement does not cover, which the
- * messages-only middleware in `./client.ts` does (no batches, files, threads,
+ * messages-only middleware in `./providers/anthropic.ts` does (no batches, files, threads,
  * containers, MCP or server tools, no beta header), and (b) refuse to run in
  * production holding a key whose retention nobody has declared.
  *

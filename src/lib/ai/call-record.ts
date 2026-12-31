@@ -13,7 +13,8 @@
  * ── WHAT A RECORD NEVER HOLDS (roadmap rule 4) ──────────────────────────────
  *
  * No prompt, no author text, no model output, no provider message. A record
- * holds ids, the template's id, version and purpose, the tier and the model,
+ * holds ids, the template's id, version and purpose, the tier, the provider
+ * and the model (10.4),
  * counts, money, a duration, an outcome, an error code from a closed list and
  * the guard's rule ids. Every string is code-supplied; the table's CHECKs
  * bound each one's shape.
@@ -23,6 +24,7 @@ import type { OutputMode } from './prompt';
 
 /** How a call asked for its answer: 2.1's two structured modes, or a server-tool turn (2.6). */
 export type RecordedOutputMode = OutputMode | 'server_tools';
+import type { ProviderId } from './providers/types';
 import type { ModelTier } from './tiers';
 
 export interface AiCallRecord {
@@ -34,6 +36,8 @@ export interface AiCallRecord {
     readonly promptId: string;
     readonly promptVersion: string;
     readonly tier: ModelTier;
+    /** The provider the call went to (10.4): the one its run began with. */
+    readonly provider: ProviderId;
     readonly model: string;
     readonly outputMode: RecordedOutputMode | null;
     readonly attempts: number;

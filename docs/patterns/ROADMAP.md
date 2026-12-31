@@ -260,7 +260,7 @@ A reviewed, sparse table of substitution rows, each with a slot map and an integ
 
 - **Rule 1.** Nothing reaches the bible unless the author accepts it. Occurrences are PENDING, and abstracted patterns PROPOSED, until the author decides. Catalogue content is the owner's reviewed data. A PATTERN version names its plan step and pattern pin; D55 amends the rule's wording to say so.
 - **Rule 2.** Every occurrence cites an exact span that code found. A pattern's evidence is a set of engine witnesses over cited occurrences. A structural proposal carries no sentence, and content enters only through answers that reconcile cites. D55 amends the wording.
-- **Rule 3.** Every model call goes through the usecase wrapper and `clientForRun`, offline scripts included, and the engine calls no model.
+- **Rule 3.** Every model call goes through the usecase wrapper and `providerForRun` (`clientForRun` until 10.4, D76), offline scripts included, and the engine calls no model.
 - **Rule 4.**
   - Work text is fenced and guard-scanned.
   - Library text is encrypted, kept only for full members, never logged, and treated as egress per D66.

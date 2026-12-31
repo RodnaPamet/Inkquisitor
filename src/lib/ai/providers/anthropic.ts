@@ -1,18 +1,28 @@
 /**
- * THE ONE PLACE AN ANTHROPIC CLIENT IS BUILT (roadmap rule 3, Phase 2.1).
+ * THE HOSTED PROVIDER: THE ONE FILE THAT LOADS ITS SDK AND NAMES ITS HOST
+ * (roadmap rule 3, Phase 2.1; moved here whole from `src/lib/ai/client.ts` by
+ * subphase 10.4, decision D76).
+ *
+ * Rule 3 as D76 amended it: one file per provider loads that provider's SDK or
+ * speaks to its address, in `src/lib/ai/providers/`, and only `providerForRun`
+ * (`./registry.ts`) hands one out. This is the `anthropic` provider's file
+ * (`PROVIDER_SEAMS` in `./seams.json`): `anthropicProvider` at its foot is the
+ * `ModelProvider` (`./types.ts`) over everything below, and its tables are
+ * `../model-capabilities.ts` and `../pricing.ts`.
  *
  * Lifted from inflect-compliance's `src/lib/agentic/tool-runner/client.ts`
  * (see docs/carve-manifest.md). Inflect chose the client from a tenant's
  * residency terms; Inkquisitor has one route to one provider, so that branch
  * is gone. The workspace header came back in 2.3 (`ANTHROPIC_WORKSPACE_ID`,
- * `./anthropic-workspace.ts`): an organisation-level key, such as the one the
+ * `../anthropic-workspace.ts`): an organisation-level key, such as the one the
  * `Evals` workflow runs on, is refused HTTP 400 without it. What stays is what keeps a call
  * honest: a NEW client per call (nothing cached, so no two calls share an
  * instance), the environment pinned out, and a middleware that lets nothing
  * but a Messages call leave.
  *
- * `eslint.config.mjs` refuses a value import of any `@anthropic-ai/*` package
- * anywhere under `src/` except this file (`local/anthropic-client-single-seam`).
+ * `local/anthropic-client-single-seam` refuses a value import of any
+ * `@anthropic-ai/*` package in every first-party file but this one (it reads
+ * the provider's file and packages from `./seams.json`).
  * With the class importable in one file only, a second construction site
  * cannot exist. Type imports stay allowed. What else this layer needs from the
  * SDK at run time — the JSON schema of an output format and the
@@ -29,7 +39,7 @@
  *   production, no AI_RETENTION_MODE (nor ANTHROPIC_ZDR_CONFIRMED=1)
  *                               RETENTION_MODE_UNDECLARED: decision D5 (amended
  *                               2026-11-19). The start-up check refuses the
- *                               process first (`./config.ts`)
+ *                               process first (`../config.ts`)
  *
  * ── WHAT THE SDK WOULD OTHERWISE TAKE FROM THE ENVIRONMENT ─────────────────
  *
@@ -90,7 +100,7 @@
  *
  * `fetch` replaces the network for tests (the SDK takes a custom fetch, and the
  * middleware still runs in front of it). No production caller passes it. The
- * stubbed model (`AI_MODEL_STUB=1`, Phase 2.4, `./model-stub.ts`) is the same
+ * stubbed model (`AI_MODEL_STUB=1`, Phase 2.4, `../model-stub.ts`) is the same
  * seam taken by configuration, for a local test server: refused in a real
  * production configuration at start-up, and never beside a key.
  */
@@ -101,10 +111,14 @@ import { z } from 'zod';
 import { env } from '@/env';
 import { wholeEnvironment } from '@/lib/edition';
 import { logger } from '@/lib/observability/logger';
-import { anthropicWorkspaceHeaders } from './anthropic-workspace';
-import { aiUnavailableReason, stubModelActive } from './config';
-import { stubLatencyMs, stubMessagesFetchWith } from './model-stub';
-import { AiPromptError, AiRequestRefusedError, type AiUnavailableReason } from './errors';
+import { anthropicWorkspaceHeaders } from '../anthropic-workspace';
+import { aiUnavailableReason, stubModelActive } from '../config';
+import { stubLatencyMs, stubMessagesFetchWith } from '../model-stub';
+import { AiPromptError, AiRequestRefusedError, type AiUnavailableReason } from '../errors';
+import { modelCapabilitiesFor, zdrEligible } from '../model-capabilities';
+import { priceFor } from '../pricing';
+import { inputTokenBound } from '../prompt';
+import type { InspectableRequest, ModelProvider, ProviderErrorKind, RequestShape } from './types';
 
 /** The Messages API's origin. Pinned, so the environment cannot move the traffic. */
 export const ANTHROPIC_API_BASE_URL = 'https://api.anthropic.com';
@@ -211,24 +225,7 @@ export type RequestRefusal =
     | 'CONTENT_BLOCK'
     | 'SERVER_TOOL';
 
-/**
- * What one outbound request carried, as the log records it: the method, the
- * path and the body's top-level member NAMES. Never a value, so no author
- * text, model output or key reaches the log.
- */
-export interface RequestShape {
-    readonly method: string;
-    readonly path: string;
-    /** The JSON body's top-level member names, sorted. Empty when the body is not a JSON object. */
-    readonly bodyKeys: readonly string[];
-}
-
-export interface InspectableRequest {
-    readonly method?: string;
-    readonly url: string;
-    readonly body?: unknown;
-    readonly headers?: Headers | Record<string, string>;
-}
+export type { InspectableRequest, RequestShape } from './types';
 
 function headerOf(headers: InspectableRequest['headers'], name: string): string | null {
     if (!headers) return null;
@@ -414,10 +411,10 @@ export interface ClientOptions {
 /** A new client for one call, or the named reason there is none. Never cached. */
 export function clientForRun(opts: ClientOptions = {}): ClientChoice {
     // One reading of the configuration's refusals, shared with the features'
-    // own pre-checks (`aiUnavailableReason`, `./config.ts`).
+    // own pre-checks (`aiUnavailableReason`, `../config.ts`).
     const refusal = aiUnavailableReason(wholeEnvironment(env));
     if (refusal) return { ok: false, reason: refusal };
-    // The stubbed model (Phase 2.4, `./model-stub.ts`): the same client, the
+    // The stubbed model (Phase 2.4, `../model-stub.ts`): the same client, the
     // same middleware, its fetch in place of the network. Never beside a key.
     const stub = stubModelActive(wholeEnvironment(env));
     const apiKey = stub ? 'stubbed-model-no-key' : env.ANTHROPIC_API_KEY!.trim();
@@ -432,7 +429,7 @@ export function clientForRun(opts: ClientOptions = {}): ClientChoice {
         baseURL: ANTHROPIC_API_BASE_URL,
         // A fresh object per client: no two clients share a headers map. The
         // only header added is the workspace an organisation-level key's
-        // request belongs to, when one is configured (`./anthropic-workspace.ts`).
+        // request belongs to, when one is configured (`../anthropic-workspace.ts`).
         defaultHeaders: anthropicWorkspaceHeaders(env.ANTHROPIC_WORKSPACE_ID),
         webhookKey: null,
         maxRetries: CLIENT_MAX_RETRIES,
@@ -568,12 +565,7 @@ export function jsonSchemaFor(schema: z.ZodType): Record<string, unknown> {
 }
 
 /** What an error thrown by an SDK call was, without reading its message (which may quote the request). */
-export type SdkErrorKind =
-    | { kind: 'aborted' }
-    | { kind: 'connection' }
-    | { kind: 'api'; status: number | null; type: string | null }
-    | { kind: 'refused'; refusal: string }
-    | { kind: 'other' };
+export type SdkErrorKind = ProviderErrorKind;
 
 export function classifySdkError(err: unknown): SdkErrorKind {
     if (err instanceof AiRequestRefusedError) return { kind: 'refused', refusal: err.refusal };
@@ -592,3 +584,30 @@ export function classifySdkError(err: unknown): SdkErrorKind {
     }
     return { kind: 'other' };
 }
+
+/**
+ * THE `anthropic` PROVIDER (10.4): the interface over this file and its tables.
+ * Handed out by `providerForRun` alone. Its server tools are the web search and
+ * web fetch tools (`PERMITTED_SERVER_TOOL_TYPES`), so a web-tools run asking
+ * whether it has server tools is told yes.
+ */
+export const anthropicProvider: ModelProvider = Object.freeze({
+    id: 'anthropic',
+    inspectRequest,
+    capabilities: modelCapabilitiesFor,
+    schemaFor: jsonSchemaFor,
+    countBound: inputTokenBound,
+    price: priceFor,
+    retention: Object.freeze({ zdrEligible }),
+    classifyError: classifySdkError,
+    serverTools: PERMITTED_SERVER_TOOL_TYPES,
+    connect(options) {
+        const serverTools = (options.serverTools ?? []).filter((t): t is PermittedServerToolType =>
+            (PERMITTED_SERVER_TOOL_TYPES as readonly string[]).includes(t),
+        );
+        const choice = clientForRun({ callId: options.callId, fetch: options.fetch, timeoutMs: options.timeoutMs, serverTools });
+        if (!choice.ok) return { ok: false, reason: choice.reason };
+        const client = choice.client;
+        return { ok: true, stream: (request, { signal }) => client.messages.stream(request, { signal }) };
+    },
+} satisfies ModelProvider);

@@ -27,8 +27,20 @@
  *
  * The defaults are the current generation's three models (claude-api skill,
  * model table cached 2026-11-03; pricing read 2026-11-19).
+ *
+ * ── ONE MAP A PROVIDER (subphase 10.4, D76) ─────────────────────────────────
+ *
+ * The tier table is one map per model provider (`PROVIDER_TIER_DEFAULTS`), and
+ * a deployment picks a provider PER TIER, never per prompt (`providerForTier`).
+ * Today every tier names the one provider, `anthropic`, and `TIER_DEFAULTS` is
+ * its map: the request frame (`./prompt-frame.ts`) is that provider's. What a
+ * tier resolves to NOW, provider and model, is `resolvedTier`: what a call
+ * records and what an evaluation record must name to vouch for it
+ * (`src/lib/evals/record-generator.ts`).
  */
 import { env } from '@/env';
+import { isModelId } from './model-id';
+import type { ProviderId } from './providers/types';
 
 export const MODEL_TIERS = ['fast', 'balanced', 'deep'] as const;
 export type ModelTier = (typeof MODEL_TIERS)[number];
@@ -42,11 +54,26 @@ export interface TierDefaults {
     readonly effort: Effort;
 }
 
-export const TIER_DEFAULTS: Readonly<Record<ModelTier, TierDefaults>> = {
-    fast: { model: 'claude-haiku-5-5', maxOutputTokens: 4_096, timeoutMs: 60_000, effort: 'low' },
-    balanced: { model: 'claude-sonnet-5-5', maxOutputTokens: 16_000, timeoutMs: 180_000, effort: 'medium' },
-    deep: { model: 'claude-opus-5-5', maxOutputTokens: 32_000, timeoutMs: 600_000, effort: 'high' },
+/** Each provider's tier map. A `Record`, so a provider without one fails `tsc`. */
+export const PROVIDER_TIER_DEFAULTS: Readonly<Record<ProviderId, Readonly<Record<ModelTier, TierDefaults>>>> = {
+    anthropic: {
+        fast: { model: 'claude-haiku-5-5', maxOutputTokens: 4_096, timeoutMs: 60_000, effort: 'low' },
+        balanced: { model: 'claude-sonnet-5-5', maxOutputTokens: 16_000, timeoutMs: 180_000, effort: 'medium' },
+        deep: { model: 'claude-opus-5-5', maxOutputTokens: 32_000, timeoutMs: 600_000, effort: 'high' },
+    },
 };
+
+/** The hosted provider's map: the one every tier names today, and the request frame's. */
+export const TIER_DEFAULTS: Readonly<Record<ModelTier, TierDefaults>> = PROVIDER_TIER_DEFAULTS.anthropic;
+
+/**
+ * The provider a tier runs on. One for every tier today; a second provider,
+ * and any setting that picks one, is added only by a decision of its own (D76).
+ */
+export function providerForTier(tier: ModelTier): ProviderId {
+    void tier;
+    return 'anthropic';
+}
 
 /** The env variable that overrides each tier's model. */
 export const TIER_MODEL_ENV: Readonly<Record<ModelTier, 'AI_MODEL_FAST' | 'AI_MODEL_BALANCED' | 'AI_MODEL_DEEP'>> = {
@@ -55,15 +82,22 @@ export const TIER_MODEL_ENV: Readonly<Record<ModelTier, 'AI_MODEL_FAST' | 'AI_MO
     deep: 'AI_MODEL_DEEP',
 };
 
-/** A model id as the API spells one: lower-case words, digits, dots and dashes. */
-export const MODEL_ID_PATTERN = /^[a-z0-9][a-z0-9.-]{1,99}$/;
-
 /**
- * The model a tier runs on: the deployment's override, else the default. A
- * malformed override is ignored (with the default used), never sent: the env
- * schema refuses it in a validated process, and this is the second line.
+ * The model a tier runs on: the deployment's override, else its provider's
+ * default. A malformed override is ignored (with the default used), never sent:
+ * the env schema refuses it in a validated process, and this is the second line.
  */
 export function modelForTier(tier: ModelTier): string {
     const configured = env[TIER_MODEL_ENV[tier]]?.trim();
-    return configured && MODEL_ID_PATTERN.test(configured) ? configured : TIER_DEFAULTS[tier].model;
+    return configured && isModelId(configured) ? configured : PROVIDER_TIER_DEFAULTS[providerForTier(tier)][tier].model;
+}
+
+/** What a tier resolves to now: its provider and its model. */
+export interface ResolvedTier {
+    readonly provider: ProviderId;
+    readonly model: string;
+}
+
+export function resolvedTier(tier: ModelTier): ResolvedTier {
+    return { provider: providerForTier(tier), model: modelForTier(tier) };
 }
