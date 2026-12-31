@@ -16,6 +16,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { EVAL_RUN_BUDGET_MAX_USD } from '@/lib/interview/evals/run-evaluations';
+import { midMonthClockEnv } from '../../helpers/mid-month-clock';
 
 const ROOT = path.resolve(__dirname, '../../..');
 const SCRIPT = 'scripts/patterns-dissect.ts';
@@ -25,7 +26,7 @@ function run(args: readonly string[], env: Record<string, string> = {}) {
     const r = spawnSync(process.execPath, [path.join(ROOT, 'node_modules/tsx/dist/cli.mjs'), SCRIPT, ...args], {
         cwd: ROOT,
         encoding: 'utf8',
-        env: { PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: 'test', SKIP_ENV_VALIDATION: '1', LOG_LEVEL: 'silent', ...env } as unknown as NodeJS.ProcessEnv,
+        env: { PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: 'test', SKIP_ENV_VALIDATION: '1', LOG_LEVEL: 'silent', ...midMonthClockEnv(), ...env } as unknown as NodeJS.ProcessEnv,
     });
     return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
