@@ -1390,6 +1390,20 @@ tests/integration/game-study-play.test.ts; tests/unit/game/{play-questions,study
 tests/local/browser/game-study.spec.ts (here, not tests/e2e: the hosted server keeps no evidence)
 ```
 
+Subphase 10.4 (model providers behind one interface; D76) added:
+
+```
+src/lib/ai/providers/        → types (ModelProvider, PROVIDER_IDS), registry (PROVIDER_SEAMS from seams.json, providerForRun: THE way to a
+                               provider), anthropic (what was client.ts: the SDK, its host, the middleware); the ESLint rule and the host
+                               guard read seams.json
+src/lib/ai/model-id.ts       → MODEL_ID_PATTERN: the one shape of a model id (env overrides, the ledger, records, the CHECK)
+prisma/migrations/20261231180000_ai_call_log_provider, …180100_…_checks_validate → AiCallLog.provider (CHECKed, NOT VALID then validated)
+src/lib/evals/record-generator.ts → a record's provider and models; every D11 gate refuses RECORD_FOR_ANOTHER_MODEL for a record not
+                               made on the provider and model each of its tiers would call now (an AI_MODEL_* override included)
+src/lib/ai/pricing.ts        → the 1-hour cache write (cacheWrite1h) priced from usage; model-capabilities.ts: rows a deployment may
+                               name (no tier moves without a record), ZDR_ELIGIBLE false for a model that requires retention
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -4580,8 +4594,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `ReconcileAttention.modelRefused`; a material's 409; the stress test's view; the gap hunt's unranked reason; a
   source's declined passages, each marked read with `SourceChunk.unreadableReason` MODEL_REFUSED and counted from the
   chunks, so the count survives a resume, never retried); a new author-started model surface does the same. THE CEILING: only `src/app-layer/usecases/model-calls.ts` reaches the model-call cores as a
-  value and only the cores name `clientForRun` (`tests/guards/model-calls-pass-the-ledger.test.ts`, relative
-  specifiers resolved), so every call
+  value and only the cores and the registry name `providerForRun` (only `providers/anthropic.ts` names `clientForRun`;
+  `tests/guards/model-calls-pass-the-ledger.test.ts`, relative specifiers resolved), so every call
   meets the workspace's stored ceiling (Free's $2) and every share of it is a fraction resolved under the spend lock.
   PAYMENTS (D48): `past_due` keeps the paid plan; `unpaid` is stored `UNPAID` and is FREE with the subscription KEPT
   (paying its invoice brings the plan back; a new checkout is refused SUBSCRIPTION_ACTIVE, the portal is the way);
