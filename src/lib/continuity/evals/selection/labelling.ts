@@ -20,7 +20,7 @@
 import type { FactPredicate } from '@/lib/sources/vocabulary';
 import { PREDICATE_RELATION } from '../../history-select';
 import { mulberry32 } from './cases';
-import { DETECTION_ARMS, detectionSample, type DetectionArm, type DetectionRecord } from './detection';
+import { DETECTION_ARMS, detectionSample, type DetectionArm, type DetectionRecord, type ShippedArm } from './detection';
 import { labelPairs, unexpectedPairs, type FalseAlarmLabel } from './false-alarms';
 import { shuffled } from './fresh-cases';
 
@@ -229,7 +229,7 @@ export interface RubricComparison {
     /** The pairs the cases plant: each is meant to be a `no`. */
     readonly planted: AnswerCounts;
     /** Every unexpected pair as the run proposed it, by arm: a `yes` is a clear false alarm. */
-    readonly byArm: Readonly<Record<DetectionArm, AnswerCounts & { readonly unsettled: number }>>;
+    readonly byArm: Readonly<Record<ShippedArm, AnswerCounts & { readonly unsettled: number }>>;
 }
 
 export function compareWithRubric(key: readonly LabelKeyEntry[], answers: ReadonlyMap<string, LabelAnswer>): RubricComparison {
@@ -242,7 +242,7 @@ export function compareWithRubric(key: readonly LabelKeyEntry[], answers: Readon
             const times = key.flatMap((p) => p.proposed.filter((x) => x.arm === arm).map(() => answers.get(p.id)));
             return [arm, { ...countAnswers(times), unsettled: times.filter((x) => x === undefined).length }];
         }),
-    ) as Record<DetectionArm, AnswerCounts & { unsettled: number }>;
+    ) as Record<ShippedArm, AnswerCounts & { unsettled: number }>;
     return {
         byRubric,
         matching: settled.filter((p) => RUBRIC_OF[answers.get(p.id)!] === p.rubric).length,

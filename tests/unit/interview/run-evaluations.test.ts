@@ -34,7 +34,7 @@ describe('the command line', () => {
 
     it('names one selection-detection sample, FRESH when none is named, and asks for none unasked', () => {
         const sample = (...argv: string[]) => parseEvalArgs(['--no-packs', ...argv]).selectionDetection;
-        expect([sample(), sample('--selection-detection'), sample('--selection-detection=CLEAN60')]).toEqual([undefined, 'FRESH', 'CLEAN60']);
+        expect([sample(), sample('--selection-detection'), sample('--selection-detection=CLEAN60'), sample('--selection-detection=THIRD')]).toEqual([undefined, 'FRESH', 'CLEAN60', 'THIRD']);
         for (const wrong of ['--selection-detection=', '--selection-detection=clean60', '--selection-detection=constructor']) expect(() => sample(wrong)).toThrow(/--selection-detection/);
     });
 

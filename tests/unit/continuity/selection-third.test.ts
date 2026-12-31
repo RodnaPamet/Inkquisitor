@@ -7,7 +7,8 @@
 import { contentTokens } from '@/lib/interview/text';
 import { allSelectionCases, type PositiveKind, type SelectionCase } from '@/lib/continuity/evals/selection/cases';
 import { labelErrandPair } from '@/lib/continuity/evals/selection/clean-false-alarms';
-import { armFreeCostBound } from '@/lib/continuity/evals/selection/detection-cost';
+import { detectionRecord, targetCall } from '@/lib/continuity/evals/selection/detection';
+import { armFreeCostBound, detectionCost } from '@/lib/continuity/evals/selection/detection-cost';
 import { errandOf, FRESH_ENTRY_SIZES, FRESH_NEW_COUNTS, FRESH_PAIRS, freshCases } from '@/lib/continuity/evals/selection/fresh-cases';
 import { pairedComparison, pairText, type PairedComparison } from '@/lib/continuity/evals/selection/paired';
 import { supplementaryCases } from '@/lib/continuity/evals/selection/supplementary-cases';
@@ -112,6 +113,12 @@ describe('the third holdout', () => {
 });
 
 describe('the paid sample', () => {
+    it('is planned for no arm before the similarities are there, not even for an arm that needs none', async () => {
+        for (const arm of ['NEWEST_FIRST', 'TYPED', 'SEMANTIC'] as const) expect(() => targetCall(paid[0], arm)).toThrow('SEMANTIC_SCORES_MISSING');
+        expect(() => detectionCost(paid)).toThrow('SEMANTIC_SCORES_MISSING');
+        await expect(detectionRecord(null, null, 'THIRD')).rejects.toThrow('SEMANTIC_SCORES_MISSING');
+    });
+
     it('is 42 cases with one or six new facts: five older pairs and one recent pair of each kind, and six clean cases', () => {
         expect(paid.map((c) => c.family).reduce<Record<string, number>>((n, f) => ({ ...n, [f]: (n[f] ?? 0) + 1 }), {})).toEqual({ POSITIVE: 30, IN_WINDOW: 6, CLEAN: 6 });
         for (const c of paid) expect(THIRD_FEW_NEW).toContain(newOf(c).length);

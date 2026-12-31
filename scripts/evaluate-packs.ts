@@ -45,12 +45,16 @@
  *       evaluation-record.json). Re-run after editing the set, the continuity
  *       prompt or its output schema.
  *
- *   npm run packs:evaluate -- --selection-detection[=FRESH|CLEAN60|FIRST] [--no-packs]
+ *   npm run packs:evaluate -- --selection-detection[=FRESH|CLEAN60|THIRD|FIRST] [--no-packs]
  *       also the reasoning roadmap's selection-detection report, on one sample:
  *       does the deep check flag the pairs the typed selector shows (FRESH, the
  *       default), or does the selector raise more false flags over sixty cases
  *       that hold no contradiction (CLEAN60; what passes and what fails was
- *       fixed before the run: clean-false-alarms.ts). Structural: the reference
+ *       fixed before the run: clean-false-alarms.ts), or is picking facts by
+ *       meaning adopted (THIRD: the semantic arm against the typed selector, by
+ *       the rule fixed with its cases, third-rule.ts). THIRD runs only with its
+ *       committed similarities (third-scores.ts), and under a model only while
+ *       the free comparison keeps the rule. Structural: the reference
  *       checker, proving the harness; under `--generator model`, deep calls
  *       whose number and cost are printed first (the Evals workflow's
  *       `selection_detection` input). A model run is refused a budget its
@@ -168,9 +172,14 @@ import { DRAFT_READ_PROMPT_VERSION } from '../src/lib/draft-facts/prompt';
 
 import { CONTINUITY_RECORD_FORMAT, continuityPromptHash, checkContinuityRecord, modelContinuityAnswers, structuralContinuityRecord, type ContinuitySetReport } from '../src/lib/continuity/evals/evaluation';
 import { continuityEvalSet } from '../src/lib/continuity/evals/eval-set';
-import { checkDetectionRecord, detectionRecord, detectionSpend, DETECTION_SAMPLES, pairedDetection, type DetectionRecord, type DetectionSampleName, type DetectionSpend, type ShownDetected } from '../src/lib/continuity/evals/selection/detection';
-import { detectionCost } from '../src/lib/continuity/evals/selection/detection-cost';
+import { checkDetectionRecord, detectionRecord, detectionSpend, DETECTION_SAMPLES, pairedDetection, semanticPair, type ArmPair, type DetectionRecord, type DetectionSampleName, type DetectionSpend, type ShownDetected } from '../src/lib/continuity/evals/selection/detection';
+import { armFreeCostBound, detectionCost } from '../src/lib/continuity/evals/selection/detection-cost';
 import { cleanReport, type CleanVerdict } from '../src/lib/continuity/evals/selection/clean-false-alarms';
+import type { SemanticScores } from '../src/lib/continuity/evals/selection/semantic';
+import { thirdCases } from '../src/lib/continuity/evals/selection/third-cases';
+import { recentPairs, thirdReport } from '../src/lib/continuity/evals/selection/third-report';
+import { thirdPreCheck, type ConditionState } from '../src/lib/continuity/evals/selection/third-rule';
+import { readThirdScores, thirdRunPair } from '../src/lib/continuity/evals/selection/third-scores';
 import { falseAlarmReport, labelPairs, plantedRecall, unexpectedPairs } from '../src/lib/continuity/evals/selection/false-alarms';
 import { CONTINUITY_PROMPT_VERSION } from '../src/lib/continuity/prompt';
 
@@ -267,15 +276,16 @@ async function runContinuityEvaluation(checker: FactExtractor | null, modelId: s
  * The reasoning roadmap's selection-detection report: the record (raw answers) written to `file`, then replayed. A
  * report, never a gate: it never changes the run's exit status.
  */
-async function runSelectionDetection(checker: FactExtractor | null, modelId: string | null, name: DetectionSampleName, file: string): Promise<string> {
+async function runSelectionDetection(checker: FactExtractor | null, modelId: string | null, name: DetectionSampleName, file: string, scores: SemanticScores | null): Promise<string> {
     mkdirSync(path.dirname(file), { recursive: true });
     const save = (r: DetectionRecord) => writeFileSync(file, JSON.stringify(r, null, 2) + '\n');
     // Written after every case: a run that is cut short has been paid for.
-    const record = await detectionRecord(checker, modelId, name, new Date(), save);
+    const record = await detectionRecord(checker, modelId, name, new Date(), save, scores);
     save(record);
-    const check = checkDetectionRecord(record);
+    const check = checkDetectionRecord(record, scores);
     if (!check.ok) return `${check.reason}: ${check.detail}`;
     if (check.sample === 'CLEAN60') return cleanLine(record);
+    if (check.sample === 'THIRD') return thirdLine(record, semanticPair(scores!));
     const pct = (x: number | null) => (x === null ? 'not assessed' : `${(x * 100).toFixed(0)}%`);
     // The unexpected pairs labelled by the fixed rubric (false-alarms.ts): REAL contradictions the filler planted,
     // ARGUABLE ones, and COMPATIBLE pairs — the only clear false alarms — so "unexpected" is read as a bound.
@@ -316,6 +326,34 @@ function cleanLine(record: DetectionRecord): string {
     const { difference, interval } = r.clear;
     const arms = r.arms.map((a) => `${a.arm}: ${a.answered} calls answered${a.failed > 0 ? `, ${a.failed} NOT` : ''}, ${a.clear} clear false alarms in ${a.clearCases} cases (the share of such cases could still be up to ${(a.highestShare * 100).toFixed(0)}%), ${a.arguable} of ${a.arguableHeld} questionable pairs proposed`);
     return `${r.arms.some((a) => a.failed > 0) ? 'INCOMPLETE, some calls gave no answer: ' : ''}sample CLEAN60: ${record.generator.kind === 'model' ? CLEAN_VERDICTS[r.verdict] : 'NO VERDICT, no model was asked'}; ${r.compared} cases compared of the ${r.differing} whose two calls hold different facts, of ${r.cases}; TYPED minus NEWEST_FIRST, clear false alarms a case: ${difference === null || interval === null ? 'not assessed' : `${difference.toFixed(2)}, 95% interval over cases ${interval[0].toFixed(2)} to ${interval[1].toFixed(2)}`}; flagged by TYPED alone in ${r.clear.onlyA} cases, by NEWEST_FIRST alone in ${r.clear.onlyB}; ${arms.join('; ')}; the run: ${spend ? `${spend.tokensUsed} tokens, $${(spend.costMicroUsd / 1_000_000).toFixed(4)} in ${spend.calls} calls` : 'its spend not recorded'}`;
+}
+
+const CONDITION_STATES: Readonly<Record<ConditionState, string>> = { HOLDS: 'holds', DOES_NOT_HOLD: 'does not hold', NOT_SETTLED: 'not settled' };
+
+/** The THIRD sample's report: the verdict by the rule fixed with its cases, each condition with what it rests on. */
+function thirdLine(record: DetectionRecord, pair: ArmPair): string {
+    const sample = DETECTION_SAMPLES.THIRD();
+    const r = thirdReport(record.answers, sample, pair, recentPairs(thirdCases(), pair.scores!));
+    const spend = detectionSpend(record.answers, sample, pair);
+    const over = (c: typeof r.detected) => (c.difference === null || c.interval === null ? 'not assessed' : `${c.difference.toFixed(2)}, 95% interval ${c.interval[0].toFixed(2)} to ${c.interval[1].toFixed(2)}, over ${c.cases} cases`);
+    const arms = r.arms.map((a) => `${a.arm}: ${a.calls} calls answered${a.failed > 0 ? `, ${a.failed} NOT` : ''}, ${a.shown}/${a.expected} pairs shown, ${a.detected} found (older ${a.byFamily.POSITIVE.detected}/${a.byFamily.POSITIVE.shown}, recent ${a.byFamily.IN_WINDOW.detected}/${a.byFamily.IN_WINDOW.shown})`);
+    const flags = r.clean.arms.map((a) => `${a.arm} ${a.clear} in ${a.clearCases} cases`);
+    return [
+        `${r.arms.some((a) => a.failed > 0) ? 'INCOMPLETE, some calls gave no answer: ' : ''}sample THIRD: ${record.generator.kind === 'model' ? (r.verdict.verdict === 'ADOPT' ? 'ADOPT, all three conditions hold' : 'NOT adopted, not all three conditions hold') : 'NO VERDICT, no model was asked'}`,
+        `more contradictions found: ${CONDITION_STATES[r.verdict.moreFound]} (SEMANTIC minus TYPED ${over(r.detected)}; found by SEMANTIC alone ${r.detected.onlyA}, by TYPED alone ${r.detected.onlyB})`,
+        `at most 1 more recent pair lost in 30: ${CONDITION_STATES[r.verdict.recentKept]} (shown of ${r.recent.cases} in the free comparison: TYPED ${r.recent.typed}, SEMANTIC ${r.recent.semantic})`,
+        `no more false alarms: ${CONDITION_STATES[r.verdict.noMoreFalse]} (SEMANTIC minus TYPED ${over(r.clean.clear)}; clear false alarms ${flags.join(', ')})`,
+        ...arms,
+        `the run: ${spend ? `${spend.tokensUsed} tokens, $${(spend.costMicroUsd / 1_000_000).toFixed(4)} in ${spend.calls} calls` : 'its spend not recorded'}`,
+    ].join('; ');
+}
+
+/** What a THIRD run selects by. Without it nothing is asked of any arm: the most it could cost is said, and the run ends here. */
+function thirdScoresOrFail(): SemanticScores {
+    const most = armFreeCostBound(DETECTION_SAMPLES.THIRD(), 2);
+    out(`Selection detection on THIRD: at most ${most.calls} deep calls and ${usd(most.needed)}, whatever its arms send.`);
+    const run = thirdRunPair(readThirdScores());
+    return 'pair' in run ? run.pair.scores : fail(`the THIRD sample cannot run: ${run.refusal}. Nothing was sent`, 2);
 }
 
 /** Where the structural materials record is written (beside the set), relative to the repository. */
@@ -592,7 +630,12 @@ async function main(): Promise<void> {
     }
 
     const startedAt = new Date();
-    const detection = args.selectionDetection ? detectionCost(DETECTION_SAMPLES[args.selectionDetection]()) : null;
+    const thirdScores = args.selectionDetection === 'THIRD' ? thirdScoresOrFail() : null;
+    if (thirdScores && args.generator === 'model') {
+        const recent = recentPairs(thirdCases(), thirdScores);
+        if (thirdPreCheck(recent) === 'STOP') fail(`the semantic arm shows ${recent.semantic} of ${recent.cases} recent pairs and the live selector ${recent.typed}: its rule is broken already (third-rule.ts). Nothing was sent`, 2);
+    }
+    const detection = args.selectionDetection ? detectionCost(DETECTION_SAMPLES[args.selectionDetection](), undefined, thirdScores ? semanticPair(thirdScores) : undefined) : null;
     if (detection) out(`Selection detection on ${args.selectionDetection}: ${detection.calls} deep calls; about ${usd(detection.expected)}, at most ${usd(detection.firstAttempts)} with no call repaired, ${usd(detection.worst)} with every call repaired; the budget is a hard stop, and the least one accepted is ${usd(detection.needed)}.`);
     // Phase 8.1 (D88): the story pattern run's calls and its at-most, printed before anything is provisioned or sent.
     const patternCost = args.patterns ? patternEvalCost() : null;
@@ -660,7 +703,7 @@ async function main(): Promise<void> {
             continuity = await runContinuityEvaluation(model?.continuityChecker ?? null, model?.continuityCheckerId ?? null, file);
         }
         const selectionDetection = args.selectionDetection
-            ? await runSelectionDetection(model ? checkerWithinRunMonth(model.continuityChecker, new Date()) : null, model?.continuityCheckerId ?? null, args.selectionDetection, path.join(path.resolve(args.out ?? 'evals-out'), 'selection-detection', 'evaluation-record.json'))
+            ? await runSelectionDetection(model ? checkerWithinRunMonth(model.continuityChecker, new Date()) : null, model?.continuityCheckerId ?? null, args.selectionDetection, path.join(path.resolve(args.out ?? 'evals-out'), 'selection-detection', 'evaluation-record.json'), thirdScores)
             : null;
         const bookLevel = args.bookLevel ? await runBookLevelEvaluations(model, args.out ? path.resolve(args.out) : null) : null;
         let questionOrder = null;

@@ -44,7 +44,8 @@
  *                            also run the reasoning roadmap's selection-detection report: the
  *                            deep check over the call each arm (newest-first, typed selector)
  *                            shows, for the cases of SAMPLE (`DETECTION_SAMPLES`; FRESH when none
- *                            is named, CLEAN60 the false flags on sixty clean cases);
+ *                            is named, CLEAN60 the false flags on sixty clean cases, THIRD the
+ *                            semantic arm against the typed selector, by the rule in third-rule.ts);
  *                            DIR/selection-detection/ under --out, else evals-out/. A report,
  *                            never a gate.
  *   --bible-facts            also run bible fact extraction's set (Phase 4.1):

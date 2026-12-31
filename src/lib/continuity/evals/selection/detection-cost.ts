@@ -19,7 +19,7 @@ import { CONTINUITY_MAX_OUTPUT_TOKENS, CONTINUITY_PROMPT } from '../../prompt';
 import { CONTINUITY_FACTS_PER_CALL_MAX } from '../../vocabulary';
 import { callBlocks } from './call-lines';
 import type { SelectionCase, SelectionFact } from './cases';
-import { detectionCalls } from './detection';
+import { detectionCalls, SHIPPED_PAIR, type ArmPair } from './detection';
 
 export interface DetectionCost {
     readonly calls: number;
@@ -63,6 +63,6 @@ export function armFreeCostBound(sample: readonly SelectionCase[], callsPerCase:
     );
 }
 
-export function detectionCost(sample: readonly SelectionCase[], model: string = modelForTier(CONTINUITY_PROMPT.tier)): DetectionCost {
-    return costOf(detectionCalls(sample).map(callBlocks), model);
+export function detectionCost(sample: readonly SelectionCase[], model: string = modelForTier(CONTINUITY_PROMPT.tier), pair: ArmPair = SHIPPED_PAIR): DetectionCost {
+    return costOf(detectionCalls(sample, pair).map(callBlocks), model);
 }
