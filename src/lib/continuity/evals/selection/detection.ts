@@ -374,6 +374,29 @@ export function pairedDetection(answers: DetectionRecord['answers'], sample: rea
     };
 }
 
+export type DetectedOutcome = 'MORE' | 'FEWER' | 'NOT_SETTLED';
+
+/**
+ * What the detected pairs settle, by the rule fixed before the FRESH run (docs/reasoning/ROADMAP.md, "How the FRESH run
+ * will be read"): MORE when the whole interval is above zero, FEWER when it is below, NOT_SETTLED otherwise. A run with
+ * calls that got no answer is settled only if the outcome stands with every case not answered in both arms counted
+ * against TYPED (found by NEWEST_FIRST, missed by TYPED), and every IN_WINDOW case was answered in both: a run that is
+ * cut short has asked the POSITIVE cases, where TYPED leads, and not yet the recent ones, where it can only lose.
+ */
+export function detectedOutcome(answers: DetectionRecord['answers'], sample: readonly SelectionCase[]): { outcome: DetectedOutcome; missing: number; recentMissing: number; asRead: PairedComparison; atWorst: PairedComparison } {
+    const arms = gradeDetection(answers, sample);
+    const of = (arm: DetectionArm) => new Map(arms.find((a) => a.arm === arm)!.perCase.map((p) => [p.id, p.detected] as const));
+    const [typed, newest] = [of('TYPED'), of('NEWEST_FIRST')];
+    const expecting = sample.filter((c) => c.expect.length > 0);
+    const missing = expecting.filter((c) => !typed.has(c.id) || !newest.has(c.id));
+    const lost = new Set(missing.map((c) => c.id));
+    const asRead = pairedDetection(answers, sample).detected;
+    const atWorst = pairedComparison(expecting.map((c) => ({ cluster: c.id, a: lost.has(c.id) ? 0 : typed.get(c.id)!, b: lost.has(c.id) ? c.expect.length : newest.get(c.id)!, of: c.expect.length })));
+    const recentMissing = missing.filter((c) => c.family === 'IN_WINDOW').length;
+    const read = (x: PairedComparison): DetectedOutcome => (x.interval === null ? 'NOT_SETTLED' : x.interval[0] > 0 ? 'MORE' : x.interval[1] < 0 ? 'FEWER' : 'NOT_SETTLED');
+    return { outcome: recentMissing === 0 && read(asRead) === read(atWorst) ? read(asRead) : 'NOT_SETTLED', missing: missing.length, recentMissing, asRead, atWorst };
+}
+
 export type DetectionRecordCheck =
     | { ok: true; sample: DetectionSampleName; arms: ArmDetection[] }
     | { ok: false; reason: 'MALFORMED' | 'SAMPLE_CHANGED' | 'PROMPT_CHANGED'; detail: string };
