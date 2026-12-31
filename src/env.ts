@@ -60,6 +60,7 @@ export const env = createEnv({
         EMAILS: process.env.EMAILS,
         PROSE_REVIEW: process.env.PROSE_REVIEW,
         GAME: process.env.GAME,
+        PATTERNS: process.env.PATTERNS,
         DATA_ENCRYPTION_KEY: process.env.DATA_ENCRYPTION_KEY,
         LOG_LEVEL: process.env.LOG_LEVEL,
         OTEL_ENABLED: process.env.OTEL_ENABLED,

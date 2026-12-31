@@ -12,7 +12,7 @@ beside the new fact it matters to? The deep check is the model pass that judges 
 (`src/lib/continuity/rules.ts` header). When this was asked it saw a subject's NEWEST 100 facts (`night-plan.ts`), two
 calls a night.
 
-## Now (25 December 2026)
+## Now (31 December 2026)
 
 - **What runs.** The nightly check reads a book's facts newest-first by arrival. An entry too large for one call is chosen by
   the typed selector, in the code since 18 December and corrected on 24 December. The first app image that holds it was
@@ -20,12 +20,14 @@ calls a night.
 - **What it is worth.** On a fresh holdout it shows 36 of 60 seeded pairs, against 0 for newest-first and 25 for plain word
   overlap, and loses 7 of the 30 pairs newest-first keeps ("The fresh holdout"). In the one run with a real model, 25 of 40
   seeded contradictions were found end to end, against 9.
+- **Search by meaning, measured beside it.** On the same holdout, filling the rest of a call by similarity shows 47 of the 60, and
+  leaves out twice as many of the recent facts newest-first would send. It is a benchmark arm, not promoted under the plan's rule, and no model has read what it chooses.
 - **False flags.** On 60 invented entries with nothing to find, neither way of choosing facts raised one ("The run over 60 clean cases").
 - **What is not known.** How often a real entry is too large; whether the check raises more false flags on a real book; what authors
   make of a pair. No real book has been read.
 - **Is the plan complete? No.** Of the ten steps in the register, five pass (I0, I1, I4, the fact-loss fix and the `reach` port),
-  the owner replaced one (I3), and four are
-  blocked: I2, I5, the model run and the decision to stay live. The last two sections say what was replaced, and what each
+  the owner replaced one (I3), three are
+  blocked (I5, the model run and the decision to stay live), and one is measured and waits for the owner (I2). The last two sections say what was replaced, and what each
   open thing waits for. The register is [Review.csv](Review.csv).
 
 Below, what was measured comes first, then what was found wrong and repaired, then what is left.
@@ -398,13 +400,45 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
   120 cases, or as many embeddings, in 405 requests, if none were stored. Against the typed selector it is 16 more pairs
   for 4,885 more facts displaced, about 305 a pair.
 
-  **It has not been run on the fresh holdout.** `npm run continuity:embeddings` makes the similarities against a TEI, and with `--check` says whether the
-  committed ones can be made again. **They can:** on 25 December 2026, against the pinned amd64 image and model revision, all 38,994
-  scores came out equal to the committed ones. (It embeds the same 5,474 statements the
-  committed fixture names, 229,448 characters in 86 requests.) For the fresh set, `… --fresh --out <file>` makes them
-  (110,210 statements, 6.7 million characters, 1,723 requests) and `npm run continuity:selection -- --fresh --scores <file>`
-  prints the arm beside the others. Both were tried end to end with a stand-in service, whose figures mean nothing and are
-  not kept.
+  **On the fresh holdout it shows more pairs than any other arm (run once, 31 December 2026).** The similarities were made with
+  the production model over 25 and 26 December (`tests/fixtures/selection-semantic/fresh-scores.json`, held to the cases by
+  `selection-semantic-fresh.test.ts`). The other arms had used the set since 24 December; this arm was written before the set
+  was, and nothing was tuned on it. One generator made every case.
+
+  | Arm | Older pairs shown | Recent pairs kept | Facts displaced | Semantic arm ahead by (95%, over books) |
+  |---|---|---|---|---|
+  | Newest-first | 0 / 60 | 30 / 30 | 0 | 47 to 0: +0.78 (0.67 to 0.88) |
+  | Same predicate | 12 / 60 | 18 / 30 | 2,851 | 36 to 1: +0.58 (0.45 to 0.72) |
+  | Word overlap | 25 / 60 | 13 / 30 | 6,276 | 23 to 1: +0.37 (0.23 to 0.50) |
+  | Word overlap, the entry's name left out | 18 / 60 | 13 / 30 | 5,009 | 29 to 0: +0.48 (0.37 to 0.62) |
+  | Typed selector (live) | 36 / 60 | 23 / 30 | 3,271 | 11 to 0: +0.18 (0.10 to 0.28) |
+  | **Semantic** | **47 / 60** | 22 / 30 | 6,717 | |
+  | Its control, the similarities shuffled (20 seeds) | 38–43 / 60 | 17–20 / 30 | 6,656–6,732 | |
+
+  - **Where it helps.** ABILITY 7 of ten (the typed selector 4), TRAIT 10 (7), PARAPHRASE 3 (0), SECRET 8 (7), POSSESSION 9 (8).
+    With one new fact it shows 15 of 15 pairs (the typed selector 7, word overlap 14), and with six new facts 12 of 15 (9 and 6).
+    With 25 or 60 its calls are the typed selector's: the new facts and their witnesses take every place, in all 58 of those cases.
+  - **What is similarity's own.** Part of the gain. The control keeps what the typed selector placed and fills the rest in no useful
+    order, and it already shows 38 to 43. So of the 11 pairs more than the typed selector, 2 to 7 come with any order that is not
+    newest-first, and 4 to 9 with what the similarities say.
+  - **What it costs.** Every arm sends as many facts. This one displaces twice as many of the recent facts newest-first would have
+    sent (313 more for each extra pair), loses one more recent pair, and reads 104,910 stored vectors for 322 oversized
+    entries, or makes as many embeddings in 1,803 requests.
+
+  **Does this change the rule's answer? No, though its first half was a weak test here.** I2.3 judges on development, where word
+  overlap already shows 30 of 30, so no arm could gain anything there. On the fresh set the arm shows 22 more pairs than overlap
+  and 11 more than the live selector. It would still fail the rule's other half, "equal or lower cost": it displaces 441 more facts
+  than overlap and 3,446 more than the live selector, and it needs the vectors. A rule is not rewritten after its result is known, so the
+  arm stays **not promoted**. Whether to go on with it is the owner's decision. Before it could be the live order it would need a
+  model run (no model has read what it chooses, and more pairs shown is not more contradictions found) and another unseen
+  holdout.
+
+  **The similarities can be made again.** `npm run continuity:embeddings` makes them against a TEI, and `--check` compares: on
+  25 December 2026, against the pinned amd64 image and model revision, all 38,994 scores of the first set came out equal to the
+  committed ones (5,474 statements, 229,448 characters, 86 requests). The fresh set (`-- --fresh --out <file>`: 110,210
+  statements, 6.7 million characters, 1,723 requests) was made once, in about three and a half hours on two processors, and has
+  not been made twice. It needs more than 1.5 GB of memory; it was given 4 GB. `npm run continuity:selection -- --fresh --scores
+  tests/fixtures/selection-semantic/fresh-scores.json` prints the arm beside the others.
 
   **Without usable vectors the arm is the typed selector, fact for fact** (tested over the 120 holdout cases): another
   model, size, prefix or revision, no row, a short row, or one older fact with no vector. A sentence and its negation
@@ -415,8 +449,7 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
 
   The cost is older context: the arm displaces far more of the facts newest-first would
   have sent, which this benchmark does not grade. The cases are synthetic, so a seeded witness may be closer to its new
-  fact than real prose would be. No model call was made. Making it the live order would need the fresh holdout first, and an
-  owner decision against the rule above. See `docs/implementation-notes/2026-12-22-I2-semantic-arm.md`.
+  fact than real prose would be. No model call was made. See `docs/implementation-notes/2026-12-22-I2-semantic-arm.md`.
 - **I3 shadow mode — superseded: the selector is LIVE (owner decision 2026-12-18).** The shadow switch
   (`CONTINUITY_SELECTOR_SHADOW`, `shadow-plan.ts`, `metrics.shadow`) is removed. The nightly check passes
   `selectHistory` to `planNight` as `selectOversized`, so an oversized subject's call holds the pass's new facts, the
@@ -633,7 +666,7 @@ have the same ids ([Review.csv](Review.csv)); the designs are the three notes of
 | K3.3 | The report hid that no POSSESSION pair was detected, and blamed selection for the lower rate | Fixed: reported by kind and family. The fresh set puts such pairs in story order. Open: no model has been asked about them | K3 |
 | K3.4 | "No clear false alarm" was reported without saying how many planted contradictions the model had left out | Fixed: counted beside it (16 and 15 of 41) | K3 |
 | K3.5 | The holdout was called disjoint from development; for three of six kinds it is not | Corrected, the counts held by a test. The fresh holdout shares no content word with it | K3 |
-| K3.6 | The I2 control's "most of the gain" depends on the size of the fixtures' entries, unsaid | Corrected, the sizes held by a test. The fresh holdout has entries of up to 1,500 facts; the semantic arm has not been run on it | K3 |
+| K3.6 | The I2 control's "most of the gain" depends on the size of the fixtures' entries, unsaid | Corrected, the sizes held by a test. The fresh holdout has entries of up to 1,500 facts; there the control shows 38 to 43 of 60 and the arm 47 | K3 |
 | K3.7 | The detection figures belong to an earlier prompt, and nothing said so | Corrected; a test fails when a newer record lands. Open: not re-measured | K3 |
 | K3.8 | The deployment files say the embedding service refuses a batch bound under 8,192; it had started with 1,024, and been killed with 8,192, in I2's own run | Measured on 25 December 2026, on the amd64 image: as written, the VM's file could not have started (killed while warming up at TEI's own default, with 3 GB), nor the Mac's 8,192 with 2, 3 or 7 GB. Now `3072` at 3 GB on the VM (peak 2.5 GB) and `2560` at 2,304 MB on the Mac (2.2 GB): [deployment.md](../deployment.md), "Memory". Open: the Mac Mini's arm64 image, before the first deployment there. A bound must stay above a source passage (about 2,000 estimated tokens, the prefix and a margin), or the end of many passages is silently left out of vector search; `1024` is a last resort | K3 |
 | K3.9 | This page still described the pipeline before the fixes in the present tense | Corrected | K3 |
@@ -710,7 +743,7 @@ the two readers and the fiction editor, with their instructions ("What the reade
 | A resolution shown with the facts it explains | The owner's decision |
 | Whether the model flags what the fresh sample shows, on today's prompt: a paid Evals run (`selection_detection`, 101 deep calls) | The owner did not name this run. About $42 of the $50 is left, and the run is priced at about $9. Whether it may pay for it is theirs to say |
 | The 75 holdout cases and two arms no model has seen | The same, and a wider run prepared first |
-| The semantic arm on the fresh holdout | Its similarities, made with the production model |
+| Whether to go on with the semantic arm, which beats the live selector on the fresh holdout and fails the plan's rule on development | The owner's decision, then another holdout and a paid model run |
 | The embedding service's memory on the Mac Mini (K3.8); measured on the amd64 image alone | The Mac Mini: its arm64 image cannot run here. Before the first deployment there |
 | Labels for the pairs the model proposed | People: two readers, who do not see each other's labels. Their sheets are ready |
 | The twelve pairs of the predicate relation, read | A person who edits fiction. The sheet is ready |

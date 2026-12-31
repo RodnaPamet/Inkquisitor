@@ -100,6 +100,7 @@ import { checkRephraseRecord, evaluateRephrase, type RephraseRecordKind } from '
 import { lineCitationProblem } from '@/lib/patterns/line-citations';
 import { writtenAt } from '@/lib/patterns/evals/record-time';
 import { PATTERN_EVAL_DEADLINE_MINUTES, PATTERN_EVAL_DISPATCH_BUDGET_USD, type PatternEvalCost } from '@/lib/patterns/evals/run-cost';
+import { patternRunStopAt } from '@/lib/patterns/evals/run-month';
 import { checkPatternDissectRecord, modelPatternDissectAnswers, PATTERN_DISSECT_RECORD_FORMAT, structuralPatternDissectRecord, type PatternDissectRecord } from '@/lib/patterns/dissect/evals/evaluation';
 import { patternDissectCases, patternDissectEvalSet } from '@/lib/patterns/dissect/evals/eval-set';
 import { patternDissectPromptHash } from '@/lib/patterns/dissect/evals/prompt-hash';
@@ -561,22 +562,8 @@ export function deadlineExtractor(inner: FactExtractor, ids: readonly string[], 
     };
 }
 
-/** The first instant of the UTC month after the one `at` is in: past it a run's calls are no longer held to its month. */
-export function nextUtcMonthStart(at: Date): number {
-    return Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1);
-}
-
-/**
- * The refusal of a story pattern model run that could still be sending when its UTC month ends, or null. Its calls are
- * held to the month it starts in (`checkerWithinRunMonth`), so every call asked for after midnight would be refused and
- * the records the earlier calls were paid towards would fall below their bars: the run's whole deadline must fit in the
- * month. Asked before anything is provisioned (`scripts/evaluate-packs.ts`).
- */
-export function patternRunMonthRefusal(startedAt: Date, minutes: number = PATTERN_EVAL_DEADLINE_MINUTES): string | null {
-    const end = nextUtcMonthStart(startedAt);
-    if (startedAt.getTime() + minutes * 60_000 < end) return null;
-    return `this story pattern run could still be sending when the UTC month ends (it may send for ${minutes} minutes, and its calls are held to the month it starts in): start it at ${new Date(end).toISOString().slice(0, 16)} UTC or later. Nothing was sent`;
-}
+// The month rule lives in its own module, which the offline catalogue reading (scripts/patterns-dissect.ts) reads too.
+export { nextUtcMonthStart, patternRunMonthRefusal } from '@/lib/patterns/evals/run-month';
 
 /** The lines of a record's text that the D53 guard's words rule would refuse, were the record committed. */
 export function d53WordsRuleHits(text: string): number {
@@ -610,7 +597,7 @@ export async function runPatternEvaluation(
     opts: { readonly outRoot: string | null; readonly startedAt: number; readonly now?: () => number; readonly deadlineMinutes?: number; readonly ranAt?: Date },
 ): Promise<PatternEvaluationResult> {
     const now = opts.now ?? Date.now;
-    const deadline = Math.min(opts.startedAt + (opts.deadlineMinutes ?? PATTERN_EVAL_DEADLINE_MINUTES) * 60_000, nextUtcMonthStart(new Date(opts.startedAt)));
+    const deadline = patternRunStopAt(opts.startedAt, opts.deadlineMinutes ?? PATTERN_EVAL_DEADLINE_MINUTES);
     const ranAt = opts.ranAt ?? new Date();
     const out = opts.outRoot;
     const reportRoot = path.join(out ?? path.resolve('evals-out'), 'patterns');
