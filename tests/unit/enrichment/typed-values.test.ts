@@ -32,7 +32,7 @@ describe('figuresIn', () => {
         expect(figuresIn('at least five keys').map((f) => [f.hedged, f.leastOnly])).toEqual([[true, true]]);
     });
 
-    it('a correction takes back what came before it, and only when a figure follows', () => {
+    it('a correction takes back what came before it when a figure follows; a bare “No” takes it back alone', () => {
         expect(figuresIn('Three. No, four.').map((f) => [f.value, f.takenBack])).toEqual([
             [3, true],
             [4, false],
@@ -41,9 +41,42 @@ describe('figuresIn', () => {
             [10, true],
             [12, false],
         ]);
-        // "No more than five" is a bound, never a correction; a trailing "no" takes nothing back.
+        // "No more than five" is a bound, never a correction; "No checkpoints" corrects nothing.
         expect(figuresIn('No more than five.').map((f) => f.takenBack)).toEqual([false]);
-        expect(figuresIn('Four. No.').map((f) => f.takenBack)).toEqual([false]);
+        expect(figuresIn('Five lives. No checkpoints.').map((f) => f.takenBack)).toEqual([false]);
+        // A bare "No" after a figure takes it back with nothing in its place: "Four. No." states nothing.
+        expect(figuresIn('Four. No.').map((f) => f.takenBack)).toEqual([true]);
+        expect(figuresIn('Five, no?').map((f) => f.takenBack)).toEqual([true]);
+        expect(figuresIn('No. The level has three exits.').map((f) => f.takenBack)).toEqual([false]);
+    });
+
+    it('a figure its own clause denies is not stated, and one asked with a question mark is hedged', () => {
+        expect(figuresIn('Five, not ten.').map((f) => [f.value, f.hedged])).toEqual([
+            [5, false],
+            [10, true],
+        ]);
+        for (const text of ['Never five.', 'It can’t be three.', 'Instead of five.', 'Not twelve.', 'Three?', 'I’m not sure, three?']) {
+            expect([text, figuresIn(text).every((f) => f.hedged)]).toEqual([text, true]);
+        }
+        // A need is no denial: "without three keys" states three.
+        expect(figuresIn('You can’t open it without three keys.').map((f) => [f.value, f.hedged])).toEqual([[3, false]]);
+        expect(figureVerdict(10, 'count', ['Five, not ten.'])).toBe('NUMBER_NOT_STATED');
+        expect(figureVerdict(5, 'count', ['Five, not ten.'])).toBe('STATED');
+    });
+
+    it('a minus is the number’s sign, never dropped', () => {
+        expect(figuresIn('-5 degrees').map((f) => f.value)).toEqual([-5]);
+        expect(figuresIn('minus five points').map((f) => f.value)).toEqual([-5]);
+        expect(figuresIn('negative 10').map((f) => f.value)).toEqual([-10]);
+        expect(figuresIn('\u22123 seconds').map((f) => f.value)).toEqual([-3]);
+        // A dash between two figures is a range, and one after a word is no sign.
+        expect(figuresIn('3-4 seconds').map((f) => [f.value, f.hedged])).toEqual([
+            [3, true],
+            [4, true],
+        ]);
+        expect(figuresIn('level x-5').map((f) => f.value)).toEqual([5]);
+        expect(figureVerdict(5, 'point', ['It costs -5 points.'])).toBe('NUMBER_NOT_STATED');
+        expect(figureVerdict(5, 'point', ['Minus five points.'])).toBe('NUMBER_NOT_STATED');
     });
 });
 
@@ -82,6 +115,15 @@ describe('joinStated', () => {
         // Both weak words: neither join is said, whichever the model picked.
         expect(joinStated('all', ['The hook or the jump, and then the door opens.'])).toBe(false);
         expect(joinStated('any', ['The hook or the jump, and then the door opens.'])).toBe(false);
+    });
+
+    it('a strong word the answer denies says nothing of its side', () => {
+        const both = ['You need the key and the hook; without any of them it stays shut.'];
+        expect(joinStated('all', both)).toBe(true);
+        expect(joinStated('any', both)).toBe(false);
+        expect(joinStated('any', ['You don’t need all of them: any one will do.'])).toBe(true);
+        expect(joinStated('all', ['You don’t need all of them: any one will do.'])).toBe(false);
+        expect(joinStated('any', ['Not either of them alone.'])).toBe(false);
     });
 });
 

@@ -9,12 +9,18 @@
  *
  *   hedged     a hedge in the three words before it ("about", "around", "roughly", "maybe", "perhaps", "nearly",
  *              "at least", "no more than", "I guess", …) or right after it, a comma or a dash between or not ("or so",
- *              "ish", "give or take", ", maybe more", ", I think"), or one of two
- *              figures offered side by side ("three or four", "three to four", "3 4"), is not stated; but a
+ *              "ish", "give or take", ", maybe more", ", I think"), a question mark right after it ("Three?"), or one
+ *              of two figures offered side by side ("three or four", "three to four", "3 4"), is not stated; but a
  *              condition's count, which means "at least" by what it is, is stated by "at least five" (`atLeast`);
+ *   negated    a figure its own clause denies in the two words before it ("not ten", "never five", "can't be
+ *              three", "instead of five") is not stated: "Five, not ten." states five alone;
  *   taken back a figure followed, later in the same answer, by a correction ("No", "Actually", "Make that", "I mean",
  *              "Sorry", "Wait", "Rather", "Scratch that", "Correction") that opens a clause and is itself followed by a
- *              figure, is taken back: "Three. No, four." states four, never three.
+ *              figure, is taken back: "Three. No, four." states four, never three; a bare "No" or "Nope" (a mark or
+ *              the end right after it) takes back every figure before it with no figure after: "Four. No." states
+ *              nothing.
+ *
+ * A figure written with a minus ("-5", "minus five", "negative five") is that negative number, never its size.
  *
  * A value is then refused UNIT_NOT_STATED when the figure it matches carries another unit's word, or when it matches no
  * stated figure and an answer names another unit ("half a minute" for a field in seconds: never turned into 30). It is
@@ -23,6 +29,8 @@
  * JOINS (`joinStated`). A condition of several atoms says how they combine only when a cited answer does: "either",
  * "any" (and, weaker, "or") for ANY; "both", "all" (and, weaker, "and") for ALL. A strong word decides; a weak word
  * counts only when no strong word of either side is there, and only alone: "or" with an "and" beside it says neither.
+ * A strong word right after a denial ("without any", "not either", "don't need all") says nothing of its side: "You
+ * need the key and the hook; without any of them it stays shut" is ALL, by its "and".
  *
  * PLAYER TEXT (`verbatimIn`). Words a player reads are the author's own: the value must be one unbroken run of a cited
  * answer's words, quotation marks aside, every letter and its case kept. A sentence made from an answer is not the
@@ -43,14 +51,16 @@ interface Token {
 
 const CLAUSE_MARKS = new Set([',', ';', ':', '—', '–', '.', '!', '?', '(', ')']);
 // A number in digits (thousands grouped with commas, a decimal point), a word (letters, apostrophes), a %, a clause mark.
-const TOKEN = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|[\p{L}][\p{L}'’]*|%|°|[,;:—–.!?()]/gu;
+// A minus (hyphen or U+2212) directly before the digits, with no letter, digit or point before it, is the number's sign:
+// "-5" is minus five, while "3-4" stays two figures and "x-5" a word and a figure.
+const TOKEN = /(?:(?<![\p{L}\p{N}.,])[-\u2212](?=\d))?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)|[\p{L}][\p{L}'’]*|%|°|[,;:—–.!?()]/gu;
 
 function tokens(text: string): Token[] {
     const out: Token[] = [];
     let clauseStart = true;
     for (const m of text.normalize('NFKC').matchAll(TOKEN)) {
         const raw = m[0];
-        const t = raw.toLowerCase().split('’').join("'");
+        const t = raw.toLowerCase().split('’').join("'").split('\u2212').join('-');
         if (CLAUSE_MARKS.has(t)) {
             out.push({ t, raw, clauseStart: false });
             clauseStart = true;
@@ -135,14 +145,33 @@ const CORRECTIONS = new Set(['no', 'actually', 'sorry', 'wait', 'rather', 'corre
 /** Two-word corrections, opening a clause. */
 const CORRECTION_PAIRS = new Set(['make that', 'i mean', 'scratch that', 'change that', 'or rather']);
 const ALTERNATIVES = new Set(['or', 'to']);
+/** Words that deny what follows them in their clause ("not ten", "never five", "can't be three"). */
+const DENIALS = new Set(['not', 'never', "isn't", "aren't", "wasn't", "weren't", "don't", "doesn't", "didn't", "won't", "can't", 'cannot', "shouldn't", "wouldn't", "mustn't", 'neither', 'nor']);
+/** Two words that deny the figure after them. */
+const DENIAL_PAIRS = new Set(['instead of', 'except for', 'other than']);
+
+/** The (at most `n`) tokens before `at` in its own clause: none past a clause mark. */
+function clauseBefore(ts: readonly Token[], at: number, n: number): string[] {
+    const out: string[] = [];
+    for (let j = at - 1; j >= 0 && out.length < n; j--) {
+        if (CLAUSE_MARKS.has(ts[j]!.t)) break;
+        out.unshift(ts[j]!.t);
+    }
+    return out;
+}
 
 /** Read one number written in words or digits at `i`: its value and how many tokens it takes; null when none. */
 function numberAt(ts: readonly Token[], i: number): { value: number; length: number } | null {
     const tok = ts[i];
     if (!tok) return null;
-    if (/^\d/.test(tok.t)) {
+    if (/^-?\d/.test(tok.t)) {
         const value = Number(tok.t.split(',').join(''));
         return Number.isFinite(value) ? { value, length: 1 } : null;
+    }
+    // "minus five", "negative ten": the number after it, negated (never its size alone).
+    if (tok.t === 'minus' || tok.t === 'negative') {
+        const after = ts[i + 1] && !/^-/.test(ts[i + 1]!.t) ? numberAt(ts, i + 1) : null;
+        return after ? { value: -after.value, length: after.length + 1 } : null;
     }
     // "half a second" / "half an hour": a half of the unit after it.
     if (tok.t === 'half' && (ts[i + 1]?.t === 'a' || ts[i + 1]?.t === 'an') && unitAt(ts, i + 2)) return { value: 0.5, length: 2 };
@@ -229,6 +258,12 @@ export function figuresIn(text: string): FigureMention[] {
         const afterUnit = ts.slice(f.end + skip, f.end + skip + 3).map((x) => x.t);
         const firstAfter = ts[f.end]?.t ?? '';
         if (HEDGE_AFTER.has(firstAfter) || HEDGE_AFTER.has(afterUnit[0] ?? '')) hedged = true;
+        // "Three?": a figure asked, not said.
+        if (firstAfter === '?' || afterUnit[0] === '?') hedged = true;
+        // "not ten", "never five", "instead of five": a figure its clause denies is not stated.
+        // Two words back, in its own clause: "can't open it without three keys" states three (a need, not a denial).
+        const own = clauseBefore(ts, f.at, 2);
+        if (own.some((w) => DENIALS.has(w)) || DENIAL_PAIRS.has(own.slice(-2).join(' '))) hedged = true;
         const two = afterUnit.slice(0, 2).join(' ');
         if (two === 'or so' || two === 'or more' || two === 'or less' || two === 'or fewer' || afterUnit.join(' ') === 'give or take') hedged = true;
         // The same hedges after a comma or a dash: "twelve minutes, maybe more", "forty, I think".
@@ -249,6 +284,8 @@ export function figuresIn(text: string): FigureMention[] {
     }
     // Corrections that open a clause and are followed by a figure: every figure before one is taken back.
     const corrections: number[] = [];
+    /** A bare "No" / "Nope" (a mark or the end after it): it takes back what came before, with or without a figure after. */
+    const bareNos: number[] = [];
     for (let i = 0; i < ts.length; i++) {
         const tok = ts[i]!;
         if (!tok.clauseStart) continue;
@@ -257,13 +294,14 @@ export function figuresIn(text: string): FigureMention[] {
         const following = ts[i + 1];
         const plainNo = tok.t === 'no' && !(following === undefined || CLAUSE_MARKS.has(following.t) || numberAt(ts, i + 1) !== null);
         if ((CORRECTIONS.has(tok.t) && !plainNo) || CORRECTION_PAIRS.has(pair)) corrections.push(i);
+        if ((tok.t === 'no' || tok.t === 'nope') && (following === undefined || CLAUSE_MARKS.has(following.t))) bareNos.push(i);
     }
     return found.map((f) => ({
         value: f.value,
         unit: f.unit,
         hedged: f.hedged,
         leastOnly: f.leastOnly,
-        takenBack: corrections.some((c) => c > f.at && found.some((g) => g.at > c)),
+        takenBack: corrections.some((c) => c > f.at && found.some((g) => g.at > c)) || bareNos.some((c) => c > f.at),
     }));
 }
 
@@ -290,9 +328,20 @@ const ALL_STRONG = new Set(['both', 'all', 'every', 'each']);
 
 /** Whether the answers say the join: the header's rule. */
 export function joinStated(join: 'all' | 'any', answers: readonly string[]): boolean {
-    const words = new Set(answers.flatMap((a) => tokens(a).map((t) => t.t)));
-    const anyStrong = [...ANY_STRONG].some((w) => words.has(w));
-    const allStrong = [...ALL_STRONG].some((w) => words.has(w));
+    const words = new Set<string>();
+    let anyStrong = false;
+    let allStrong = false;
+    for (const answer of answers) {
+        const ts = tokens(answer);
+        for (let i = 0; i < ts.length; i++) {
+            const w = ts[i]!.t;
+            words.add(w);
+            // "without any", "not either", "don't need all": a denied strong word says nothing of its side.
+            const denied = clauseBefore(ts, i, 2).some((x) => DENIALS.has(x) || x === 'no' || x === 'without');
+            if (ANY_STRONG.has(w) && !denied) anyStrong = true;
+            if (ALL_STRONG.has(w) && !denied) allStrong = true;
+        }
+    }
     if (anyStrong || allStrong) return join === 'any' ? anyStrong && !allStrong : allStrong && !anyStrong;
     // A weak word decides only alone: "the key or the hook, and it opens the door" says neither.
     const or = words.has('or');

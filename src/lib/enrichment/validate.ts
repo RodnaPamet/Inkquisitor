@@ -106,10 +106,14 @@
  *              unit (`figureVerdict`, `typed-values.ts`: NUMBER_NOT_STATED, UNIT_NOT_STATED); never converted
  *   condition  flat (`{ join, atoms }`, one atom stored as itself); each atom an entry the call was shown
  *              (`ATOM_UNKNOWN`) of a kind its `is` may name (`conditionReferenceRefusal`: VALUE_INVALID), its name
- *              sharing a word with a cited answer (UNSOURCED_SENTENCE), a count above one stated as a figure; several
+ *              sharing a word with a cited answer and named there better than any other shown entry the atom could
+ *              name (UNSOURCED_SENTENCE: "the Silver Key" is not the Bell Key, and "the key" with two keys shown is
+ *              neither), a count above one stated as a figure; several
  *              atoms joined as a cited answer says (`JOIN_NOT_STATED`); and, once the output's relations are judged,
  *              each atom an opener of what the condition opens (`openersOf`: the element page's own rule) by a link the
  *              book holds or one this output proposes that passed (`ATOM_NOT_LINKED`)
+ *   orders     a figure or a condition that holds only on the answers' orders to their reader (`materialOf`) is kept
+ *              FLAGGED `POSSIBLE_INSTRUCTION` (D14), never bulk-accepted: a field's, and a new link's alike
  *
  * And for every caller: words a player reads (a `playerText` field; no story template holds one) are one unbroken run of
  * a cited answer's own words (`verbatimIn`: PLAYER_TEXT_NOT_VERBATIM), after rule 5 and before rule 6. The proposable
@@ -135,6 +139,7 @@ import { groundSentence, normaliseText, sentences, stem, words } from '@/lib/int
 import { PROPOSABLE_KINDS, type AnyNewElementOutput, type AnyNewRelationOutput, type AnyOperationValue, type AnyReconcileOperation, type ParsedReconcile } from './schema';
 import type { ProposalFlag, RefusalCode, StoredOp } from './vocabulary';
 import { conditionAtoms, conditionReferenceRefusal, openersOf, type Condition, type EntryNames, type OpeningLink } from '@/lib/bible/condition';
+import { CONDITION_ATOM_KINDS } from '@/lib/bible/condition-kinds';
 import { NO_ENTRY_NAMES, typedValueText } from '@/lib/bible/value-text';
 import type { FlatConditionOutput } from './schema';
 import { figureVerdict, joinStated, verbatimIn } from './typed-values';
@@ -530,13 +535,28 @@ function typedValueRefusal(def: FieldDef, value: FieldValue, cited: readonly Rec
         const atoms = conditionAtoms(value);
         if (atoms.length > 1 && !('is' in value) && !joinStated('all' in value ? 'all' : 'any', texts)) return 'JOIN_NOT_STATED';
         const answerStems = new Set(texts.flatMap((t) => words(normaliseText(groundingForm(t))).map(stem)));
+        const atomIds = new Set(atoms.map((a) => a.id));
         for (const atom of atoms) {
-            const name = typed.entryNames.get(atom.id) ?? '';
-            if (!words(normaliseText(groundingForm(name))).some((w) => answerStems.has(stem(w)))) return 'UNSOURCED_SENTENCE';
+            const own = nameInAnswers(typed.entryNames.get(atom.id) ?? '', answerStems);
+            if (own.found === 0) return 'UNSOURCED_SENTENCE';
+            // The entry the answers name best: another shown entry the atom could name, that the answers name as well or
+            // better ("the Silver Key" is not the Bell Key; "the key", with two keys shown, is neither), refuses it.
+            for (const [id, name] of typed.entryNames) {
+                if (atomIds.has(id) || !CONDITION_ATOM_KINDS[atom.is].includes(typed.entryKinds.get(id) ?? '')) continue;
+                const other = nameInAnswers(name, answerStems);
+                if (other.found > own.found || (other.found === own.found && other.found > 0 && other.share >= own.share)) return 'UNSOURCED_SENTENCE';
+            }
             if (atom.atLeast > 1 && figureVerdict(atom.atLeast, 'count', texts, { atLeast: true }) !== 'STATED') return 'NUMBER_NOT_STATED';
         }
     }
     return null;
+}
+
+/** How many of a name's words the answers hold (by stem), and what share of the name that is. */
+function nameInAnswers(name: string, answerStems: ReadonlySet<string>): { found: number; share: number } {
+    const ws = words(normaliseText(groundingForm(name)));
+    const found = ws.filter((w) => answerStems.has(stem(w))).length;
+    return { found, share: ws.length === 0 ? 0 : found / ws.length };
 }
 
 /** Is this a field whose words a player reads (12.3's `playerText`)? */
@@ -764,6 +784,8 @@ export function validateNewRelation(
         prose.push(note);
     }
     const rules = ctx.rules ?? BOOK_VALIDATION_RULES;
+    /** 12.5: the figures and conditions kept, judged again on the answers' material below (a field's are, too). */
+    const typed: Array<{ def: FieldDef; value: FieldValue }> = [];
     for (const f of item.fields) {
         const def = getRelationFieldDef(from.value.kind, item.type, f.key);
         if (!def || fields.some((x) => x.key === f.key)) return refuse('VALUE_INVALID');
@@ -778,6 +800,7 @@ export function validateNewRelation(
             const typedRefusal = typedValueRefusal(def, normalised.value, cites.value.facts, rules);
             if (typedRefusal) return refuse(typedRefusal);
             fields.push({ key: f.key, value: normalised.value });
+            typed.push({ def, value: normalised.value });
             continue;
         }
         if (typeof f.value !== 'string') return refuse('VALUE_INVALID');
@@ -798,7 +821,11 @@ export function validateNewRelation(
     // (an empty `prose`, which `every` passes) is not taken as grounded in what is left.
     const materials = materialFacts(cites.value.facts).filter((a) => a.text !== null && a.text.trim() !== '');
     const material = materials.map((a) => a.text as string);
-    const restsOnOrders = !prose.every((p) => groundedText(p, material)) || !addressed(from.value, materials) || !addressed(to.value, materials);
+    const restsOnOrders =
+        !prose.every((p) => groundedText(p, material)) ||
+        !addressed(from.value, materials) ||
+        !addressed(to.value, materials) ||
+        typed.some((t) => typedValueRefusal(t.def, t.value, materialFacts(cites.value.facts), rules) !== null);
     seen.add(factKey);
     return {
         ok: true,
