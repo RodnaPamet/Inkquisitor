@@ -21,11 +21,14 @@ const ROOT = path.resolve(__dirname, '../../..');
 const SCRIPT = 'scripts/patterns-dissect.ts';
 const source = fs.readFileSync(path.join(ROOT, SCRIPT), 'utf8');
 
+const FIXED_CLOCK = { NODE_OPTIONS: `--require ${path.join(ROOT, 'tests/helpers/fixed-clock.cjs')}`, INK_TEST_NOW: '2026-12-15T12:00:00Z' };
+
 function run(args: readonly string[], env: Record<string, string> = {}) {
     const r = spawnSync(process.execPath, [path.join(ROOT, 'node_modules/tsx/dist/cli.mjs'), SCRIPT, ...args], {
         cwd: ROOT,
         encoding: 'utf8',
-        env: { PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: 'test', SKIP_ENV_VALIDATION: '1', LOG_LEVEL: 'silent', ...env } as unknown as NodeJS.ProcessEnv,
+        // A fixed mid-month clock (tests/helpers/fixed-clock.cjs), so the month rule never decides a case by the day the suite runs.
+        env: { PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: 'test', SKIP_ENV_VALIDATION: '1', LOG_LEVEL: 'silent', ...FIXED_CLOCK, ...env } as unknown as NodeJS.ProcessEnv,
     });
     return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
