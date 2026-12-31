@@ -1,0 +1,53 @@
+{
+  "id": "other-scripts",
+  "about": "Words in other scripts, an emoji, a no-break space and a right-to-left line come back unchanged; a run of spaces is one space, as ink prints it.",
+  "title": "Harbour Voices",
+  "characters": [
+    {
+      "id": "ckchr00000000000000000001",
+      "name": "Οδυσσέας"
+    },
+    {
+      "id": "ckchr00000000000000000002",
+      "name": "老船长"
+    }
+  ],
+  "beats": [
+    {
+      "id": "ckbeat0000000000000000001",
+      "name": "The quay at noon"
+    }
+  ],
+  "quests": [
+    {
+      "id": "ckqst00000000000000000001",
+      "slug": "harbour-voices",
+      "name": "Harbour Voices"
+    }
+  ],
+  "encounters": [
+    {
+      "id": "ckenc00000000000000000001",
+      "name": "The quay",
+      "choices": [
+        "Répondre en français",
+        "黙って待つ"
+      ],
+      "serves": [
+        "ckqst00000000000000000001"
+      ],
+      "plays": [
+        "ckbeat0000000000000000001"
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "id": "ckscn00000000000000000001",
+      "beats": [
+        "ckbeat0000000000000000001"
+      ],
+      "html": "<p>Οδυσσέας: Πού είναι το πλοίο;</p><p>老船长: 船在雾里。</p><p>مرحبا بكم في الميناء القديم.</p><p>Тихо. Слышишь?</p><p>A gull ⚓ on every post 🌊.</p><p>Ten fathoms, the pilot said.</p><p>Wide     gaps   between    words.</p>"
+    }
+  ]
+}

@@ -43,7 +43,9 @@ const GATE_SCRIPTS = {
     'test:e2e': 'playwright test',
     lint: 'eslint .',
     'lint:shell': "git ls-files -z '*.sh' | xargs -0 shellcheck -S warning",
-    typecheck: 'tsc --noEmit && tsc --noEmit -p packages/ui/tsconfig.json',
+    // The heap: the whole project's types passed Node's default (about 4 GB on CI's runner) on 2026-12-31, and the
+    // gate ran out of memory; the owner chose 8 GB, as for `next build`'s own check (next.config.mjs). Same check.
+    typecheck: 'node --max-old-space-size=8192 node_modules/typescript/bin/tsc --noEmit && tsc --noEmit -p packages/ui/tsconfig.json',
     build: 'next build --webpack',
     'build:check': 'node scripts/check-build.js',
     'build:worker': 'node scripts/build-worker.mjs',
@@ -273,6 +275,9 @@ const LOCK_BINS = {
     'node_modules/giget': { giget: 'dist/cli.mjs' },
     'node_modules/handlebars': { handlebars: 'bin/handlebars' },
     'node_modules/husky': { husky: 'bin.js' },
+    // 12.9: inkjs's own command line, which compiles ink files from the disk. Nothing of ours runs it: the exporter's check
+    // thread imports the compiler and hands it files from memory (src/lib/game/ink/check-thread.ts).
+    'node_modules/inkjs': { 'inkjs-compiler': 'bin/inkjs-compiler.js' },
     'node_modules/import-local': { 'import-local-fixture': 'fixtures/cli.js' },
     'node_modules/is-bun-module/node_modules/semver': { semver: 'bin/semver.js' },
     'node_modules/istanbul-lib-instrument/node_modules/semver': { semver: 'bin/semver.js' },

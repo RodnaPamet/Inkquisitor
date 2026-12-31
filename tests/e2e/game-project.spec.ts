@@ -8,7 +8,7 @@ import { signUp } from './helpers';
  * own checklist (12.9): every item not assessed while the game is empty, a milestone marked once it holds an entry.
  */
 test('make a game, find it marked as one, read its checklist, mark a milestone, and find no page a game does not have', async ({ page }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(240_000);
     const slug = await signUp(page);
     const main = page.getByRole('main');
     const novel = ((await (await page.request.post(`/api/w/${slug}/books`, { data: { title: 'A Novel' } })).json()) as { book: { id: string } }).book;
@@ -105,13 +105,13 @@ test('make a game, find it marked as one, read its checklist, mark a milestone, 
     await expect(main.getByRole('heading', { level: 1, name: 'Script' })).toBeVisible();
     await expect(main.locator('#manuscript-import')).toHaveCount(0);
 
-    // Its exports: the script's two, the bible's two, the spec's two (12.4) and the design document's three (12.9), and
-    // no cover. A book has no spec and no design document.
+    // Its exports: the script's two, the bible's two, the spec's two (12.4), the design document's three and the script as
+    // ink source (12.9), and no cover. A book has no spec, no design document and no ink source.
     const kinds = dialog.getByRole('radiogroup').first().getByRole('radio');
     await page.goto(`/w/${slug}/books/${game}/exports`);
     await main.locator('#exports-new').click();
-    await expect(kinds).toHaveCount(9);
-    for (const kind of ['MANUSCRIPT_DOCX', 'MANUSCRIPT_MARKDOWN', 'BIBLE_MARKDOWN', 'BIBLE_PDF', 'GAME_SPEC_JSON', 'GAME_SPEC_MARKDOWN', 'GDD_MARKDOWN', 'GDD_DOCX', 'GDD_PDF']) await expect(dialog.locator(`#export-kind-${kind}`)).toBeVisible();
+    await expect(kinds).toHaveCount(10);
+    for (const kind of ['MANUSCRIPT_DOCX', 'MANUSCRIPT_MARKDOWN', 'BIBLE_MARKDOWN', 'BIBLE_PDF', 'GAME_SPEC_JSON', 'GAME_SPEC_MARKDOWN', 'GDD_MARKDOWN', 'GDD_DOCX', 'GDD_PDF', 'INK_SOURCE']) await expect(dialog.locator(`#export-kind-${kind}`)).toBeVisible();
     // A spec can be made from the milestone marked above; the game as it stands is the choice made beforehand.
     await dialog.locator('#export-kind-GAME_SPEC_JSON').click();
     await expect(dialog.getByRole('radio', { name: /^The game as it stands now/ })).toBeChecked();
@@ -120,10 +120,26 @@ test('make a game, find it marked as one, read its checklist, mark a milestone, 
     await dialog.locator('#export-kind-GDD_MARKDOWN').click();
     await expect(dialog.getByRole('radio', { name: /^First drawing/ })).toHaveCount(0);
     await expect(page.locator('#exports-cover')).toHaveCount(0);
+    // The script as ink source (12.9) asks for nothing either, and a game with no encounter has none: said in words.
+    await dialog.locator('#export-kind-INK_SOURCE').click();
+    await expect(dialog.getByRole('radio', { name: /^First drawing/ })).toHaveCount(0);
+    await dialog.locator('#exports-request-submit').click();
+    await expect(page.getByText(/^The game has no encounters yet, so there is nothing to write as ink\./)).toBeVisible();
+    // With an encounter of two choices and no scene, the exporter writes it, compiles it and plays it back in its own
+    // thread before the file is kept, and the row says how many blanks are left: one to open with, one after each choice.
+    expect((await page.request.post(`/api/w/${slug}/books/${game}/elements`, { data: { kind: 'ENCOUNTER', name: 'At the door', fields: [{ key: 'choices', value: ['Knock twice', 'Walk away'] }] } })).status()).toBe(201);
+    await page.reload();
+    await main.locator('#exports-new').click();
+    await dialog.locator('#export-kind-INK_SOURCE').click();
+    await dialog.locator('#exports-request-submit').click();
+    await expect(dialog).toHaveCount(0);
+    const ink = main.getByRole('row').filter({ hasText: 'Script as ink source' });
+    await expect(ink.getByRole('button', { name: 'Download' })).toBeVisible({ timeout: 60_000 });
+    await expect(ink).toContainText('Blanks left to be written: 3');
     await page.goto(`/w/${slug}/books/${novel.id}/exports`);
     await main.locator('#exports-new').click();
     await expect(kinds).toHaveCount(6);
-    await expect(dialog.locator('[id^="export-kind-GAME_SPEC"], [id^="export-kind-GDD"]')).toHaveCount(0);
+    await expect(dialog.locator('[id^="export-kind-GAME_SPEC"], [id^="export-kind-GDD"], [id^="export-kind-INK"]')).toHaveCount(0);
 
     // In the list, one badge: the game's.
     await page.goto(`/w/${slug}/books`);

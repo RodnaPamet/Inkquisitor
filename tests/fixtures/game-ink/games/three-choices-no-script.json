@@ -1,0 +1,22 @@
+{
+  "id": "three-choices-no-script",
+  "about": "One encounter with three choices and no scene: the three choices in the author's words, four named blanks, and no other word.",
+  "title": "The Ferry at Dusk",
+  "characters": [],
+  "beats": [],
+  "quests": [],
+  "encounters": [
+    {
+      "id": "ckenc00000000000000000001",
+      "name": "The ferryman's price",
+      "choices": [
+        "Pay the ferryman",
+        "Swim for the far bank",
+        "Wait for the tide to turn"
+      ],
+      "serves": [],
+      "plays": []
+    }
+  ],
+  "scenes": []
+}

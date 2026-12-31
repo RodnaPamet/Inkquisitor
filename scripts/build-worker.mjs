@@ -11,6 +11,8 @@
  *   dist/worker-healthcheck.mjs   its container healthcheck
  *   dist/exporter.mjs             the exporter (Phase 6.2: the export queue only; its own image)
  *   dist/exporter-healthcheck.mjs its container healthcheck
+ *   dist/ink-check-worker.mjs     the thread the exporter compiles and plays a game's ink source in (12.9): the one
+ *                                 bundle that imports inkjs
  *   dist/restore-verify.mjs       the restore drill's verification (7.4; deploy/backup/restore-drill.sh)
  *   dist/embeddings-admin.mjs     the embedding switch's status, retire and restart (7.4)
  *   dist/embedding-calibration.mjs the embedding model's calibration report and latency gate (7.4)
@@ -105,6 +107,8 @@ await build({ ...common, entryPoints: ['scripts/worker.ts'], outfile: path.join(
 await build({ ...common, entryPoints: ['scripts/worker-healthcheck.ts'], outfile: path.join(outdir, 'worker-healthcheck.mjs') });
 await build({ ...common, entryPoints: ['scripts/exporter.ts'], outfile: path.join(outdir, 'exporter.mjs') });
 await build({ ...common, entryPoints: ['scripts/exporter-healthcheck.ts'], outfile: path.join(outdir, 'exporter-healthcheck.mjs') });
+// The thread an ink export is compiled and played back in (12.9): started by the exporter by its file, beside it.
+await build({ ...common, entryPoints: ['scripts/ink-check-worker.ts'], outfile: path.join(outdir, 'ink-check-worker.mjs') });
 // The restore drill's verification (7.4): run in the app image against a scratch restore, never by the stack itself.
 await build({ ...common, entryPoints: ['scripts/restore-verify.ts'], outfile: path.join(outdir, 'restore-verify.mjs') });
 // The embedding switch's operator commands (7.4): status, retire, restart (docs/deployment.md).

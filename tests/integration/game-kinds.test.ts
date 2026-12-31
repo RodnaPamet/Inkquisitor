@@ -16,6 +16,16 @@ const session: { userId: string | null } = { userId: null };
 jest.mock('@/auth', () => ({
     auth: async () => (session.userId ? { user: { id: session.userId, email: 'x@example.test', name: null }, expires: '' } : null),
 }));
+/**
+ * Since 12.9 every export kind the database holds is one this version builds, so no row of an unknown kind can be written
+ * here. The reader of one stays, for the row a later release writes; its test holds a stored kind to be unknown for the
+ * length of one read (`mockHeldUnknown`), which is what an older release sees of a newer one's row.
+ */
+const mockHeldUnknown = new Set<string>();
+jest.mock('@/lib/export/options', () => {
+    const actual = jest.requireActual<typeof import('@/lib/export/options')>('@/lib/export/options');
+    return { ...actual, isShippedExportKind: (kind: string) => !mockHeldUnknown.has(kind) && actual.isShippedExportKind(kind) };
+});
 
 import { randomBytes } from 'node:crypto';
 import { NextRequest } from 'next/server';
@@ -42,7 +52,7 @@ import { createBook } from '@/app-layer/usecases/books';
 import { createThread as createCommentThread } from '@/app-layer/usecases/comments';
 import { getContinuityPage } from '@/app-layer/usecases/continuity';
 import { bookHoldsElementName } from '@/app-layer/usecases/enrichment-names';
-import { getExportsPage, requestExport } from '@/app-layer/usecases/exports';
+import { getExport, getExportsPage, rebuildExport, requestExport } from '@/app-layer/usecases/exports';
 import { executeFactBackfill } from '@/app-layer/usecases/fact-backfill';
 import { getGapHuntPage } from '@/app-layer/usecases/gap-hunts';
 import { getGameEconomy, getGameStructure } from '@/app-layer/usecases/game-structure';
@@ -382,7 +392,8 @@ describe('nothing takes one yet', () => {
         );
         expect(res.status).toBe(400);
         for (const slug of ['asset-use', 'asset_use', 'level_flow', 'quest-flow', 'LOOP']) expect((await refusal(getStoryMap(ctx, game.id, slug))).status).toBe(404);
-        for (const kind of ['INK_SOURCE']) expect((await refusal(requestExport(ctx, game.id, { kind }))).status).toBe(400);
+        // No export kind is left unshipped (12.9); what is no export kind at all is refused as before: a version's kind, a made-up one.
+        for (const kind of ['GAME_SCRIPT', 'UI_FLOW']) expect((await refusal(requestExport(ctx, game.id, { kind }))).status).toBe(400);
         expect((await refusal(createShareLink(ctx, game.id, { subject: 'MAP', mapKind: 'ASSET_USE' } as never))).status).toBeGreaterThanOrEqual(400);
         expect(await prisma.bibleElement.count({ where: { workspaceId: ctx.workspaceId } })).toBe(0);
         expect(await prisma.export.count({ where: { workspaceId: ctx.workspaceId } })).toBe(0);
@@ -392,10 +403,20 @@ describe('nothing takes one yet', () => {
     it('an export of a kind this version does not build is counted on the page and never listed', async () => {
         const ctx = workspaceCtx(await createAccount());
         const game = await createBook(ctx, { title: 'A game', medium: 'GAME' });
-        await runInWorkspaceContext(ctx, (db) => db.export.create({ data: { workspaceId: ctx.workspaceId, bookId: game.id, kind: 'INK_SOURCE', options: {}, requestedById: ctx.userId } }));
+        const row = await runInWorkspaceContext(ctx, (db) => db.export.create({ data: { workspaceId: ctx.workspaceId, bookId: game.id, kind: 'INK_SOURCE', options: {}, requestedById: ctx.userId } }));
+        mockHeldUnknown.add('INK_SOURCE');
+        try {
+            const page = await getExportsPage(ctx, game.id);
+            expect(page.exports).toEqual([]);
+            expect(page.unknownKindExports).toBe(1);
+            expect(await refusal(getExport(ctx, game.id, row.id))).toMatchObject({ status: 404, details: { reason: 'EXPORT_KIND_NOT_KNOWN' } });
+            expect(await refusal(rebuildExport(ctx, game.id, row.id))).toMatchObject({ status: 409, details: { reason: 'EXPORT_KIND_NOT_KNOWN' } });
+        } finally {
+            mockHeldUnknown.clear();
+        }
+        // A version that builds the kind lists the same row.
         const page = await getExportsPage(ctx, game.id);
-        expect(page.exports).toEqual([]);
-        expect(page.unknownKindExports).toBe(1);
+        expect([page.exports.map((e) => e.id), page.unknownKindExports]).toEqual([[row.id], 0]);
     });
 });
 
