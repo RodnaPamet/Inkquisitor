@@ -1,0 +1,46 @@
+{
+  "id": "breaks-lists-and-marks",
+  "about": "A paragraph with a line break is two lines; a quoted paragraph and each list item is a line; a rule has no words; bold and italic marks are left behind and their words kept.",
+  "title": "Field Notes",
+  "characters": [
+    {
+      "id": "ckchr00000000000000000001",
+      "name": "Ines"
+    }
+  ],
+  "beats": [
+    {
+      "id": "ckbeat0000000000000000001",
+      "name": "Reading the notebook"
+    }
+  ],
+  "quests": [
+    {
+      "id": "ckqst00000000000000000001",
+      "slug": "field-notes",
+      "name": "Field Notes"
+    }
+  ],
+  "encounters": [
+    {
+      "id": "ckenc00000000000000000001",
+      "name": "The notebook",
+      "choices": [],
+      "serves": [
+        "ckqst00000000000000000001"
+      ],
+      "plays": [
+        "ckbeat0000000000000000001"
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "id": "ckscn00000000000000000001",
+      "beats": [
+        "ckbeat0000000000000000001"
+      ],
+      "html": "<p>First line of the page<br>second line of the same paragraph</p><blockquote><p>A quoted warning in the margin.</p></blockquote><ul><li>one feather</li><li>two river stones</li></ul><ol><li>cross at the shallows</li><li>keep the hill on your left</li></ol><hr><p>She had <strong>underlined</strong> one <em>word</em> twice.</p><p>Ines: I wrote this<br>before the rain.</p>"
+    }
+  ]
+}

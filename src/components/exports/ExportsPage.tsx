@@ -13,7 +13,8 @@
  * EPUBCheck's own words about the file and render as text.
  *
  * A GAME'S SPEC (12.4) has words of its own (`game.exports`): the form says what the file holds and asks once, by a tick,
- * that it was read; a spec that needs a deleted entry is refused with the entries to open, each a link.
+ * that it was read; a spec that needs a deleted entry is refused with the entries to open, each a link. A GAME'S INK
+ * SOURCE (12.9) says how many blanks it holds, once it is built, and names each quest whose file Windows cannot open.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -36,7 +37,7 @@ import { APP_ROUTES } from '@/lib/app-routes';
 import { BibleApiError, reasonOf } from '@/lib/bible/api-client';
 import { exportsApi, type ExportsPageView, type ExportView, type SpecProblems } from '@/lib/export/api-client';
 import type { ProjectMedium } from '@/lib/bible/kinds';
-import { BOOK_FONTS, COVERS_KEPT_PER_BOOK_MAX, DOCX_FONTS, exportKindsForMedium, EXPORT_FAILURE_REASONS, EXPORT_WARNINGS, isDesignDocumentKind, isGameOnlyKind, isSpecKind, STORE_READY_REASONS, type BookFont, type DocxFont, type ExportKindCode, type ExportRequest } from '@/lib/export/options';
+import { BOOK_FONTS, COVERS_KEPT_PER_BOOK_MAX, DOCX_FONTS, exportKindsForMedium, EXPORT_FAILURE_REASONS, EXPORT_WARNINGS, INK_KIND, isDesignDocumentKind, isGameOnlyKind, isSpecKind, STORE_READY_REASONS, type BookFont, type DocxFont, type ExportKindCode, type ExportRequest } from '@/lib/export/options';
 import { SPEC_DETAILS, SPEC_LANGUAGE, SPEC_LANGUAGE_MAX, type SpecDetail } from '@/lib/game/spec/vocabulary';
 import type { GameMilestoneView } from '@/lib/game/readiness/vocabulary';
 import { DEFAULT_TRIM_SIZE, TRIM_SIZE_IDS, type TrimSizeId } from '@/lib/export/trim-sizes';
@@ -53,7 +54,7 @@ export const EXPORTS_POLL_MS = 3000;
 const WORDED_REFUSALS = [...EXPORT_FAILURE_REASONS, 'EXPORT_REQUEST_INVALID', 'EXPORT_KIND_NOT_FOR_GAME', 'EXPORTS_IN_FLIGHT', 'EXPORTS_IN_FLIGHT_WORKSPACE', 'NOT_REBUILDABLE', 'EXPORT_NOT_READY', 'EXPORT_NOT_CLEARED', 'EXPORT_INTEGRITY', 'LINK_EXPIRED', 'LINK_INVALID', 'COVER_NOT_AN_IMAGE', 'COVER_UNREADABLE', 'COVER_TOO_LARGE_DIMENSIONS', 'UPLOAD_INFECTED', 'SCAN_UNAVAILABLE', 'PAYLOAD_TOO_LARGE', 'STREAM_CAPACITY'] as const;
 
 /** The ones about a game's spec, worded with the game's other words (12.4). */
-const GAME_REFUSALS: readonly string[] = ['EMPTY_GAME', 'SPEC_NOT_READY', 'SPEC_INVALID', 'SPEC_NOTICE_NOT_SEEN', 'EXPORT_KIND_NOT_FOR_BOOK'];
+const GAME_REFUSALS: readonly string[] = ['EMPTY_GAME', 'SPEC_NOT_READY', 'SPEC_INVALID', 'SPEC_NOTICE_NOT_SEEN', 'EXPORT_KIND_NOT_FOR_BOOK', 'NO_ENCOUNTERS', 'INK_LINE_UNSAFE', 'INK_COMPILE_FAILED', 'INK_TEXT_CHANGED', 'INK_CHECK_STOPPED'];
 
 /** What a refused spec needs settled, from the refusal's details; null for any other error. */
 function specProblemsOf(err: unknown): SpecProblems | null {
@@ -172,7 +173,7 @@ function ExportsWorkbench({
         () =>
             createColumns<ExportView>([
                 { id: 'kind', header: t('columns.kind'), cell: ({ row }) => <KindCell e={row.original} /> },
-                { id: 'status', header: t('columns.status'), cell: ({ row }) => <ExportStatus e={row.original} say={say} /> },
+                { id: 'status', header: t('columns.status'), cell: ({ row }) => <ExportStatus e={row.original} say={say} workspaceSlug={workspaceSlug} bookId={book.id} /> },
                 { id: 'storeReady', header: t('columns.storeReady'), cell: ({ row }) => <StoreReady e={row.original} /> },
                 { id: 'file', header: t('columns.file'), cell: ({ row }) => <FileFacts e={row.original} /> },
                 { id: 'created', header: t('columns.created'), cell: ({ row }) => <time dateTime={row.original.createdAt}>{formatDateTime(row.original.createdAt)}</time> },
@@ -203,7 +204,7 @@ function ExportsWorkbench({
                     },
                 },
             ]),
-        [t, say, busy, download, rebuild],
+        [t, say, busy, download, rebuild, workspaceSlug, book.id],
     );
 
     const uploadCover = async (file: File | undefined) => {
@@ -355,7 +356,7 @@ function rebuildNoteOf(e: ExportView): RebuildNote | null {
 
 const COVER_NOTES: ReadonlySet<RebuildNote> = new Set(['expiredCoverGone', 'readyCoverGone', 'coverGone']);
 
-function ExportStatus({ e, say }: { e: ExportView; say: (reason: string | null) => string }) {
+function ExportStatus({ e, say, workspaceSlug, bookId }: { e: ExportView; say: (reason: string | null) => string; workspaceSlug: string; bookId: string }) {
     const t = useTranslations('exports');
     const variant = e.status === 'READY' ? 'success' : e.status === 'FAILED' ? 'error' : e.status === 'EXPIRED' ? 'neutral' : 'info';
     const note = rebuildNoteOf(e);
@@ -365,13 +366,14 @@ function ExportStatus({ e, say }: { e: ExportView; say: (reason: string | null) 
             {e.status === 'FAILED' && e.failureReason ? <p className="text-xs text-content-error">{say(e.failureReason)}</p> : null}
             {e.status === 'READY'
                 ? e.warnings
-                      .filter((w) => (EXPORT_WARNINGS as readonly string[]).includes(w))
+                      .filter((w) => (EXPORT_WARNINGS as readonly string[]).includes(w) && w !== 'WINDOWS_RESERVED_NAME')
                       .map((w) => (
                           <p key={w} className="text-xs text-content-warning" data-testid={`export-warning-${e.id}`}>
                               {t(`warnings.${w}`, { count: e.uncoveredGlyphs ?? 0 })}
                           </p>
                       ))
                 : null}
+            {e.status === 'READY' ? <WindowsReservedQuests e={e} workspaceSlug={workspaceSlug} bookId={bookId} /> : null}
             {note ? (
                 <p className="text-xs text-content-muted" data-testid={COVER_NOTES.has(note) ? `export-cover-gone-${e.id}` : undefined}>
                     {t(note)}
@@ -387,11 +389,49 @@ function ExportStatus({ e, say }: { e: ExportView; say: (reason: string | null) 
     );
 }
 
+/**
+ * A game's ink source that holds a quest's file Windows keeps the name of (12.9; owner, 2026-12-30: "say it on the page"):
+ * the file this export holds (as the build named it) and the quest by its name, as it stands, its sentence a link to the
+ * quest's page, where its address is changed (as a spec's problems are). Whether that address moved since decides what is
+ * said.
+ */
+function WindowsReservedQuests({ e, workspaceSlug, bookId }: { e: ExportView; workspaceSlug: string; bookId: string }) {
+    const t = useTranslations('game.exports.windowsReserved');
+    if (e.windowsReservedQuests.length === 0) return null;
+    return (
+        <ul className="space-y-tight" data-testid={`export-windows-reserved-${e.id}`}>
+            {e.windowsReservedQuests.map((q) => (
+                <li key={q.id} className="text-xs text-content-warning">
+                    {q.name === null ? (
+                        t('deleted', { file: q.file })
+                    ) : (
+                        <Link href={APP_ROUTES.bibleElement(workspaceSlug, bookId, q.id)} className="underline">
+                            {q.addressChanged ? t('renamed', { quest: q.name, file: q.file }) : t('file', { quest: q.name, file: q.file })}
+                        </Link>
+                    )}
+                </li>
+            ))}
+        </ul>
+    );
+}
+
 /** An export's kind and, for a game's spec, what it was asked to hold (12.4). */
 function KindCell({ e }: { e: ExportView }) {
     const t = useTranslations('exports');
     const tGame = useTranslations('game.exports');
     if (isDesignDocumentKind(e.kind)) return <span className="font-medium">{tGame(`kinds.${e.kind}`)}</span>;
+    if (e.kind === INK_KIND) {
+        return (
+            <div className="space-y-tight">
+                <span className="font-medium">{tGame(`kinds.${e.kind}`)}</span>
+                {e.status === 'READY' && e.inkBlanks !== null ? (
+                    <p className="text-xs text-content-muted" data-testid={`export-ink-blanks-${e.id}`}>
+                        {tGame('inkBlanks', { count: e.inkBlanks })}
+                    </p>
+                ) : null}
+            </div>
+        );
+    }
     if (!isSpecKind(e.kind)) return <span className="font-medium">{t(`kinds.${e.kind}`)}</span>;
     return (
         <div className="space-y-tight">
@@ -525,6 +565,7 @@ function RequestModal({
             case 'GDD_MARKDOWN':
             case 'GDD_DOCX':
             case 'GDD_PDF':
+            case 'INK_SOURCE':
                 return { kind };
         }
     };

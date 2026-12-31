@@ -1,0 +1,48 @@
+{
+  "id": "script-no-choices",
+  "about": "An encounter that plays one beat with two scenes and has no choice: the paragraphs in script order, no blank at all.",
+  "title": "Salt Road",
+  "characters": [],
+  "beats": [
+    {
+      "id": "ckbeat0000000000000000001",
+      "name": "The caravan is stopped"
+    }
+  ],
+  "quests": [
+    {
+      "id": "ckqst00000000000000000001",
+      "slug": "the-salt-road",
+      "name": "The Salt Road"
+    }
+  ],
+  "encounters": [
+    {
+      "id": "ckenc00000000000000000001",
+      "name": "Toll at the gate",
+      "choices": [],
+      "serves": [
+        "ckqst00000000000000000001"
+      ],
+      "plays": [
+        "ckbeat0000000000000000001"
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "id": "ckscn00000000000000000001",
+      "beats": [
+        "ckbeat0000000000000000001"
+      ],
+      "html": "<p>The gate stood shut across the road, and nobody on the wall answered the first shout.</p><p>A boy came out at last with a ledger under his arm.</p>"
+    },
+    {
+      "id": "ckscn00000000000000000002",
+      "beats": [
+        "ckbeat0000000000000000001"
+      ],
+      "html": "<p>He counted the mules twice and wrote a number nobody liked.</p>"
+    }
+  ]
+}

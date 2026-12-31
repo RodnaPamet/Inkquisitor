@@ -131,6 +131,8 @@ import { createQueryVariant, draftAuthorBio, draftMaterial, editMaterial, getAut
 import { materialDeps, materialModel } from '../helpers/materials';
 import { getExportsPage, issueExportDownload, requestExport, serveExportDownload, uploadExportCover } from '@/app-layer/usecases/exports';
 import { executeExportBuild } from '@/app-layer/usecases/export-build';
+import { checkInkInWorker, inkWorkerScript } from '@/lib/game/ink/check';
+import { readZip } from '@/lib/archive/zip';
 import { LocalStorageProvider } from '@/lib/storage/local-provider';
 import { fakeEpubcheck, png, withTempStorageRoot } from '../helpers/exports';
 import { executeAssetFile } from '@/app-layer/tool-host/assets';
@@ -683,6 +685,26 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
             expect((await executeExportBuild({ workspaceId: ctx.workspaceId, exportId: doc.id }, { storage, scan: CLEAN_SCAN })).status).toBe('READY');
             const docUrl = new URL((await issueExportDownload(ctx, game.id, doc.id, 'https://app.example')).url);
             expect(Buffer.from((await serveExportDownload(ctx, game.id, doc.id, { expires: docUrl.searchParams.get('expires'), sig: docUrl.searchParams.get('sig') }, { storage })).bytes).toString('utf8')).toContain(MARKER);
+            // Phase 12.9, ink source: an encounter, its choice and the scene it plays carry the marker. The file holds them,
+            // for the author alone; the build's log lines, its audit rows and the check's answer hold ids, codes and counts.
+            const rung = await createElement(ctx, game.id, { kind: 'PLOT_BEAT', name: marked('The bell rings') });
+            const rope = await createElement(ctx, game.id, { kind: 'ENCOUNTER', name: marked('At the rope'), fields: [{ key: 'choices', value: [marked('Pull the rope')] }] });
+            await addRelation(ctx, game.id, { fromElementId: rope.id, toElementId: rung.id, type: 'plays' });
+            const inkChapter = await createChapter(ctx, game.id, { title: marked('The tower') });
+            const inkScene = (await createScene(ctx, game.id, { chapterId: inkChapter.id, title: marked('The rope') })).id;
+            await saveSceneText(ctx, game.id, inkScene, { html: `<p>The rope was wet ${MARKER} and -> END cold.</p>`, baseRevision: 0 });
+            await updateSceneMeta(ctx, game.id, inkScene, { baseRevision: 1, beatElementIds: [rung.id] });
+            const inkThread = inkWorkerScript(path.resolve('scripts/exporter.ts'));
+            const askInk = async () => ((await (await wrapped(() => requestExport(ctx, game.id, { kind: 'INK_SOURCE' }, { enqueue: async () => undefined }))).json()) as { id: string }).id;
+            const ink = await askInk();
+            expect((await executeExportBuild({ workspaceId: ctx.workspaceId, exportId: ink }, { storage, scan: CLEAN_SCAN, inkCheck: (source, signal) => checkInkInWorker(inkThread, source, { signal }) })).status).toBe('READY');
+            const inkUrl = new URL((await issueExportDownload(ctx, game.id, ink, 'https://app.example')).url);
+            const inkFile = await serveExportDownload(ctx, game.id, ink, { expires: inkUrl.searchParams.get('expires'), sig: inkUrl.searchParams.get('sig') }, { storage });
+            const inkText = [...readZip(inkFile.bytes, { maxEntries: 50, maxEntryBytes: 1024 * 1024, maxTotalBytes: 4 * 1024 * 1024, maxRatio: 1000 }).values()].map((bytes) => Buffer.from(bytes).toString('utf8')).join('\n');
+            expect(inkText).toContain(`The rope was wet ${MARKER} and \\-> END cold.`);
+            // A check that fails names the encounter by its id, and the export by a code.
+            const failedInk = await askInk();
+            expect(await executeExportBuild({ workspaceId: ctx.workspaceId, exportId: failedInk }, { storage, scan: CLEAN_SCAN, inkCheck: async () => ({ ok: false, reason: 'INK_TEXT_CHANGED', knot: rope.id, errors: 0, refused: 0 }) })).toMatchObject({ status: 'FAILED', failureReason: 'INK_TEXT_CHANGED' });
             await wrapped(() => deleteGameMilestone(ctx, game.id, milestone.id));
         } finally {
             if (switched === undefined) delete process.env.GAME;

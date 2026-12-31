@@ -162,6 +162,17 @@ describe('milestones', () => {
         expect(within(first!).queryByTestId('milestone-changes')).toBeNull();
     });
 
+    it('a milestone marked under another spec format shows no spec name, and everything else of it (12.9: the freeze)', () => {
+        mockFetch({});
+        mount(evaluateGameReadiness(model()), { milestones: [milestone(), milestone({ id: 'm0', title: 'Before the freeze', specName: null })] });
+        const [now, before] = screen.getAllByTestId('milestone');
+        expect(now).toHaveTextContent('Systems · marked on 30 Dec 2026 by Ada Quill · Spec 0123456789ab');
+        expect(before).toHaveTextContent('Before the freeze');
+        expect(before).toHaveTextContent('Systems · marked on 30 Dec 2026 by Ada Quill');
+        expect(before).not.toHaveTextContent('Spec');
+        expect(within(before!).getByRole('button', { name: 'What changed since' })).toBeInTheDocument();
+    });
+
     it('a reader marks and deletes nothing; an editor marks; the owner alone is offered the delete, which can be undone', async () => {
         mockFetch({});
         const view = evaluateGameReadiness(model());

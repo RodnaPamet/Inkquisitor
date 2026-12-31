@@ -1,0 +1,44 @@
+{
+  "id": "script-and-choices",
+  "about": "A scripted encounter with two choices: the lines, then the choices, a named blank after each.",
+  "title": "Lantern Hours",
+  "characters": [],
+  "beats": [
+    {
+      "id": "ckbeat0000000000000000001",
+      "name": "The lamp goes out"
+    }
+  ],
+  "quests": [
+    {
+      "id": "ckqst00000000000000000001",
+      "slug": "keep-the-light",
+      "name": "Keep the Light"
+    }
+  ],
+  "encounters": [
+    {
+      "id": "ckenc00000000000000000001",
+      "name": "Dark stairwell",
+      "choices": [
+        "Light the spare wick",
+        "Feel your way down"
+      ],
+      "serves": [
+        "ckqst00000000000000000001"
+      ],
+      "plays": [
+        "ckbeat0000000000000000001"
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "id": "ckscn00000000000000000001",
+      "beats": [
+        "ckbeat0000000000000000001"
+      ],
+      "html": "<p>The lamp guttered on the ninth stair and went out.</p><p>Below, something metal rolled and stopped.</p>"
+    }
+  ]
+}

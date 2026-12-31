@@ -27,6 +27,7 @@ import { getBookReadiness } from '@/app-layer/usecases/readiness';
 import { readZip } from '@/lib/archive/zip';
 import { bibleBuildSnapshot, tryTakeBibleBuild } from '@/lib/bible/build-gate';
 import { prisma } from '@/lib/db';
+import { GAME_SPEC_FORMAT_VERSION } from '@/lib/game/spec/schema';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { AppError } from '@/lib/errors/types';
 import { DOCUMENT_SECTION_IDS, DOCUMENT_WORDS } from '@/lib/game/document/headings';
@@ -204,6 +205,17 @@ describe('milestones', () => {
         // The same game marked twice is two milestones of one recorded version.
         const second = await markGameMilestone(ctx, game.gameId, { stage: 'VERTICAL_SLICE', title: 'Again' });
         expect(second.specName).toBe(first.specName);
+        // 12.9, the freeze: a milestone says which version of the spec its name is the name of, and that never changes.
+        const marked = await prisma.gameMilestone.findUniqueOrThrow({ where: { id: first.id } });
+        expect(marked.specFormatVersion).toBe(GAME_SPEC_FORMAT_VERSION);
+        await expect(prisma.$executeRaw`UPDATE "GameMilestone" SET "specFormatVersion" = 0 WHERE "id" = ${first.id}`).rejects.toThrow(/GAME_MILESTONE_APPEND_ONLY/);
+        // One marked before the freeze named a version 0 file, which this version does not write: no name is shown for it.
+        const oldId = `ckold${first.id.slice(5)}`;
+        await prisma.$executeRaw`INSERT INTO "GameMilestone" ("id", "workspaceId", "bookId", "stage", "title", "snapshotId", "specSha256", "specFormatVersion", "createdById", "createdAt")
+            SELECT ${oldId}, "workspaceId", "bookId", "stage", "title", "snapshotId", ${'ab'.repeat(32)}, 0, "createdById", "createdAt" - interval '1 minute' FROM "GameMilestone" WHERE "id" = ${first.id}`;
+        const listed = (await listGameMilestones(reader, game.gameId)).milestones;
+        expect(listed.map((m) => [m.id, m.specName])).toEqual([[second.id, first.specName], [first.id, first.specName], [oldId, null]]);
+        await prisma.gameMilestone.delete({ where: { id: oldId } });
         expect(await prisma.exportSnapshot.count({ where: { bookId: game.gameId, kind: 'GAME' } })).toBe(1);
         expect((await listGameMilestones(reader, game.gameId)).milestones.map((m) => m.id)).toEqual([second.id, first.id]);
         expect((await listGameMilestones(reader, game.gameId)).max).toBe(MILESTONES_PER_GAME_MAX);
@@ -291,7 +303,7 @@ describe('milestones', () => {
         const game = await seedGame(ctx);
         const kept = await markGameMilestone(ctx, game.gameId, { stage: 'CONTENT', title: 'Kept' });
         const first = await made(ctx, game.gameId, { kind: 'GAME_SPEC_JSON', noticeSeen: true, milestoneId: kept.id });
-        expect(first.fileName).toContain(kept.specName);
+        expect(first.fileName).toContain(kept.specName!);
         // READABLE BY THE RELEASE BEFORE THIS ONE: that release reads a stored options row with a strict schema of its
         // own, so the row holds exactly the members a spec's options held before 12.9. That it came from a milestone is a
         // column, which an older release does not select, and a rebuild carries it.

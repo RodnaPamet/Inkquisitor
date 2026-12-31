@@ -13,7 +13,7 @@ import * as path from 'node:path';
 const ROOT = path.resolve(__dirname, '../../..');
 // Inside node_modules so the probe resolves packages exactly as a bundle in dist/ would.
 const OUT = path.join(ROOT, 'node_modules', '.cache', `ink-worker-bundle-test-${process.pid}`);
-const BUNDLES = ['worker.mjs', 'worker-healthcheck.mjs', 'exporter.mjs', 'exporter-healthcheck.mjs', 'restore-verify.mjs', 'embeddings-admin.mjs', 'embedding-calibration.mjs', 'continuity-report.mjs'];
+const BUNDLES = ['worker.mjs', 'worker-healthcheck.mjs', 'exporter.mjs', 'exporter-healthcheck.mjs', 'ink-check-worker.mjs', 'restore-verify.mjs', 'embeddings-admin.mjs', 'embedding-calibration.mjs', 'continuity-report.mjs'];
 
 /** The static and dynamic import specifiers esbuild left in a bundle (it writes each on a line of its own). */
 function externalImports(source: string): string[] {
@@ -88,6 +88,36 @@ describe('the standalone bundles', () => {
         expect(probed.status).toBe(0);
         expect(JSON.parse(probed.stdout)).toEqual([]);
     });
+
+    // 12.9: the ink compiler is fed an author's text, so it lives in one bundle, the thread the exporter starts.
+    it('only the ink check’s thread imports the ink compiler', () => {
+        const importing = BUNDLES.filter((bundle) => externalImports(fs.readFileSync(path.join(OUT, bundle), 'utf8')).some((spec) => spec === 'inkjs' || spec.startsWith('inkjs/')));
+        expect(importing).toEqual(['ink-check-worker.mjs']);
+        expect(externalImports(fs.readFileSync(path.join(OUT, 'ink-check-worker.mjs'), 'utf8')).filter((spec) => spec.startsWith('inkjs'))).toEqual(['inkjs/full']);
+    });
+
+    it('the bundled thread compiles and plays a story, and refuses a file that is not ours', () => {
+        const run = `
+import { Worker } from 'node:worker_threads';
+const answer = (files, knots) => new Promise((resolve, reject) => {
+    const w = new Worker(new URL('./ink-check-worker.mjs', import.meta.url), { workerData: { files, knots, turnsMax: 100 } });
+    w.once('message', resolve); w.once('error', reject);
+});
+const knot = '=== k_aaaaaaaa ===\\n# ink_id:aaaaaaaa\\nA line.\\n-> DONE\\n';
+const knots = [{ id: 'aaaaaaaa', file: 'main.ink', lines: [{ text: 'A line.', tags: ['ink_id:aaaaaaaa'] }], choices: [], after: [] }];
+const good = await answer({ 'main.ink': knot }, knots);
+const bad = await answer({ 'main.ink': 'INCLUDE /etc/hostname\\n' + knot }, knots);
+process.stdout.write(JSON.stringify([good, bad]));
+`;
+        fs.writeFileSync(path.join(OUT, 'ink-run.mjs'), run);
+        const ran = spawnSync(process.execPath, [path.join(OUT, 'ink-run.mjs')], { cwd: OUT, encoding: 'utf8', timeout: 60_000 });
+        fs.rmSync(path.join(OUT, 'ink-run.mjs'));
+        expect([ran.status, ran.stderr]).toEqual([0, '']);
+        expect(JSON.parse(ran.stdout)).toEqual([
+            { ok: true, turns: 1, knots: 1 },
+            { ok: false, reason: 'INK_COMPILE_FAILED', knot: null, errors: expect.any(Number), refused: 1 },
+        ]);
+    }, 120_000);
 
     it('rewrites the deep import Node would refuse, and still keeps it external', () => {
         const worker = fs.readFileSync(path.join(OUT, 'worker.mjs'), 'utf8');

@@ -54,6 +54,7 @@ export default async function BibleElementPage({ params }: { params: Promise<{ w
                 'collaboration',
                 'game.condition',
                 'game.engine.errors',
+                'game.entryAddress',
                 'game.layout',
                 'game.maps.edge',
                 'game.maps.kinds',
@@ -86,6 +87,7 @@ export default async function BibleElementPage({ params }: { params: Promise<{ w
                     collaboration={{ comments: ctx.permissions.comments.view ? { canWrite: canComment, canResolve: canComment && ctx.permissions.comments.resolve } : null }}
                     layoutLabel={layoutLabel}
                     canBuildLevel={hasLayout && ctx.permissions.game.run}
+                    showsAddress={loaded.book.medium === 'GAME'}
                 />
             )}
         </ClientMessages>

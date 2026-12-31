@@ -11,7 +11,8 @@
  *               nothing decrypted. A game's spec (12.4) needs an entry of the game's own (409 `EMPTY_GAME`), no
  *               condition that needs an entry which was deleted (409 `SPEC_NOT_READY` with its `problems`), and someone
  *               who has seen what the file holds (409 `SPEC_NOTICE_NOT_SEEN`, until one spec export of the game says
- *               `noticeSeen`). At most `EXPORTS_IN_FLIGHT_MAX` queued or running a book (409
+ *               `noticeSeen`). A game's ink source (12.9) needs an encounter (409 `NO_ENCOUNTERS`: it would hold no
+ *               knot). At most `EXPORTS_IN_FLIGHT_MAX` queued or running a book (409
  *               `EXPORTS_IN_FLIGHT`), and `EXPORTS_IN_FLIGHT_WORKSPACE_MAX` a workspace across its books (409
  *               `EXPORTS_IN_FLIGHT_WORKSPACE`, A-59: one exporter queue serves every workspace), counted under the
  *               workspace's request lock and then the book's. An EPUB with `cover` names the book's current cover.
@@ -47,7 +48,9 @@ import { logEvent } from '@/app-layer/events/audit';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { ExportCoverRepository, ExportFileRepository, ExportReadRepository, ExportSnapshotRepository, type CoverRow, type ExportRow } from '@/app-layer/repositories/export-file.repository';
+import { BibleElementRepository } from '@/app-layer/repositories/bible.repository';
 import { mediumOf, type ProjectMedium } from '@/lib/bible/kinds';
+import { questFile } from '@/lib/game/ink/write';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { coverObjectKey, decodeValidationMessages } from '@/lib/export/storage';
@@ -67,6 +70,7 @@ import {
     exportReads,
     isDesignDocumentKind,
     isGameOnlyKind,
+    INK_KIND,
     snapshotKeptUntil,
     storedOptions,
     type ExportKindCode,
@@ -100,6 +104,11 @@ function assertExportKindOfMedium(medium: string, kind: ExportKindCode): void {
 /** A game with no entry of its own has nothing to export (rule 6): 409 `EMPTY_GAME`. */
 async function assertGameHasEntries(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<void> {
     if ((await ExportReadRepository.gameEntries(db, ctx.workspaceId, bookId)) === 0) throw new ConflictError('The game has no entries of its own to export yet.', { reason: 'EMPTY_GAME' });
+}
+
+/** A game with no encounter has no ink source to write (12.9; rule 6): 409 `NO_ENCOUNTERS`. */
+async function assertGameHasEncounters(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<void> {
+    if ((await ExportReadRepository.encounters(db, ctx.workspaceId, bookId)) === 0) throw new ConflictError('The game has no encounters to write as ink yet.', { reason: 'NO_ENCOUNTERS' });
 }
 
 /** The first spec of a game is refused until someone has said they saw what the file holds (12.4). */
@@ -151,6 +160,14 @@ export interface ExportView {
     warnings: string[];
     /** With GLYPHS_NOT_COVERED: how many distinct characters no embedded font draws. */
     uncoveredGlyphs: number | null;
+    /** 12.9: the blanks a game's ink source holds, once it is built; null for every other kind. */
+    inkBlanks: number | null;
+    /**
+     * 12.9 (owner, 2026-12-30), with WINDOWS_RESERVED_NAME: each quest whose file in this ink source has a name Windows keeps
+     * for a device: the file THIS EXPORT HOLDS (`quests/con.ink`, from the name the build stored, never from the address as it
+     * stands now), the quest's name as it stands (null: deleted since) and whether its address has moved since.
+     */
+    windowsReservedQuests: WindowsReservedQuestView[];
     hasCover: boolean;
     /** The cover it carried was deleted since (owner decision 2026-12-22): a rebuild of it fails COVER_GONE. */
     coverGone: boolean;
@@ -168,6 +185,38 @@ export interface ExportView {
     versionKeptUntil: string | null;
     /** It was built from a version that is gone (a year old, or a purged scene's): it cannot be rebuilt exactly. */
     versionGone: boolean;
+}
+
+export interface WindowsReservedQuestView {
+    id: string;
+    /** The quest's name as it stands; null: deleted since. */
+    name: string | null;
+    /** The file this export holds, as the build wrote it (`quests/con.ink`). */
+    file: string;
+    /** The quest's address is no longer the one this file was named by: a new export names its file by the new one. */
+    addressChanged: boolean;
+}
+
+/** The quests the listed rows name, as they stand: their names and addresses (one read for the page). */
+export type QuestsNamed = ReadonlyMap<string, { name: string; slug: string }>;
+
+async function questsNamed(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, rows: readonly ExportRow[]): Promise<QuestsNamed> {
+    const ids = [...new Set(rows.flatMap((r) => r.windowsReservedQuestIds))];
+    if (ids.length === 0) return new Map();
+    return new Map((await BibleElementRepository.namesByIds(db, ctx.workspaceId, bookId, ids)).filter((e) => e.kind === 'QUEST').map((e) => [e.id, { name: e.name, slug: e.slug }] as const));
+}
+
+function windowsReservedQuests(row: ExportRow, quests: QuestsNamed): WindowsReservedQuestView[] {
+    if (!row.warnings.includes('WINDOWS_RESERVED_NAME')) return [];
+    // The file is the one the build wrote: the name it stored beside each id, never the address as it stands now, which may
+    // have moved to another name Windows keeps (`con` to `nul`) and would name a file this export does not hold.
+    return row.windowsReservedQuestIds.map((id, i) => {
+        const built = row.windowsReservedNames[i];
+        const file = questFile(built);
+        const quest = quests.get(id);
+        if (!quest) return { id, name: null, file, addressChanged: false };
+        return { id, name: quest.name, file, addressChanged: quest.slug !== built };
+    });
 }
 
 export interface CoverView {
@@ -233,7 +282,7 @@ function isKnownExport(row: ExportRow): row is KnownExportRow {
 
 const EXPORT_KIND_NOT_KNOWN = { reason: 'EXPORT_KIND_NOT_KNOWN' } as const;
 
-export function exportView(row: KnownExportRow, sentences: string[], now: number = Date.now()): ExportView {
+export function exportView(row: KnownExportRow, sentences: string[], now: number = Date.now(), quests: QuestsNamed = new Map()): ExportView {
     const state = effectiveExportState(row, now);
     return {
         id: row.id,
@@ -249,6 +298,8 @@ export function exportView(row: KnownExportRow, sentences: string[], now: number
         pages: row.pages,
         warnings: row.warnings,
         uncoveredGlyphs: row.uncoveredGlyphs,
+        inkBlanks: row.inkBlanks,
+        windowsReservedQuests: windowsReservedQuests(row, quests),
         hasCover: row.coverId !== null || row.coverGone,
         coverGone: row.coverGone,
         downloadable: state.status === 'READY' && row.objectKey !== null && isDownloadAllowed(row.scanStatus),
@@ -273,10 +324,11 @@ export async function getExportsPage(ctx: WorkspaceRequestContext, bookId: strin
         const listed = rows.slice(0, EXPORTS_LISTED_MAX);
         const messages = new Map((await ExportFileRepository.messagesOf(db, ctx.workspaceId, listed.map((r) => r.id))).map((m) => [m.id, decodeValidationMessages(m.validationMessages)] as const));
         const holds = await ExportReadRepository.holds(db, ctx.workspaceId, bookId);
+        const quests = await questsNamed(db, ctx, bookId, listed);
         const game = mediumOf(book.medium) === 'GAME' ? { specNoticeSeen: await ExportReadRepository.specNoticeSeen(db, ctx.workspaceId, bookId), milestones: await milestoneViews(db, ctx, bookId) } : null;
         return {
             book: { id: book.id, title: book.title, medium: mediumOf(book.medium) },
-            exports: listed.filter(isKnownExport).map((r) => exportView(r, messages.get(r.id) ?? [])),
+            exports: listed.filter(isKnownExport).map((r) => exportView(r, messages.get(r.id) ?? [], Date.now(), quests)),
             unknownKindExports: listed.filter((r) => !isKnownExport(r)).length,
             truncated: rows.length > EXPORTS_LISTED_MAX,
             cover: coverView(await ExportCoverRepository.current(db, ctx.workspaceId, bookId)),
@@ -296,7 +348,7 @@ export async function getExport(ctx: WorkspaceRequestContext, bookId: string, ex
         if (!row) throw new NotFoundError('Export not found.');
         if (!isKnownExport(row)) throw new NotFoundError('Export not found.', EXPORT_KIND_NOT_KNOWN);
         const m = await ExportFileRepository.messagesOf(db, ctx.workspaceId, [row.id]);
-        return exportView(row, decodeValidationMessages(m[0]?.validationMessages ?? null));
+        return exportView(row, decodeValidationMessages(m[0]?.validationMessages ?? null), Date.now(), await questsNamed(db, ctx, bookId, [row]));
     });
 }
 
@@ -360,6 +412,8 @@ export async function requestExport(ctx: WorkspaceRequestContext, bookId: string
         if ('noticeSeen' in request) await (fromMilestone === null ? assertSpecReady(db, ctx, bookId, request.noticeSeen) : assertSpecNoticeSeen(db, ctx, bookId, request.noticeSeen));
         // 12.9: the design document says what is broken under "Still open", so only an empty game is refused (rule 6).
         if (isDesignDocumentKind(request.kind)) await assertGameHasEntries(db, ctx, bookId);
+        // 12.9: one knot an encounter, so a game with none has nothing to write.
+        if (request.kind === INK_KIND) await assertGameHasEncounters(db, ctx, bookId);
         if (reads === 'MANUSCRIPT' && holds.words === 0) throw new ConflictError('The manuscript has no words to export yet.', { reason: 'EMPTY_MANUSCRIPT' });
         if (reads === 'BIBLE' && holds.elements === 0) throw new ConflictError('The bible has no entries to export yet.', { reason: 'EMPTY_BIBLE' });
         await assertRoomInFlight(db, ctx, bookId);

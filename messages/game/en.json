@@ -1,4 +1,12 @@
 {
+    "entryAddress": {
+        "label": "Address",
+        "help": "The short name an export gives this entry's files: a quest with the address the-gate has the file quests/the-gate.ink in the ink source. Small letters, digits and single hyphens.",
+        "change": "Change address",
+        "shape": "An address is small letters and digits, with single hyphens between them (at most 80 characters).",
+        "unsaved": "An edit on this page could not be saved, so the address was not changed. Save that edit first.",
+        "taken": "Another entry of this game already has that address. Choose another."
+    },
     "project": {
         "badge": "Game",
         "script": "Script",
@@ -88,14 +96,22 @@
             "GAME_SPEC_MARKDOWN": "Game spec (Markdown)",
             "GDD_MARKDOWN": "Design document (Markdown)",
             "GDD_DOCX": "Design document (Word)",
-            "GDD_PDF": "Design document (PDF)"
+            "GDD_PDF": "Design document (PDF)",
+            "INK_SOURCE": "Script as ink source"
         },
         "kindHelp": {
-            "GAME_SPEC_JSON": "the game's entries, figures, links and the words players read, as one file a tool can read. This is a draft format and may still change",
+            "GAME_SPEC_JSON": "the game's entries, figures, links and the words players read, as one file a tool can read. This is version 1 of the format, which no longer changes",
             "GAME_SPEC_MARKDOWN": "the same spec as tables, for reading",
             "GDD_MARKDOWN": "the whole game in order, to read: what it is, its rules, its places, what must be made and what is still open",
             "GDD_DOCX": "the same document as a Word file",
-            "GDD_PDF": "the same document as a PDF"
+            "GDD_PDF": "the same document as a PDF",
+            "INK_SOURCE": "one knot for each encounter, with the lines of its scenes and its choices in your own words. Whatever is not written yet is a marked blank: nothing is filled in for you"
+        },
+        "inkBlanks": "Blanks left to be written: {count}",
+        "windowsReserved": {
+            "file": "Windows cannot open {file}, the file of the quest {quest}: Windows keeps that name for a device. Change the quest's address on its page and export again to fix it.",
+            "renamed": "Windows cannot open {file} in this export, the file of the quest {quest}: Windows keeps that name for a device. The quest's address has changed since, so a new export names its file by the new address.",
+            "deleted": "Windows cannot open {file} in this export, the file of a quest deleted since: Windows keeps that name for a device."
         },
         "from": "Made from",
         "fromNow": "The game as it stands now",
@@ -131,7 +147,12 @@
             "SPEC_NOT_READY": "Something in the game needs an entry that was deleted. Change what it needs, then export again.",
             "SPEC_INVALID": "The spec that was built did not pass our own check, so no file was kept. This is a fault in Inkquisitor, not in your game.",
             "SPEC_NOTICE_NOT_SEEN": "Read what this file holds and tick the box, then build it.",
-            "EXPORT_KIND_NOT_FOR_BOOK": "A book has no game spec to export."
+            "EXPORT_KIND_NOT_FOR_BOOK": "A book has no game spec to export.",
+            "NO_ENCOUNTERS": "The game has no encounters yet, so there is nothing to write as ink. Add an encounter, then export again.",
+            "INK_LINE_UNSAFE": "A choice of an encounter is not one line of text: it is empty, or it holds a line break. Ink cannot hold it as it is, and we do not change your words. Open the encounter, put each choice on one line, then export again.",
+            "INK_COMPILE_FAILED": "The ink source that was written did not compile, so no file was kept. This is a fault in Inkquisitor, not in your game.",
+            "INK_TEXT_CHANGED": "Played back, the ink source did not give your words exactly as you wrote them, so no file was kept. This is a fault in Inkquisitor, not in your game.",
+            "INK_CHECK_STOPPED": "The ink source could not be played back in full within its time and size, so nothing was proved and no file was kept. A script of more than about 5,000 lines is past what one check plays."
         }
     },
     "interrogate": {

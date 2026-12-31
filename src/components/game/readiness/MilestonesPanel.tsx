@@ -168,7 +168,8 @@ export function MilestonesPanel({ workspaceSlug, bookId, initial, max, kindLabel
                                 <Card className="space-y-tight p-default" data-testid="milestone">
                                     <p className="font-medium text-content-emphasis">{m.title}</p>
                                     <p className="text-sm text-content-muted">
-                                        {m.createdBy !== null ? t('markedBy', { stage: t(`stages.${m.stage}`), date, name: m.createdBy }) : t('markedOn', { stage: t(`stages.${m.stage}`), date })} · {t('spec', { name: m.specName })}
+                                        {m.createdBy !== null ? t('markedBy', { stage: t(`stages.${m.stage}`), date, name: m.createdBy }) : t('markedOn', { stage: t(`stages.${m.stage}`), date })}
+                                        {m.specName !== null ? <> · {t('spec', { name: m.specName })}</> : null}
                                     </p>
                                     <div className="flex flex-wrap gap-tight">
                                         <Button type="button" variant="secondary" onClick={() => void showChanges(m.id)} loading={read === 'loading'} aria-expanded={read !== undefined && read !== 'loading'}>
