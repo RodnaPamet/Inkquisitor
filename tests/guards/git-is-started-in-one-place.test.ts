@@ -25,6 +25,7 @@ const MAY: Readonly<Record<string, string>> = {
     'scripts/audit-python-locks.js': 'the Python audit of the Security check: the locks this repository tracks under bridges/',
     'scripts/carve-audit.mjs': 'by hand, over this repository and the one it came from',
     'scripts/regrade-records.ts': 'the record re-grade (D104): the evaluation records this repository tracks, and its HEAD',
+    'scripts/check-gpl-folder.js': 'the GPL folder check (14.H): the files this repository tracks under bridges/blender and beside it',
 };
 
 const PROGRAM = /^(?:.*[\\/])?(?:git|p4)(?:\.exe)?$/;

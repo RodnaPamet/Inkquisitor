@@ -3,7 +3,8 @@ import { getToken } from 'next-auth/jwt';
 import { ForbiddenError, RateLimitedError, toApiErrorResponse } from './types';
 import { authSecret } from '@/lib/auth/auth-secret';
 import { publicBaseUrl } from '@/lib/http/public-base-url';
-import { CROSS_ORIGIN_ALLOWED, CROSS_ORIGIN_REFUSED, isCrossOriginMutation } from '@/lib/security/same-origin';
+import { CROSS_ORIGIN_ALLOWED, CROSS_ORIGIN_REFUSED, HOST_REFUSED, isCrossOriginMutation, isForeignHost } from '@/lib/security/same-origin';
+import { capabilities } from '@/lib/edition';
 import { runWithRequestContext } from '@/lib/observability/context';
 import { logger, extractErrorMeta } from '@/lib/observability/logger';
 import { getTracer } from '@/lib/observability/tracing';
@@ -190,6 +191,10 @@ export function withApiErrorHandling<Context = unknown>(
                     logger.info('request started', { component: 'api', method });
 
                     try {
+                        // ── The server's own host (14.H, H1): on the author's computer, a page another site serves under its own name ──
+                        if (capabilities().ownHostOnly && isForeignHost(req, () => new URL(publicBaseUrl(req)).origin)) {
+                            throw new ForbiddenError('Requests must name this server.', { reason: HOST_REFUSED });
+                        }
                         // ── Cross-origin check (A-123): before the budget, so a forged request spends nobody's ──
                         if (options.crossOrigin !== CROSS_ORIGIN_ALLOWED && isCrossOriginMutation(req, () => new URL(publicBaseUrl(req)).origin)) {
                             throw new ForbiddenError('Cross-origin requests are not accepted.', { reason: CROSS_ORIGIN_REFUSED });
