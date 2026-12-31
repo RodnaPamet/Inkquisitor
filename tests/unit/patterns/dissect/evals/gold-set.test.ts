@@ -240,7 +240,7 @@ describe('each load check refuses a planted bad copy, naming the excerpt', () =>
         ['a file named for another excerpt', 'g01a', (e) => void (e.file = 'g01b.txt'), /g01a names the file g01b\.txt, not g01a\.txt/],
         ['a text past one piece', 'g13a', withText((t) => `${t}\n\n${'And they sat on through the night. '.repeat(100).trim()}`), /g13a is \d+ characters, past 8000/],
         ['whitespace at the text’s edge', 'g02a', withText((t) => `${t}\n`), /g02a is empty or has whitespace at its start or end/],
-        ['a carriage return', 'g02a', withText((t) => t.replace('\n', '\r\n')), /g02a holds a carriage return/],
+        ['a carriage return', 'g02a', withText((t) => t.replaceAll('\n', '\r\n')), /g02a holds a carriage return/],
         ['a remnant of the archive', 'g15c', withText((t) => t.replace('Agamemnon', 'Agamemnon of Project Gutenberg')), /g15c holds a remnant of the archive/],
         ['a line citing the Odyssey by a line of the Greek', 'g15c', withText((t) => t.replace('Agamemnon', `Agamemnon (${ODYSSEY_LINE_CITED})`)), /g15c holds a line the D53 words rule refuses/],
         ['a passage of another unit than its key', 'g03a', (e) => void (e.passage.book = 10), /g03a is cited in od\.10, not its key od\.11/],

@@ -166,7 +166,7 @@ describe('each load check refuses a planted bad copy, naming the case', () => {
         ['a unit past the bar’s size', 'pd-01', (c) => void (c.unit.text = `${c.unit.text} ${'And the river ran on. '.repeat(120)}`.trim()), /pd-01 is \d+ characters, past 2400/],
         ['a unit with whitespace at its edge', 'pd-01', (c) => void (c.unit.text = ` ${c.unit.text}`), /pd-01 has whitespace at its start or end/],
         ['verse of one line', 'pd-02', (c) => void (c.unit.text = c.unit.text.replace(/\n/g, ' ')), /pd-02 is VERSE but holds fewer than two lines/],
-        ['a carriage return', 'pd-02', (c) => void (c.unit.text = c.unit.text.replace('\n', '\r\n')), /pd-02 holds a carriage return/],
+        ['a carriage return', 'pd-02', (c) => void (c.unit.text = c.unit.text.replaceAll('\n', '\r\n')), /pd-02 holds a carriage return/],
         ['a repeated key', 'pd-01', (c) => void (c.declares[0].key = 'n.far-bank', c.declares.push({ ...c.declares[0], names: ['Lowmere'] })), /pd-01 repeats an entity key/],
         ['a known entity the unit does not name', 'pd-01', (c) => void (c.entities[1].name = 'the girl'), /pd-01 does not name e\.boy/],
         ['a declared name the unit does not hold', 'pd-01', (c) => void c.declares[0].names.push('the near bank'), /pd-01 does not hold a name of n\.far-bank/],

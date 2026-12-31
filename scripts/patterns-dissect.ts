@@ -112,12 +112,23 @@ function modelRefusal(env: NodeJS.ProcessEnv): string | null {
 function cutUnits(args: Args, catalogue: (work: 'ODYSSEY' | 'COMMEDIA') => readonly string[]): { readonly key: string; readonly text: string }[] {
     const read = (source: { readonly file: string; readonly sha256: string }) => {
         const file = path.join(args.sources, source.file);
-        if (!fs.existsSync(file)) fail(`${source.file} is not in ${args.sources}`, 2);
-        if (fs.statSync(file).size > texts.SOURCE_MAX_BYTES) fail(`${source.file} is larger than any copy of the pinned file`, 2);
+        // One open, then the size and the bytes from that one handle: a file swapped between a look and a read is never read.
+        let fd: number;
         try {
-            return texts.verifiedText(source, fs.readFileSync(file));
+            fd = fs.openSync(file, 'r');
         } catch {
-            return fail(`${source.file} is not the pinned file (its SHA-256 differs)`, 2);
+            return fail(`${source.file} is not in ${args.sources}`, 2);
+        }
+        try {
+            if (fs.fstatSync(fd).size > texts.SOURCE_MAX_BYTES) return fail(`${source.file} is larger than any copy of the pinned file`, 2);
+            const bytes = fs.readFileSync(fd);
+            try {
+                return texts.verifiedText(source, bytes);
+            } catch {
+                return fail(`${source.file} is not the pinned file (its SHA-256 differs)`, 2);
+            }
+        } finally {
+            fs.closeSync(fd);
         }
     };
     const commedia = read(texts.SOURCES.COMMEDIA);
