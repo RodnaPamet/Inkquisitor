@@ -62,6 +62,7 @@ import {
     AiCallAbortedError,
     AiCallError,
     AiGuardBlockedError,
+    AiOutputInvalidError,
     AiProviderError,
     AiSpendCeilingError,
     AiTimeoutError,
@@ -281,7 +282,9 @@ interface Usage {
     inputTokens: number;
     outputTokens: number;
     cacheReadTokens: number;
+    /** Both caches together; `cacheWrite1hTokens` is the 1-hour part of it (`./pricing.ts`). */
     cacheWriteTokens: number;
+    cacheWrite1hTokens: number;
     searches: number;
     fetches: number;
 }
@@ -293,6 +296,7 @@ function usageOf(u: Anthropic.Usage | undefined | null): Usage | null {
         outputTokens: u.output_tokens ?? 0,
         cacheReadTokens: u.cache_read_input_tokens ?? 0,
         cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
+        cacheWrite1hTokens: u.cache_creation?.ephemeral_1h_input_tokens ?? 0,
         searches: u.server_tool_use?.web_search_requests ?? 0,
         fetches: u.server_tool_use?.web_fetch_requests ?? 0,
     };
@@ -494,7 +498,7 @@ export async function runServerToolLoop(input: ServerToolLoopInput, deps: Server
         throw error;
     };
 
-    const ZERO: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, searches: 0, fetches: 0 };
+    const ZERO: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, cacheWrite1hTokens: 0, searches: 0, fetches: 0 };
 
     const resultOf = (stop: ServerToolLoopStop): ServerToolLoopResult => {
         const guard = summariseChecks(checks);
@@ -663,6 +667,12 @@ export async function runServerToolLoop(input: ServerToolLoopInput, deps: Server
             await settle({ callId, startedAt, t0, usage, cost, costEstimated: false, worstCase, attempts: 1, outcome: 'PROVIDER_ERROR', errorCode: 'MODEL_REFUSED' });
             const category = message.stop_details?.category ?? null;
             return fail(new LoopEnd('PROVIDER_ERROR', 'MODEL_REFUSED', (id) => new AiProviderError('MODEL_REFUSED', id, { category })), callId);
+        }
+        if (message.stop_reason === 'schema_enforcement_failed') {
+            // SDK 1.25.0's stop (10.4): the provider says its schema enforcement failed. "Discard the response, and
+            // don't run its tool calls": nothing of the turn is read, kept or sent back, and its tokens are charged.
+            await settle({ callId, startedAt, t0, usage, cost, costEstimated: false, worstCase, attempts: 1, outcome: 'INVALID_OUTPUT', errorCode: 'NO_OUTPUT' });
+            return fail(new LoopEnd('INVALID_OUTPUT', 'NO_OUTPUT', (id) => new AiOutputInvalidError('NO_OUTPUT', [], id)), callId);
         }
         await settle({ callId, startedAt, t0, usage, cost, costEstimated: false, worstCase, attempts: 1, outcome: 'OK', errorCode: null });
 

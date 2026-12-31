@@ -92,6 +92,19 @@ describe('the happy path', () => {
         expect(ledger.held.size).toBe(0);
     });
 
+    it('charges a write the provider reports as 1-hour at the 1-hour rate (Phase 10.4)', async () => {
+        const usage = {
+            input_tokens: 1_000,
+            output_tokens: 100,
+            cache_creation_input_tokens: 4_000,
+            cache_creation: { ephemeral_5m_input_tokens: 3_000, ephemeral_1h_input_tokens: 1_000 },
+        };
+        const { ledger, promise } = run([{ kind: 'text', text: GOOD, usage }]);
+        await promise;
+        // Sonnet 5.5: input $2, 5-minute write $2.50, 1-hour write $4, output $10 per MTok.
+        expect(ledger.records[0]).toMatchObject({ cacheWriteTokens: 4_000, costMicroUsd: 1_000 * 2 + 3_000 * 2.5 + 1_000 * 4 + 100 * 10 });
+    });
+
     it('reserves the worst case BEFORE sending: max_tokens and the input bound at the dearest rates', async () => {
         const { ledger, promise } = run([{ kind: 'text', text: GOOD }]);
         await promise;
@@ -170,6 +183,38 @@ describe('the repair', () => {
         await expect(promise).rejects.toMatchObject({ reason: 'NO_OUTPUT' });
         expect(api.requests).toHaveLength(1);
         expect(ledger.records[0]).toMatchObject({ outcome: 'INVALID_OUTPUT', errorCode: 'NO_OUTPUT', attempts: 1 });
+    });
+
+    it('a `schema_enforcement_failed` turn is never shown as an answer: discarded unread, repaired once, its tokens charged (10.4)', async () => {
+        const { api, ledger, promise } = run([
+            // A body that WOULD validate: the stop alone says to discard it.
+            { kind: 'text', text: SHORT.replace('Why?', 'What will the harbour master never admit?'), stopReason: 'schema_enforcement_failed', usage: { input_tokens: 1_000, output_tokens: 400 } },
+            { kind: 'text', text: GOOD, usage: { input_tokens: 1_100, output_tokens: 200 } },
+        ]);
+        const result = await promise;
+        expect(result).toMatchObject({ outcome: 'REPAIRED', attempts: 2, value: JSON.parse(GOOD) });
+        // Nothing of the discarded turn is passed back: the repair follows the first request's own turns.
+        const messages = api.requests[1].messages as Array<{ role: string; content: unknown }>;
+        expect(messages.map((m) => m.role)).toEqual(['user', 'user']);
+        expect(JSON.stringify(api.requests[1])).not.toContain('harbour master never admit');
+        expect(JSON.stringify(messages[1].content)).toContain('schema_enforcement_failed');
+        // Both turns' tokens are charged.
+        expect(ledger.records[0]).toMatchObject({ outcome: 'REPAIRED', attempts: 2, inputTokens: 2_100, outputTokens: 600 });
+    });
+
+    it('twice `schema_enforcement_failed` is INVALID_OUTPUT, never an answer, every token charged', async () => {
+        const { api, ledger, promise } = run([
+            { kind: 'text', text: GOOD, stopReason: 'schema_enforcement_failed', usage: { input_tokens: 1_000, output_tokens: 300 } },
+            { kind: 'text', text: GOOD, stopReason: 'schema_enforcement_failed', usage: { input_tokens: 1_050, output_tokens: 300 } },
+            { kind: 'text', text: GOOD },
+        ]);
+        const err = await promise.catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(AiOutputInvalidError);
+        expect((err as AiOutputInvalidError).reason).toBe('INVALID_AFTER_REPAIR');
+        expect((err as AiOutputInvalidError).issues).toEqual([{ path: '', code: 'schema_enforcement_failed' }]);
+        expect(api.requests).toHaveLength(2);
+        expect(ledger.records[0]).toMatchObject({ outcome: 'INVALID_OUTPUT', errorCode: 'INVALID_AFTER_REPAIR', attempts: 2, inputTokens: 2_050, outputTokens: 600 });
+        expect(ledger.records[0].costMicroUsd).toBeGreaterThan(0);
     });
 
     it('an empty answer is repaired WITHOUT an empty assistant turn (the API refuses one)', async () => {

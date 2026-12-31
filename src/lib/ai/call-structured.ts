@@ -30,7 +30,10 @@
  *                                  caller's `signal` cancels it
  *    8. validate                   a refusal → MODEL_REFUSED; cut off
  *                                  (`max_tokens`, the context window) →
- *                                  TRUNCATED; any other stop but an answer's →
+ *                                  TRUNCATED; the provider's own schema
+ *                                  enforcement failed → discarded unread, an
+ *                                  invalid output (repaired once, as below);
+ *                                  any other stop but an answer's →
  *                                  NO_OUTPUT; none repaired. Then JSON, then
  *                                  the Zod schema. On failure, ONE
  *                                  repair: the validation problems go back as a
@@ -148,10 +151,12 @@ interface Usage {
     inputTokens: number;
     outputTokens: number;
     cacheReadTokens: number;
+    /** Both caches together; `cacheWrite1hTokens` is the 1-hour part of it (`./pricing.ts`). */
     cacheWriteTokens: number;
+    cacheWrite1hTokens: number;
 }
 
-const ZERO_USAGE: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+const ZERO_USAGE: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, cacheWrite1hTokens: 0 };
 
 function usageOf(u: Anthropic.Usage | undefined | null): Usage | null {
     if (!u) return null;
@@ -160,6 +165,7 @@ function usageOf(u: Anthropic.Usage | undefined | null): Usage | null {
         outputTokens: u.output_tokens ?? 0,
         cacheReadTokens: u.cache_read_input_tokens ?? 0,
         cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
+        cacheWrite1hTokens: u.cache_creation?.ephemeral_1h_input_tokens ?? 0,
     };
 }
 
@@ -571,12 +577,14 @@ export async function callStructured<S extends z.ZodType>(
             outputTokens: usage.outputTokens + u.outputTokens,
             cacheReadTokens: usage.cacheReadTokens + u.cacheReadTokens,
             cacheWriteTokens: usage.cacheWriteTokens + u.cacheWriteTokens,
+            cacheWrite1hTokens: usage.cacheWrite1hTokens + u.cacheWrite1hTokens,
         };
         spent += costOfUsage(price, {
             inputTokens: u.inputTokens,
             outputTokens: u.outputTokens,
             cacheReadTokens: u.cacheReadTokens,
             cacheWriteTokens: u.cacheWriteTokens,
+            cacheWrite1hTokens: u.cacheWrite1hTokens,
         });
     };
 
@@ -596,6 +604,18 @@ export async function callStructured<S extends z.ZodType>(
             // would only resend a longer request, so neither is repaired.
             if (stop === 'max_tokens' || stop === 'model_context_window_exceeded') {
                 throw new CallEnd('INVALID_OUTPUT', 'TRUNCATED', (id) => new AiOutputInvalidError('TRUNCATED', [], id));
+            }
+            // The provider's own schema enforcement failed (SDK 1.25.0's
+            // stop, 10.4): "Discard the response, and don't run its tool
+            // calls." Nothing of it is read, shown or passed back; it counts
+            // as an invalid output, within the one repair, and its tokens are
+            // charged (`send` counted them). The repair asks again after the
+            // first request's own turns, as for a turn that carries thinking.
+            if (stop === 'schema_enforcement_failed') {
+                const issue = { path: '', code: 'schema_enforcement_failed', message: 'the answer did not match the output schema' };
+                lastIssues = [{ path: '', code: issue.code }];
+                request = buildRepairRequest(firstRequest, null, [issue], null);
+                continue;
             }
             // An answer ends `end_turn` (or `tool_use` on the single-tool
             // path). Anything else (`pause_turn`, `stop_sequence`, a stop this

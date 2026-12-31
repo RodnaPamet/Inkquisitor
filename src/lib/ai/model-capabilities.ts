@@ -54,17 +54,23 @@ export interface ModelCapabilities {
     readonly structuredOutput: boolean;
 }
 
-/** The model families this layer has a row for. A closed list: a new family is a reviewed row. */
+/**
+ * The model families this layer has a row for. A closed list: a new family is a reviewed row.
+ * Claude Opus 5.6 and Claude Sonnet 5.6 (Phase 10.4) are rows a deployment may name; no
+ * tier's default moves to them (an evaluation record vouches for the models it was made on).
+ */
 export const MODEL_FAMILIES = [
     'claude-fable-5-2',
     'claude-fable-5-1',
     'claude-fable-5',
+    'claude-opus-5-6',
     'claude-opus-5-5',
     'claude-opus-5',
     'claude-opus-4-8',
     'claude-opus-4-7',
     'claude-opus-4-6',
     'claude-opus-4-5',
+    'claude-sonnet-5-6',
     'claude-sonnet-5-5',
     'claude-sonnet-5',
     'claude-sonnet-4-6',
@@ -86,12 +92,14 @@ export const MODEL_CAPABILITIES: Readonly<Record<ModelFamily, ModelCapabilities>
     'claude-fable-5-2': FULL,
     'claude-fable-5-1': FULL,
     'claude-fable-5': FULL,
+    'claude-opus-5-6': FULL,
     'claude-opus-5-5': FULL,
     'claude-opus-5': FULL,
     'claude-opus-4-8': FULL,
     'claude-opus-4-7': EFFORT_TOOL_PATH,
     'claude-opus-4-6': EFFORT_TOOL_PATH,
     'claude-opus-4-5': FULL,
+    'claude-sonnet-5-6': FULL,
     'claude-sonnet-5-5': FULL,
     'claude-sonnet-5': FULL,
     'claude-sonnet-4-6': EFFORT_TOOL_PATH,
@@ -128,7 +136,10 @@ export function modelCapabilitiesFor(modelId: string): ModelCapabilities {
  * The Fable family is a Covered Model: it requires 30-day retention, and an
  * organization with a zero-data-retention arrangement is refused (400
  * `invalid_request_error`) unless Anthropic has expressly authorized it
- * (claude-api skill, read 2026-11-20). So under `AI_RETENTION_MODE=zdr` a tier
+ * (claude-api skill, read 2026-11-20). So is Claude Opus 5.6 (Phase 10.4, read
+ * 2026-12-31: it "requires 30-day data retention" unless Anthropic has
+ * authorized the organization, where Claude Opus 5.5 and Claude Sonnet 5.6 do
+ * not). So under `AI_RETENTION_MODE=zdr` a tier
  * override must name a family on this list; an unknown model id is not on it
  * (this table cannot vouch for a model it has no row for). A `Record`, so a
  * family added without a decision here fails `tsc`.
@@ -137,12 +148,14 @@ export const ZDR_ELIGIBLE: Readonly<Record<ModelFamily, boolean>> = {
     'claude-fable-5-2': false,
     'claude-fable-5-1': false,
     'claude-fable-5': false,
+    'claude-opus-5-6': false,
     'claude-opus-5-5': true,
     'claude-opus-5': true,
     'claude-opus-4-8': true,
     'claude-opus-4-7': true,
     'claude-opus-4-6': true,
     'claude-opus-4-5': true,
+    'claude-sonnet-5-6': true,
     'claude-sonnet-5-5': true,
     'claude-sonnet-5': true,
     'claude-sonnet-4-6': true,
