@@ -10,8 +10,8 @@ The record was taken from the job's log with the command in the head of `evals.y
 came, and a test replays every published figure from it through the code that existed before the run.
 
 **The runner's spend line.** The job printed "Model calls: 0; spent: $0.0000." above a run that made 101 calls. That counter meters the
-interview generators and the reconcile step alone. `reportedSpend` now gives a selection-detection run its record's own calls and cost, and prints no
-line when the record kept none. The other sets that counter does not meter are as they were.
+interview generators and the reconcile step alone. `reportedSpend` now adds a selection-detection run's own calls and cost, from its record, to what was
+metered beside it, and prints no line when neither has any. The other sets that counter does not meter are as they were.
 
 ## Files
 
@@ -27,4 +27,5 @@ line when the record kept none. The other sets that counter does not meter are a
 
 - **The two unexpected pairs are described and not labelled**, as the rule said before the run.
 - **24 of 40 is called a ceiling.** The check found every pair it was shown, so the figure measures the selection.
-- **The register stays open** until somebody who did not write the result has read it.
+- **A second, independent reader recomputed the result** from the raw record the same day. The figures hold. The 28 pairs shown are 22 different
+  wordings, so what may still be missed is about one in eight, not one in ten. The register stays open for two people's own labels.

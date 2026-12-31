@@ -25,7 +25,7 @@ import path from 'node:path';
 import { callBlocks } from '@/lib/continuity/evals/selection/call-lines';
 import { cleanReport, factsApart, highestShare, questionablePairs } from '@/lib/continuity/evals/selection/clean-false-alarms';
 import { unexpectedPairs } from '@/lib/continuity/evals/selection/false-alarms';
-import { pairedComparison } from '@/lib/continuity/evals/selection/paired';
+import { pairedComparison, pairText } from '@/lib/continuity/evals/selection/paired';
 import { CONTINUITY_PROMPT_VERSION } from '@/lib/continuity/prompt';
 import type { ExtractFailure, ExtractResult, FactExtractor } from '@/lib/sources/extractor';
 
@@ -297,8 +297,13 @@ describe('run 53020838526 over the fresh sample (31 December 2026): what docs/re
             [24, 24, { POSITIVE: { shown: 18, detected: 18 }, IN_WINDOW: { shown: 6, detected: 6 } }],
         ]);
         expect(Object.entries(typed.byKind).map(([kind, k]) => `${kind} ${k.detected}/${k.shown}`)).toEqual(['SECRET 4/4', 'LOCATION 5/5', 'POSSESSION 4/4', 'ABILITY 2/2', 'TRAIT 3/3', 'PARAPHRASE 0/0']);
-        // None missed of the 28 different pairs shown: about one in ten could still be.
-        expect([read.asRead.both + read.asRead.onlyA + read.asRead.onlyB, highestShare(0, 28).toFixed(2)]).toEqual([28, '0.10']);
+        // 28 pairs shown, none missed, in 22 wordings (recent cases repeat sentences of older ones): about one in eight could still be.
+        const found = sample.filter((c) => [newest, typed].some((a) => a.perCase.find((p) => p.id === c.id)!.detected > 0));
+        const wordings = new Set(found.map(pairText)).size;
+        expect([found.length, wordings, highestShare(0, wordings).toFixed(3)]).toEqual([28, 22, '0.127']);
+        // An extra, not the rule: drawing wordings instead of cases leaves the interval where it is.
+        const byText = pairedDetection(record.answers, sample, 'byText').detected;
+        expect([byText.clusters, ...byText.interval!.map((n) => Number(n.toFixed(2)))]).toEqual([30, 0.15, 0.55]);
     });
 
     it('raises no clear false alarm, and leaves its two unexpected pairs unlabelled', () => {

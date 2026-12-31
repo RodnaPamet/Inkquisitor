@@ -104,6 +104,10 @@ describe('a model run’s budget is one month’s ceiling, so the run is held to
         // Run 53020838526's figures. A record that kept no spend says nothing; any other run reports what was metered.
         expect(said(reportedSpend(none, { spend: { calls: 101, costMicroUsd: 2_085_960 } }))).toEqual(['Model calls: 101; spent: $2.0860.']);
         expect(said(reportedSpend(none, { spend: null }))).toEqual([]);
+        // Beside other sets (a run started by hand): both, never one of them alone.
+        const beside = { microUsd: 1_500_000, calls: 7 };
+        expect(said(reportedSpend(beside, { spend: { calls: 101, costMicroUsd: 2_085_960 } }))).toEqual(['Model calls: 108; spent: $3.5860.']);
+        expect(said(reportedSpend(beside, { spend: null }))).toEqual(['Model calls: 7; spent: $1.5000.']);
         expect(said(reportedSpend({ microUsd: 1_500_000, calls: 7 }, null))).toEqual(['Model calls: 7; spent: $1.5000.']);
         const script = fs.readFileSync(path.resolve(__dirname, '../../../scripts/evaluate-packs.ts'), 'utf8');
         expect(script).toMatch(/summaryLines\(results, coverage, model \? reportedSpend\(spent, selectionDetection\) : null, reconcile\)/);

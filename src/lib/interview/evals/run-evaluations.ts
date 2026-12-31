@@ -770,11 +770,13 @@ export function caughtSlipLine(g: CaseGrade): string {
 /**
  * What the summary says a model run called and spent. `metered` counts the interview generators' and the reconcile step's calls
  * alone, so beside a selection-detection sample, which runs on its own, it read "Model calls: 0; spent: $0.0000." over a
- * run that had been paid for. Such a run reports its record's own spend, or no line when the record kept none.
+ * run that had been paid for. The record's own spend is added to what was metered beside it. When the record kept none, what was
+ * metered stands, and there is no line when that is nothing.
  */
 export function reportedSpend(metered: { microUsd: number; calls: number }, detection: { readonly spend: { readonly calls: number; readonly costMicroUsd: number } | null } | null): { microUsd: number; calls: number } | null {
     if (detection === null) return metered;
-    return detection.spend && { microUsd: detection.spend.costMicroUsd, calls: detection.spend.calls };
+    if (detection.spend === null) return metered.calls > 0 ? metered : null;
+    return { microUsd: metered.microUsd + detection.spend.costMicroUsd, calls: metered.calls + detection.spend.calls };
 }
 
 /** The run's summary as Markdown lines (the log and the step summary): names, counts and codes, never text. */

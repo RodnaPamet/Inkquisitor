@@ -32,7 +32,7 @@ calls a night.
 - **What is not known.** How often a real entry is too large; whether the check raises more false flags on a real book; what authors
   make of a pair. No real book has been read.
 - **Is the plan complete? No.** Of the ten steps in the register, six pass (I0, I1, I4, the fact-loss fix, the `reach` port and the
-  live selector), the owner replaced one (I3), two are open (the model run, made but not yet read by a second reader, and I2, not yet done), and one is
+  live selector), the owner replaced one (I3), two are open (the model run, made, with the labels of two people still to come, and I2, not yet done), and one is
   blocked (I5). The last two sections say what was replaced, and what each open thing waits for. The register is [Review.csv](Review.csv).
 
 Below, what was measured comes first, then what was found wrong and repaired, then what is left.
@@ -327,7 +327,7 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
    written before it existed; both are below. The Evals input `selection_detection: FRESH` asks the FRESH holdout's sample,
    picked by the same fixed rule (30 POSITIVE, 10 IN_WINDOW, 5 CLEAN) with nine pairs that only look contradictory: 54 cases,
    101 calls. Its "sold, then used" pairs are in story order. The false-alarm rubric is keyed on the first set's filler,
-   so its unexpected pairs will be counted and not labelled, in two counts. Two errands of the filler can always both be
+   so its unexpected pairs were counted and not labelled, in two counts. Two errands of the filler can always both be
    true, so a pair of two is a clear false alarm. A pair with a planted fact is not: "delivered a barrel to Dunmere" may
    well contradict "is confined to the infirmary until Easter". Those must be read before anybody calls them wrong. The paid
    run the owner approved on 24 December was another one, next.
@@ -471,9 +471,10 @@ after the rule above was merged. All 101 calls were answered. It used 600,568 to
 | Pairs no case expects | 0 | 2, in one case |
 | Pairs that only look contradictory, flagged of shown | none shown | 1 of 6 |
 
-The difference is +0.35 (95% interval 0.15 to 0.55), 18 cases to 4. That is the most this run could show.
+The difference is +0.35 (95% interval 0.15 to 0.55), 18 cases to 4. That is the most this run could show. Ten of the 40 cases repeat the two
+sentences of another. Drawing the 30 different wordings instead of the cases leaves the interval as it is; that is an extra, not part of the rule.
 
-- **Every pair the check was shown, it found**: 28 different pairs, in both arms. By kind for the typed selector: SECRET 4 of 4, LOCATION 5 of 5,
+- **Every pair the check was shown, it found**: 28 pairs across the two arms (10 and 24, 6 of them in both), in 22 different wordings. By kind for the typed selector: SECRET 4 of 4, LOCATION 5 of 5,
   POSSESSION 4 of 4, ABILITY 2 of 2, TRAIT 3 of 3. No PARAPHRASE pair was shown.
 - **"Sold, then used" is found when the story order is given**, 4 of 4, against 0 of 5 in the first run, where it was missing. By the rule above, the missing
   order was at least part of the reason. The pairs and the prompt differ too.
@@ -493,9 +494,12 @@ The difference is +0.35 (95% interval 0.15 to 0.55), 18 cases to 4. That is the 
 - **24 of 40 was the ceiling, not a success rate.** The live selector never sent the other 16 pairs, 12 older and 4 recent, so the check could not find them. Of
   the 12, five are paraphrases, three ABILITY, two TRAIT, one SECRET and one POSSESSION. What limits the check on these cases is what is chosen, not what the model sees in it.
 - **The pairs are invented and blunt.** Each was written to contradict, in two short sentences. Real notes are longer and less plain, and nothing here says
-  how the check does on them. None missed of 28 still leaves room for about one in ten, on pairs just like these.
+  how the check does on them. None missed in 22 wordings still leaves room for about one in eight, on pairs just like these.
 - **One sample, each call asked once.** The interval holds the choice of cases, not the model's change from one asking to the next.
 - No real book was read, and nothing live changed.
+
+A second, independent reader recomputed the result from the raw record on 31 December 2026. The figures hold. Their remark on the
+repeated wordings is taken in above.
 
 ### The next test of search by meaning: its rule (owner decision, 31 December 2026)
 
@@ -938,7 +942,6 @@ the two readers and the fiction editor, with their instructions ("What the reade
 
 | What | Why |
 |---|---|
-| A second reading of the FRESH run's result | This run's rule was read by an independent reader before the run; its result has not been |
 | The similarities of the third holdout, then the free comparison | The next step of the test of search by meaning ("The third holdout, prepared") |
 | Another holdout, frozen and unseen | Any change to the selector needs one: the first two sets are used, and the third is kept for search by meaning |
 
