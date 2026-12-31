@@ -93,7 +93,7 @@ describe('the population of reviewed tables (D62)', () => {
             ['move-thread', '8.4'],
             ['substitutions', '8.6'],
         ]);
-        expect([...BUILT_TABLE_NAMES]).toEqual(['role-kinds', 'move-beat-function', 'tie-relation-type', 'role-fields']);
+        expect([...BUILT_TABLE_NAMES]).toEqual(['role-kinds', 'move-beat-function', 'tie-relation-type', 'role-fields', 'aliases', 'figures']);
         for (const t of REVIEWED_TABLES) expect(t.file).toBe(`${t.name}.json`);
     });
 
@@ -107,7 +107,7 @@ describe('the population of reviewed tables (D62)', () => {
     it('refuses a table outside the population, a later table not marked built, a subdirectory, and a built table missing', () => {
         const built = [...BUILT_TABLE_FILES];
         expect(directoryProblems([...built, 'stray.json'])).toEqual(['stray.json: not a reviewed table of the population']);
-        expect(directoryProblems([...built, 'aliases.json'])).toEqual(['aliases.json: aliases is not built yet (8.2); mark it built and load it']);
+        expect(directoryProblems([...built, 'move-thread.json'])).toEqual(['move-thread.json: move-thread is not built yet (8.4); mark it built and load it']);
         expect(directoryProblems([...built, 'old/role-kinds.json'])).toEqual(['old/role-kinds.json: a subdirectory of the reviewed tables']);
         expect(directoryProblems(built.slice(1))).toEqual([`${built[0]}: a built table with no file`]);
     });
@@ -325,11 +325,17 @@ describe('each table says whether the owner has reviewed it', () => {
         return parsed(raw);
     };
 
-    it('the committed tables are left for the owner: none is reviewed yet', () => {
+    it('the committed tables: the owner reviewed the alias and figure tables (D111, 2026-12-31), the 8.0 tables wait', () => {
+        const reviewedByOwner: readonly BuiltTableName[] = ['aliases', 'figures'];
         for (const name of BUILT_TABLE_NAMES) {
-            expect(tableReview(name)).toEqual({ table: name, reviewed: false, stale: false, reviewedAt: null, reviewedBy: null, reviewedHash: null, contentHash: tableContentHash(TABLES[name]) });
+            const review = tableReview(name);
+            if (reviewedByOwner.includes(name)) {
+                expect(review).toMatchObject({ table: name, reviewed: true, stale: false, reviewedAt: '2026-12-31', reviewedBy: LAUNCH_RECORD_OWNER });
+            } else {
+                expect(review).toEqual({ table: name, reviewed: false, stale: false, reviewedAt: null, reviewedBy: null, reviewedHash: null, contentHash: tableContentHash(TABLES[name]) });
+            }
         }
-        expect(unreviewedTables()).toEqual([...BUILT_TABLE_NAMES]);
+        expect(unreviewedTables()).toEqual(BUILT_TABLE_NAMES.filter((n) => !reviewedByOwner.includes(n)));
     });
 
     it('no committed table carries a review of other content: an edit after a review clears it, or carries the owner\'s new one', () => {
@@ -391,7 +397,12 @@ describe('each table says whether the owner has reviewed it', () => {
 
     it('a reviewer who is not the owner is refused, and with no owner configured nobody may review', () => {
         expect(reviewedTableProblems(reviewedCopy('role-fields', '2026-12-28', 'Somebody Else'))).toEqual([`role-fields: reviewedBy must be the owner (${LAUNCH_RECORD_OWNER})`]);
-        expect(reviewedTableProblems(reviewedCopy('role-fields', '2026-12-28', 'Anyone'), null)).toEqual(['role-fields: reviewedBy must be the owner (not configured)']);
+        // The alias and figure tables carry the owner's review (D111), so with no owner configured they are refused too.
+        expect(reviewedTableProblems(reviewedCopy('role-fields', '2026-12-28', 'Anyone'), null)).toEqual([
+            'role-fields: reviewedBy must be the owner (not configured)',
+            'aliases: reviewedBy must be the owner (not configured)',
+            'figures: reviewedBy must be the owner (not configured)',
+        ]);
     });
 
     it('a review date that is not a date is refused', () => {

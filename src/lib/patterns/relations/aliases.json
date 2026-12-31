@@ -1,0 +1,23 @@
+{
+  "$comment": "The catalogue works' reviewed aliases of a name (Phase 8.2, D62, D111): where one translation names one entity in two ways, the other names it is known by, so a reading of the work counts the two as one entity. Only names the two translations themselves write are listed (Longfellow's Divine Comedy, Butler's Odyssey), each row's reason citing, as passageLocator writes a passage, where its names are written; a spelling neither text uses is no alias (both translators write Ulysses and Minerva throughout). A name that names more than one entity in its work (Mantuan, Pallas, Dis, Mary) is left out. Written by us; reviewed by the owner, who fills in reviewedAt, reviewedBy and reviewedHash (the content hash of exactly what was reviewed, `tableContentHash` in src/lib/patterns/relations.ts); an edit after the review leaves the table unreviewed until the owner reviews it again. D111: the catalogue reading (`npm run patterns:dissect` under a model) is refused while this table or figures.json is unreviewed.",
+  "table": "aliases",
+  "version": 1,
+  "provenance": "Written for Phase 8.2 from the two pinned texts as 8.2's strip cuts them (scripts/patterns/build-gold-excerpts.js): every proper name the strip keeps was listed per work, and a pair was kept only where the text itself says the two names are one entity.",
+  "reviewedAt": "2026-12-31",
+  "reviewedBy": "Ivaylo Ivanov",
+  "reviewedHash": "sha256:d6fcf74fb3289eacee41326ff237bb2436b152238c0b3ff313b25b2a360ab7b4",
+  "rows": [
+    {
+      "translation": "COMMEDIA",
+      "name": "Lucifer",
+      "aliases": ["Beelzebub"],
+      "reason": "Longfellow names the fallen angel at the floor of Hell Lucifer (Inf. 31.143, Inf. 34.89) and, as the pilgrims climb away from him, Beelzebub (Inf. 34.127)."
+    },
+    {
+      "translation": "ODYSSEY",
+      "name": "Irus",
+      "aliases": ["Arnaeus"],
+      "reason": "The beggar's real name, the one his mother gave him, was Arnaeus, but the young men of Ithaca called him Irus (Butler XVIII ¶1); the book names him Irus after."
+    }
+  ]
+}

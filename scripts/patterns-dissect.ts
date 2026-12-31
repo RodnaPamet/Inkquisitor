@@ -168,6 +168,25 @@ async function main(): Promise<void> {
     const ceilingUsd = Math.min(args.budgetUsd, PATTERNS_DISSECT_BUDGET_MAX_USD);
     process.env.AI_MONTHLY_CEILING_USD_DEFAULT = String(ceilingUsd);
     if (args.generator === 'stub') process.env.AI_MODEL_STUB = '1';
+    const startedAt = Date.now();
+
+    const [{ catalogueEntityLookup, catalogueNarrator, catalogueTablesRefusal }, { NO_ENTITY_LOOKUP }, { patternRunMonthRefusal, patternRunStopAt }] = await Promise.all([
+        import('../src/lib/patterns/dissect/catalogue-lookup'),
+        import('../src/lib/patterns/dissect/identity'),
+        import('../src/lib/patterns/evals/run-month'),
+    ]);
+    const catalogueWork = WORKS[args.work];
+    if (args.generator === 'model') {
+        // D111: the catalogue reading uses the alias and figure tables only once the owner has reviewed both.
+        const unreviewed = catalogueTablesRefusal();
+        if (unreviewed.length > 0) fail(`the catalogue reading waits for the owner's review of the alias and figure tables (D111): ${unreviewed.join('; ')}. Nothing was sent`, 2);
+        // The run's budget is a monthly ceiling: a run that could still be sending as its UTC month ends is refused.
+        const crossing = patternRunMonthRefusal(new Date(startedAt));
+        if (crossing !== null) fail(crossing, 2);
+    }
+    const tables = catalogueEntityLookup(catalogueWork);
+    const lookup = tables.ok ? tables.lookup : NO_ENTITY_LOOKUP;
+    const narrator = catalogueNarrator(catalogueWork);
 
     const [{ catalogueWorkUnits }, { dissectUnitsAtMost }, { TIER_DEFAULTS }, { PATTERN_DISSECT_NARRATIVE_PROMPT }] = await Promise.all([
         import('../src/lib/patterns/input-shape'),
@@ -175,7 +194,7 @@ async function main(): Promise<void> {
         import('../src/lib/ai/tiers'),
         import('../src/lib/patterns/dissect/prompt'),
     ]);
-    const work = { catalogue: WORKS[args.work] };
+    const work = { catalogue: catalogueWork };
     const units = cutUnits(args, (w) => catalogueWorkUnits(w));
     const cost = dissectUnitsAtMost('NARRATIVE', work, units);
     const minutes = Math.ceil((cost.calls * TIER_DEFAULTS[PATTERN_DISSECT_NARRATIVE_PROMPT.tier].timeoutMs) / 60_000);
@@ -183,6 +202,7 @@ async function main(): Promise<void> {
     out(
         `patterns:dissect: ${args.work}, ${units.length} units, ${cost.calls} calls; about ${usd(cost.expected)}, at most ${usd(cost.firstAttempts)} with no call repaired, ${usd(cost.worst)} with every call repaired; the budget is a hard stop, and the least one accepted is ${usd(cost.needed)}; every call at its whole timeout, repairs included, would take ${minutes} minutes.`,
     );
+    if (!tables.ok) out(`patterns:dissect: the alias and figure tables are not reviewed (${tables.reasons.length} waiting), so this ${args.generator} run reads with no table; a model run is refused until they are (D111).`);
     if (cost.unitsOverBudget.length > 0) out(`patterns:dissect: ${cost.unitsOverBudget.length} units send nothing (each call over the per-call budget).`);
     if (cost.needed > ceilingUsd * 1e6) fail(`a budget of $${ceilingUsd} does not hold this reading: it needs every call’s first attempt and the dearest call’s worst case, ${usd(cost.needed)}. Nothing was sent`, 2);
 
@@ -195,8 +215,12 @@ async function main(): Promise<void> {
     ]);
     const mode = args.generator === 'model' ? 'model' : packRecordModeOfEnvironment(process.env);
     const requestId = randomUUID();
-    const request = { domain: 'NARRATIVE' as const, work, workUnits: catalogueWorkUnits(work.catalogue), units, bookId: null };
+    const request = { domain: 'NARRATIVE' as const, work, workUnits: catalogueWorkUnits(work.catalogue), units, bookId: null, lookup, seed: narrator.seed, narratorKey: narrator.narratorKey };
     let disconnect: (() => Promise<void>) | null = null;
+    // Nothing is sent past the run's deadline or into the next UTC month: the signal aborts the reading there.
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), Math.max(0, patternRunStopAt(startedAt) - Date.now()));
+    timer.unref();
     try {
         let ran;
         if (args.generator === 'structural') {
@@ -224,7 +248,7 @@ async function main(): Promise<void> {
             const ctx = memberContext({ requestId, userId: account.userId, workspaceId: account.workspaceId, workspaceSlug: account.workspaceSlug }, { role: 'OWNER', collaboratorKind: null });
             const id = args.generator === 'model' ? `evals-run:${process.env.GITHUB_RUN_ID}` : 'loopback-stub';
             // The deployment's own dissector: every call through 2.1's `callStructured`, the workspace's ledger and ceiling.
-            ran = await dissectWork(ctx, { ...request, generator: { kind: 'model', id } }, { gate: (domain) => patternDissectGate(mode, domain) });
+            ran = await dissectWork(ctx, { ...request, generator: { kind: 'model', id } }, { gate: (domain) => patternDissectGate(mode, domain), signal: stop.signal });
         }
         const { candidate, stopped } = ran;
         const target = path.resolve(args.out);
@@ -238,6 +262,7 @@ async function main(): Promise<void> {
         const reason = typeof (err as { details?: { reason?: unknown } }).details?.reason === 'string' ? (err as { details: { reason: string } }).details.reason : err instanceof Error ? err.name : 'error';
         fail(`refused (${reason})`, 1);
     } finally {
+        clearTimeout(timer);
         if (disconnect !== null) await disconnect();
     }
 }

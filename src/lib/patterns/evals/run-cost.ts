@@ -51,8 +51,8 @@ export const PATTERN_PHASE_EVALS_TOTAL_USD = 100;
 export const PATTERN_EVAL_DISSECT_CALLS_MAX = 75;
 /** The abstraction calls one run may make: one a case. */
 export const PATTERN_EVAL_ABSTRACT_CASES_MAX = 21;
-/** Nothing more is sent this many minutes after the runner started. */
-export const PATTERN_EVAL_DEADLINE_MINUTES = 320;
+/** Nothing more is sent this many minutes after the runner started (`./run-month.ts`, which the offline reading reads too). */
+export { PATTERN_EVAL_DEADLINE_MINUTES } from './run-month';
 /** The Evals job's `timeout-minutes` (the workflow's test holds them equal). */
 export const PATTERN_EVAL_JOB_TIMEOUT_MINUTES = 360;
 /** What the job spends before the runner starts (the image built, `npm ci`, migrations) and after it ends (the upload). */

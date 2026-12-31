@@ -38,6 +38,7 @@ import { retentionConfigProblems } from './ai/call-log-retention';
 import { cosineThresholdsConfigProblems } from './interview/dedupe-thresholds';
 import { billingConfigProblems } from './billing/billing-config';
 import { gameConfigProblems } from './game/switch';
+import { patternsConfigProblems } from './patterns/switch';
 import { toolsOffered } from './game/tools-offered';
 import { SOCIAL_PROVIDER_VARIABLES, socialProviderConfigProblems, socialProviderWarnings, testSignInProblems } from './auth/social-providers';
 import { operationsConfigWarnings } from './operations/config';
@@ -207,6 +208,10 @@ export function productionConfigProblems(e: EnvRecord): string[] {
     // ── Game projects (12.1, D74): `GAME=on` on a real host only once they are released. src/lib/game/switch.ts is the
     // one reading.
     problems.push(...gameConfigProblems(e));
+
+    // ── Story patterns (8.2, D65): `PATTERNS=on` on a real host only once they are released. src/lib/patterns/switch.ts
+    // is the one reading.
+    problems.push(...patternsConfigProblems(e));
 
     if (present(e.UPSTASH_REDIS_REST_URL) !== present(e.UPSTASH_REDIS_REST_TOKEN)) {
         problems.push(
