@@ -98,7 +98,7 @@ jobs:
           AUTH_SECRET="$(openssl rand -hex 32)" DATA_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
           REDIS_URL='redis://:dast@127.0.0.1:6379' AV_SCAN_MODE=disabled FILE_STORAGE_ROOT="$RUNNER_TEMP/uploads" \
           APP_URL="$DAST_BASE_URL" NEXTAUTH_URL="$DAST_BASE_URL" AUTH_TEST_SIGN_IN=1 AI_MODEL_STUB=1 AI_DISABLED=0 \
-          GAME=on RATE_LIMIT_ENABLED=0 LOG_LEVEL=warn \
+          GAME=on PATTERNS=on RATE_LIMIT_ENABLED=0 LOG_LEVEL=warn \
           NODE_OPTIONS=--dns-result-order=ipv4first \
             nohup npx next start -H localhost -p 3100 > "$RUNNER_TEMP/app.log" 2>&1 &
           # Bound by NAME, never a loopback literal (`-H 127.0.0.1`): Next writes a loopback host in the proxy's URLs

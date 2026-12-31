@@ -101,6 +101,7 @@ function holdsSentence(file: string): boolean {
  * whose sentences a page shows belongs in `PATTERN_REVIEWED_PATHS` instead.
  */
 const PATTERN_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
+    'src/lib/patterns/switch.ts': 'The PATTERNS switch (8.2, D65): its one sentence is the start-up refusal an operator reads in a log when the switch is on where it may not be.',
     'src/lib/patterns/relations.ts': "The reviewed tables' loader: each table's purpose, for developers and for the owner reviewing the table, and the problems a malformed table or vocabulary is refused with at module load. No page shows either.",
     'src/lib/patterns/input-shape.ts': "The engine's input builder: the refusals a malformed work or pattern is met with, which a developer reads in a test or a log. No page shows them.",
     'src/lib/patterns/framework-names.ts': "The launch's framework names, each with its pattern, copied so that the model-label refusals (and later the catalogue's mount gate) can apply them in product code; a test holds the copy equal to the launch's list, both ways. No page shows them, and it is not pattern wording: the framework-name scan would read every name in it.",
