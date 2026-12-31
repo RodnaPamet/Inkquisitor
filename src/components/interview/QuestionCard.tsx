@@ -33,7 +33,6 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type Reac
 import { useTranslations } from 'next-intl';
 import { CornerDownRight, Repeat2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Textarea } from '@/components/ui/textarea';
@@ -41,6 +40,7 @@ import { useKeyboardShortcut } from '@/components/ui/hooks';
 import { BibleApiError, reasonOf } from '@/lib/bible/api-client';
 import { interviewApi, type AnswerBody, type InterviewIds, type QuestionView } from '@/lib/interview/api-client';
 import { useInterviewErrorMessage } from './messages';
+import { QuestionFrame } from './QuestionFrame';
 
 export interface QuestionCardHandle {
     /** Move focus into the card (its first control). */
@@ -300,63 +300,50 @@ export const QuestionCard = forwardRef<QuestionCardHandle, QuestionCardProps>(fu
     const headingId = `question-${q.id}-text`;
 
     return (
-        <Card
+        <QuestionFrame
             ref={cardRef as React.Ref<HTMLDivElement>}
-            role="group"
-            aria-labelledby={headingId}
-            className="space-y-default p-5 focus-within:border-border-emphasis"
-            data-testid="question-card"
-            data-question-id={q.id}
-            data-kind={q.kind}
-            data-status={status ?? 'UNANSWERED'}
-            tabIndex={-1}
+            headingId={headingId}
+            label={t('question', { number })}
+            testId="question-card"
+            data={{ 'data-question-id': q.id, 'data-kind': q.kind, 'data-status': status ?? 'UNANSWERED' }}
+            about={about}
+            text={q.seriesSourceWithheld ? t('seriesFactWithheld') : q.text}
+            // Phase 7.3 (D46 answer 12): a reader who reaches no series source is not shown its words.
+            textStyle={q.seriesSourceWithheld ? 'WITHHELD' : q.kind === 'SCENARIO' ? 'PASSAGE' : 'PLAIN'}
+            textTestId={q.seriesSourceWithheld ? 'series-source-withheld' : undefined}
+            status={statusBadge}
+            badges={
+                <>
+                    <StatusBadge variant="info">{tKind(q.kind)}</StatusBadge>
+                    {q.mode === 'CHALLENGE' ? <StatusBadge variant="warning">{t('challenge')}</StatusBadge> : null}
+                    {/* Phase 4.4 (D30): which generator asked, when it was not the frontier (a follow-up, a relationship, a source, continuity). */}
+                    {q.generator !== 'FRONTIER' ? <StatusBadge variant="neutral" data-testid="generator-badge">{t(`generatorBadge.${q.generator}`)}</StatusBadge> : null}
+                    {/* Phase 7.3 (D46): a collaborator wrote this question; it is asked exactly as written. */}
+                    {q.editorAsked ? (
+                        <StatusBadge variant="info" data-testid="editor-question-badge">
+                            {tCollab('badge')}
+                        </StatusBadge>
+                    ) : null}
+                    {/* Owner decision 2026-11-26 (B): a series source's fact is decided for every book that draws on that source. */}
+                    {q.generator === 'SOURCES' && q.angle === 'SERIES' ? (
+                        <span data-testid="series-fact">
+                            <StatusBadge variant="warning" tooltip={t('seriesFactHint')}>
+                                {t('seriesFact')}
+                            </StatusBadge>
+                        </span>
+                    ) : null}
+                    {q.reviewRequired ? (
+                        <span data-testid="review-required">
+                            <StatusBadge variant="warning" tooltip={t('reviewRequiredHint')}>
+                                {t('reviewRequired')}
+                            </StatusBadge>
+                        </span>
+                    ) : null}
+                    {q.replacesQuestionId ? <StatusBadge variant="neutral">{t('rephrased')}</StatusBadge> : null}
+                    {q.origin === 'PACK_FALLBACK' ? <span>{t('packQuestion')}</span> : personaName ? <span>{t('persona', { name: personaName })}</span> : null}
+                </>
+            }
         >
-            <div className="flex flex-wrap items-center gap-tight text-xs text-content-muted">
-                <span className="font-semibold text-content-emphasis">{t('question', { number })}</span>
-                <StatusBadge variant="info">{tKind(q.kind)}</StatusBadge>
-                {q.mode === 'CHALLENGE' ? <StatusBadge variant="warning">{t('challenge')}</StatusBadge> : null}
-                {/* Phase 4.4 (D30): which generator asked, when it was not the frontier (a follow-up, a relationship, a source, continuity). */}
-                {q.generator !== 'FRONTIER' ? <StatusBadge variant="neutral" data-testid="generator-badge">{t(`generatorBadge.${q.generator}`)}</StatusBadge> : null}
-                {/* Phase 7.3 (D46): a collaborator wrote this question; it is asked exactly as written. */}
-                {q.editorAsked ? (
-                    <StatusBadge variant="info" data-testid="editor-question-badge">
-                        {tCollab('badge')}
-                    </StatusBadge>
-                ) : null}
-                {/* Owner decision 2026-11-26 (B): a series source's fact is decided for every book that draws on that source. */}
-                {q.generator === 'SOURCES' && q.angle === 'SERIES' ? (
-                    <span data-testid="series-fact">
-                        <StatusBadge variant="warning" tooltip={t('seriesFactHint')}>
-                            {t('seriesFact')}
-                        </StatusBadge>
-                    </span>
-                ) : null}
-                {q.reviewRequired ? (
-                    <span data-testid="review-required">
-                        <StatusBadge variant="warning" tooltip={t('reviewRequiredHint')}>
-                            {t('reviewRequired')}
-                        </StatusBadge>
-                    </span>
-                ) : null}
-                {q.replacesQuestionId ? <StatusBadge variant="neutral">{t('rephrased')}</StatusBadge> : null}
-                {q.origin === 'PACK_FALLBACK' ? <span>{t('packQuestion')}</span> : personaName ? <span>{t('persona', { name: personaName })}</span> : null}
-                <span className="ml-auto">{statusBadge}</span>
-            </div>
-            <p className="text-xs text-content-muted">{about}</p>
-            {q.seriesSourceWithheld ? (
-                // Phase 7.3 (D46 answer 12): a reader who reaches no series source is not shown its words.
-                <p id={headingId} className="text-base italic text-content-muted" data-testid="series-source-withheld">
-                    {t('seriesFactWithheld')}
-                </p>
-            ) : q.kind === 'SCENARIO' ? (
-                <blockquote id={headingId} className="whitespace-pre-wrap border-l-2 border-border-default pl-3 text-base text-content-emphasis">
-                    {q.text}
-                </blockquote>
-            ) : (
-                <p id={headingId} className="whitespace-pre-wrap text-base font-medium text-content-emphasis">
-                    {q.text}
-                </p>
-            )}
             {q.challengeQuote ? <p className="border-l-2 border-border-subtle pl-3 text-sm italic text-content-muted">“{q.challengeQuote}”</p> : null}
             {q.seriesFactReserved && canEdit ? (
                 <p className="text-sm text-content-muted" data-testid="series-fact-reserved">
@@ -439,7 +426,7 @@ export const QuestionCard = forwardRef<QuestionCardHandle, QuestionCardProps>(fu
                     {isPick(q.kind) ? t('keys', { count: options.length }) : t('keysText')}
                 </p>
             ) : null}
-        </Card>
+        </QuestionFrame>
     );
 });
 
