@@ -22,13 +22,14 @@ import { executeGameRun } from '@/app-layer/tool-host/run';
 import { askForAssetFiles } from '@/app-layer/usecases/asset-files';
 import { getAssetPreparing, startAssetPreparing } from '@/app-layer/usecases/asset-prepare';
 import { assetDeskOf } from '@/app-layer/usecases/asset-prepare-steps';
-import { decideAssetVersion, getGameAsset, registerAssetVersion, updateGameAsset, type VersionView } from '@/app-layer/usecases/game-assets';
+import { decideAssetVersion, getGameAsset, getGameAssetVersion, registerAssetVersion, updateGameAsset, type VersionView } from '@/app-layer/usecases/game-assets';
 import { linkGameProject } from '@/app-layer/usecases/game-projects';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { prisma } from '@/lib/db';
 import { AppError } from '@/lib/errors/types';
 import { blobPath, takeInOurs } from '@/lib/game/asset/blobs';
 import { pixelsOf } from '@/lib/game/asset/engine-pictures';
+import { LICENCES, type LicenceTable } from '@/lib/game/asset/licences';
 import type { TargetProfile } from '@/lib/game/asset/vocabulary';
 import { encodePng } from '@/lib/png';
 import type { PrepareStep } from '@/lib/tools/catalogue';
@@ -249,6 +250,32 @@ it('the same work twice has one recipe and the same GLBs, the FBX files are othe
     expect(await desk.read(ask)).toEqual({ ok: false, reason: 'NOT_APPROVED' });
     expect(await decideAssetVersion(ctx, game, a.id, newest.id, { decision: 'APPROVED', sha256: newest.sha256 })).toMatchObject({ state: 'APPROVED' });
     expect(await desk.read(ask)).toMatchObject({ ok: true, asset: { engines: [{ engine: 'unity', levels: true }], names: { mesh: expect.stringMatching(/^SM_Crate_\d+$/) } } });
+
+    // 14.H, item 9: the yes is asked again on the way into a project, of the licence and the engines as they are NOW.
+    expect(await desk.read({ ...ask, engine: 'unity' })).toMatchObject({ ok: true });
+    expect(await desk.read({ ...ask, engine: 'unreal' })).toEqual({ ok: false, reason: 'NOT_ENGINE_READY' });
+    const noRow = { ...LICENCES, standing: (code: string | null) => ({ ...LICENCES.standing(code), standing: 'UNKNOWN' as const }) } as LicenceTable;
+    expect(await assetDeskOf({ workspaceId: ctx.workspaceId, bookId: game, appData: folders.appData, licences: noRow }).read(ask)).toEqual({ ok: false, reason: 'LICENCE_UNKNOWN' });
+    const refused = { ...LICENCES, standing: (code: string | null) => ({ ...LICENCES.standing(code), standing: 'REFUSED' as const }) } as LicenceTable;
+    expect(await assetDeskOf({ workspaceId: ctx.workspaceId, bookId: game, appData: folders.appData, licences: refused }).read(ask)).toEqual({ ok: false, reason: 'LICENCE_NOT_ALLOWED' });
+    // The author gives the asset a second engine, whose files nobody made or looked at: the approved version goes nowhere.
+    const { asset } = await getGameAsset(ctx, game, a.id);
+    await updateGameAsset(ctx, game, a.id, { baseVersion: asset.version, targetProfiles: ['unity-desktop-urp', 'unreal-desktop-nanite'] });
+    expect(await desk.read(ask)).toEqual({ ok: false, reason: 'NOT_ENGINE_READY' });
+    expect(await desk.read({ ...ask, engine: 'unity' })).toEqual({ ok: false, reason: 'NOT_ENGINE_READY' });
+    // a call already made is read back all the same: that puts nothing into the project (14.H, second review)
+    expect(await desk.read({ ...ask, engine: 'unity', readBack: true })).toMatchObject({ ok: true });
+    expect(await assetDeskOf({ workspaceId: ctx.workspaceId, bookId: game, appData: folders.appData, licences: refused }).read({ ...ask, readBack: true })).toMatchObject({ ok: true });
+    // and back as it was, it goes again
+    await updateGameAsset(ctx, game, a.id, { baseVersion: asset.version + 1, targetProfiles: ['unity-desktop-urp'] });
+    expect(await desk.read(ask)).toMatchObject({ ok: true });
+    // Another version approved since leaves this one SUPERSEDED: it goes nowhere more, and a call made with it is still read back.
+    const { versions } = await getGameAsset(ctx, game, a.id);
+    const other = versions.find((v) => v.id !== newest.id && v.state === 'CHECKED')!;
+    const shown = await getGameAssetVersion(ctx, game, a.id, other.id);
+    expect(await decideAssetVersion(ctx, game, a.id, other.id, { decision: 'APPROVED', sha256: shown.sha256 })).toMatchObject({ state: 'APPROVED' });
+    expect(await desk.read(ask)).toEqual({ ok: false, reason: 'NOT_APPROVED' });
+    expect(await desk.read({ ...ask, readBack: true })).toMatchObject({ ok: true });
 });
 
 it('an FBX that is not the one that was made stops the version', async () => {
@@ -476,4 +503,67 @@ it('an asset whose name ends as a level does is a model, and is made ready like 
     expect(now.manifest!.prepared!.beside.map((b) => [b.file, b.glb])).toEqual([...['', '_LOD1', '_LOD2'].map((l) => [at(l, 'fbx'), at(l, 'glb')]), ['engine-unity/T_Wall_Lod1_BC.png', at('', 'glb')]]);
     // And it can be made ready again from what was made.
     expect(await getAssetPreparing(ctx, game, asset.id, now.id)).toMatchObject({ no: null });
+});
+
+describe('killed at each command, by a counter (14.H, item 5, H6)', () => {
+    type Death = 'BLENDER' | 'RUNNER' | 'HOST';
+    /** Every file under the project, with its hash; our own `.inkquisitor/`, which every run writes as it sits down, aside. */
+    const project = (): string[] =>
+        readdirSync(root, { recursive: true, withFileTypes: true })
+            .filter((e) => e.isFile() && !path.relative(root, e.parentPath).startsWith('.inkquisitor'))
+            .map((e) => path.join(e.parentPath, e.name))
+            .map((f) => `${path.relative(root, f)} ${sha256Of(readFileSync(f))}`)
+            .sort();
+    /**
+     * The fake runner, stopped once the commands before `at` are done: the files of later ones are not there, the first file
+     * of command `at` is half written, and there is no result. How it ends is `death`'s: Blender killed by a signal, our
+     * runner gone with Python's code, or the tool host itself stopped while it waited.
+     */
+    function dying(at: number, death: Death, host: AbortController, seen: { commands: number }): ToolHostDeps['offer'] {
+        const start: typeof runner.start = async (executable, place, o) => {
+            runner.next = async (folder, said) => {
+                const commands = (JSON.parse(readFileSync(path.join(folder, 'job.json'), 'utf8')) as { commands: { params: Record<string, unknown> }[] }).commands;
+                seen.commands = commands.length;
+                const by = (file: string) => commands.findIndex((c) => Object.values(c.params).includes(file));
+                for (const o of said.result.outputs) {
+                    const made = by(o.file);
+                    if (made > at || made === -1) await rm(path.join(folder, o.file), { force: true });
+                    else if (made === at) writeFileSync(path.join(folder, o.file), readFileSync(path.join(folder, o.file)).subarray(0, Math.floor(o.bytes / 2)));
+                }
+                await rm(path.join(folder, 'result.json'), { force: true });
+                said.asLeft = true;
+                said.exitCode = death === 'RUNNER' ? 3 : 0;
+                if (death === 'HOST') host.abort();
+            };
+            const ended = await runner.start(executable, place, o);
+            return death === 'BLENDER' ? { end: 'STOPPED', exitCode: null, gone: true } : ended;
+        };
+        return offerTools(false, start);
+    }
+
+    it.each<Death>(['BLENDER', 'RUNNER', 'HOST'])('%s killed at each command: no folder used twice, no half file a version, the project as it was', async (death) => {
+        const a = await checked({ bytes: crateGlb({ high: [0.44 + ['BLENDER', 'RUNNER', 'HOST'].indexOf(death) / 100, 1, 0.5] }) });
+        const [blobsBefore, projectBefore] = [blobs(), project()];
+        const seen = { commands: Number.POSITIVE_INFINITY };
+        for (let at = 0; at < seen.commands; at++) {
+            const host = new AbortController();
+            await prepare(a, [CLEAN, UVS, LODS]);
+            const outcomes = await hostWorks({ offer: dying(at, death, host, seen), signal: host.signal });
+            // A host stopped while Blender worked ends the run as the look that was cut off: CALL_FAILED, nothing done.
+            expect([at, outcomes]).toEqual([at, ['game-run:CALL_FAILED']]);
+            expect(await lastRun(a)).toMatchObject({ status: 'STOPPED' });
+            expect((await getGameAsset(ctx, game, a.id)).versions.map((v) => [v.number, v.state])).toEqual([[1, 'CHECKED']]);
+            expect(blobs()).toEqual(blobsBefore);
+            expect(project()).toEqual(projectBefore);
+            expect(await prisma.agentToolCall.count({ where: { run: { bookId: game }, status: { in: ['INTENDED', 'UNKNOWN'] } } })).toBe(0);
+        }
+        expect(seen.commands).toBeGreaterThan(3);
+        // every try had a folder of its own, and the next one that is not killed makes the one version
+        expect(new Set(runner.jobs).size).toBe(runner.jobs.length);
+        await prepare(a, [CLEAN, UVS, LODS]);
+        expect(await hostWorks()).toEqual(['game-run:DONE', 'asset-check:CHECKED']);
+        expect(new Set(runner.jobs).size).toBe(runner.jobs.length);
+        expect((await newestOf(a.id)).number).toBe(2);
+        expect(project()).toEqual(projectBefore);
+    });
 });

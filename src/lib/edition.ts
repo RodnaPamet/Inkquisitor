@@ -148,6 +148,8 @@ export interface EditionCapabilities {
     readonly launchGate: boolean;
     /** Whether an editor on the author's own computer is driven (13.2). The hosted service has nobody's project beside it. */
     readonly tools: boolean;
+    /** Whether a request must name this server's own host (14.H, H1): a server on the author's own computer, which a page of another site may reach under its own name. */
+    readonly ownHostOnly: boolean;
     /** Whether evidence of a studied game is kept here (17.1, D82): on the author's own computer only, where no backup of ours holds it. */
     readonly evidence: boolean;
 }
@@ -167,6 +169,7 @@ export const EDITION_CAPABILITIES: Readonly<Record<Edition, EditionCapabilities>
         launchGate: true,
         tools: false,
         evidence: false,
+        ownHostOnly: false,
     }),
     local: Object.freeze({
         signIn: 'LOCAL_OWNER',
@@ -182,6 +185,7 @@ export const EDITION_CAPABILITIES: Readonly<Record<Edition, EditionCapabilities>
         launchGate: false,
         tools: true,
         evidence: true,
+        ownHostOnly: true,
     }),
 });
 

@@ -80,6 +80,9 @@ const writeNew = async (file: string, bytes: Uint8Array): Promise<void> => {
     }
 };
 
+/** A disk or a quota that is full: what a write of the job folder says when there is no room left for it. */
+const isDiskFull = (err: unknown): boolean => ['ENOSPC', 'EDQUOT'].includes((err as NodeJS.ErrnoException | null)?.code ?? '');
+
 /** The runner's own word for what went wrong, as the contract says it. */
 const CODE_OF: Readonly<Partial<Record<NonNullable<BlenderResult['error']>['code'], AdapterErrorCode>>> = { BUDGET_EXCEEDED: 'TOO_LARGE', NOTHING_IMPORTED: 'INVALID_ARGS', OPENS_OTHER_FILES: 'INVALID_ARGS', RIGGED_MODEL: 'INVALID_ARGS' };
 
@@ -98,18 +101,23 @@ export async function runBlenderJob(start: StartRunner, asked: JobAsked): Promis
     if (!held.ok) return refuse(held.code === 'BUDGET_EXCEEDED' ? 'TOO_LARGE' : 'TOOL_ERROR', held.code);
 
     // Not `recursive`: that one takes a folder that is there for one it made.
-    await mkdir(folder, { mode: 0o700 }).catch(() => refuse('TOOL_ERROR', 'JOB_FOLDER_USED'));
+    await mkdir(folder, { mode: 0o700 }).catch((err: unknown) => refuse('TOOL_ERROR', isDiskFull(err) ? 'NO_ROOM' : (err as NodeJS.ErrnoException | null)?.code === 'EEXIST' ? 'JOB_FOLDER_USED' : 'JOB_NOT_WRITTEN'));
     const privateFolder = `${folder}.home`;
-    await rm(privateFolder, { recursive: true, force: true });
-    await mkdir(privateFolder, { mode: 0o700 });
+    let started = false;
     let ended: RunnerEnd;
     try {
+        await rm(privateFolder, { recursive: true, force: true });
+        await mkdir(privateFolder, { mode: 0o700 });
         await mkdir(path.join(folder, 'in'));
         for (const i of asked.inputs) await writeNew(path.join(folder, ...i.file.split('/')), i.bytes);
         await writeNew(path.join(folder, 'job.json'), text);
+        started = true;
         ended = await start(asked.executable, { jobFolder: folder, privateFolder }, { seconds: job.budget.seconds, signal });
     } catch (err) {
         if (signal.aborted) throw new ToolGone(true, 'CONNECTION_LOST');
+        // The job could not be written (14.H, H7: a full disk; or a folder it may not write in, or no file left to open):
+        // nothing was started, so this is a refusal, never a lost answer.
+        if (!started) return refuse('TOOL_ERROR', isDiskFull(err) ? 'NO_ROOM' : 'JOB_NOT_WRITTEN');
         if (err instanceof ToolSlotTakenError) return refuse('BUSY', 'ANOTHER_PROGRAM');
         if (err instanceof StartRefusedError) return refuse('NOT_INSTALLED', 'NOT_SIGNED');
         if (err instanceof LaunchRefusedError) return refuse('NOT_INSTALLED', err.reason);

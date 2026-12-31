@@ -29,7 +29,7 @@
  */
 import { validateContinuityPairs } from '../../validate';
 import type { SelectionCase, SelectionFact } from './cases';
-import { answerOf, DETECTION_ARMS, detectionSample, targetCall, type DetectionArm, type DetectionRecord } from './detection';
+import { answerOf, DETECTION_ARMS, detectionSample, SHIPPED_PAIR, targetCall, type ArmPair, type DetectionArm, type DetectionRecord } from './detection';
 
 export type FalseAlarmLabel = 'REAL' | 'ARGUABLE' | 'COMPATIBLE' | 'HAND';
 export const FALSE_ALARM_LABELS: readonly Exclude<FalseAlarmLabel, 'HAND'>[] = ['REAL', 'ARGUABLE', 'COMPATIBLE'];
@@ -111,11 +111,11 @@ const order = (a: string, b: string): [string, string] => (a < b ? [a, b] : [b, 
 export const handKey = (caseId: string, a: string, b: string): string => [caseId, ...order(a, b)].join('|');
 
 /** Every proposed pair no case expects — exactly the pairs `gradeDetection` counts as false alarms. */
-export function unexpectedPairs(answers: DetectionRecord['answers'], sample: readonly SelectionCase[] = detectionSample()): UnexpectedPair[] {
+export function unexpectedPairs(answers: DetectionRecord['answers'], sample: readonly SelectionCase[] = detectionSample(), pair: ArmPair = SHIPPED_PAIR): UnexpectedPair[] {
     const out: UnexpectedPair[] = [];
-    for (const arm of DETECTION_ARMS) {
+    for (const arm of pair.arms) {
         for (const c of sample) {
-            const shown = targetCall(c, arm);
+            const shown = targetCall(c, arm, pair.scores);
             if (!shown) continue;
             const ids = shown.map((f) => f.id);
             const byId = new Map(shown.map((f) => [f.id, f] as const));

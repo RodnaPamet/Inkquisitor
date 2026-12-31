@@ -1,0 +1,59 @@
+{
+    "review": {
+        "title": "Catalogue review",
+        "description": "The story-pattern catalogue's readings of its two works, occurrence by occurrence: accept, correct or reject each, then export the verdicts to commit beside the reading. Only a reviewed occurrence is used.",
+        "link": "Catalogue review",
+        "linkHelp": "Review the readings of the story-pattern catalogue's two works, and export the verdicts to commit.",
+        "works": {
+            "commedia": "The Divine Comedy",
+            "odyssey": "The Odyssey"
+        },
+        "chooseWork": "Work",
+        "noReading": "No reading committed for this work.",
+        "refused": "This work's reading cannot be reviewed: {reason}",
+        "refusals": {
+            "NOT_JSON": "the file is not JSON.",
+            "TOO_LARGE": "the file is larger than a reading can be.",
+            "SHAPE": "the file is not a reading.",
+            "NOT_A_MODEL": "it was not made by a model.",
+            "NOT_AN_EVALS_RUN": "it was not made in an evaluation run.",
+            "WRONG_WORK": "it is a reading of another work.",
+            "WORK_UNITS_MISMATCH": "its units are not this work's.",
+            "OCCURRENCES_MISMATCH": "its occurrences do not match its own dissection.",
+            "UNKNOWN_MOVE": "it names a move the vocabulary does not hold.",
+            "UNKNOWN_ENTITY": "it binds an entity it does not list.",
+            "QUOTE_NOT_IN_TEXT": "a quote is not where it says in the committed text."
+        },
+        "summary": "{reviewed} of {occurrences} occurrences reviewed.",
+        "stale": "{count, plural, one {# verdict is} other {# verdicts are}} for occurrences this reading no longer holds; they are not exported.",
+        "units": "Units",
+        "unitLine": "{unit} ({reviewed}/{occurrences})",
+        "occurrencesOf": "Occurrences in {unit}",
+        "noOccurrences": "The reading proposed nothing in this unit.",
+        "translatorCitation": "{translator}'s translation, {citation}",
+        "gloss": "The reading's gloss",
+        "flagged": "Flagged: it may address the product",
+        "verdict": {
+            "ACCEPT": "Accepted",
+            "CORRECT": "Corrected",
+            "REJECT": "Rejected"
+        },
+        "unreviewed": "Not reviewed",
+        "accept": "Accept",
+        "reject": "Reject",
+        "correct": "Correct",
+        "clear": "Clear the verdict",
+        "move": "Move",
+        "slotLabel": "{slot}",
+        "notBound": "Not bound",
+        "newGloss": "Your gloss",
+        "newGlossHelp": "Leave it empty to drop the gloss. A gloss you write is held to the reading's own rules over this passage.",
+        "saveCorrection": "Save the correction",
+        "cancel": "Cancel",
+        "export": "Export review.json",
+        "saveFailed": "Could not save: {reason}",
+        "correctedTo": "Corrected to: {move}",
+        "glossDropped": "Gloss dropped",
+        "choose": "Choose"
+    }
+}

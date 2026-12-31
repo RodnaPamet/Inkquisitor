@@ -4,8 +4,9 @@
  *
  *   EMBEDDING_PROVIDER=tei EMBEDDING_TEI_BASE_URL=… EMBEDDING_TEI_MODEL=… EMBEDDING_TEI_DIMENSIONS=… \
  *   EMBEDDING_TEI_PASSAGE_PREFIX='search_document: ' \
- *   npm run continuity:embeddings -- --revision <40-hex Hub commit> --image <tei image@sha256:…> [--fresh] --out <file>
- *       embeds the first case set (or, with --fresh, the fresh holdout) and writes the fixture
+ *   npm run continuity:embeddings -- --revision <40-hex Hub commit> --image <tei image@sha256:…> [--fresh | --third] --out <file>
+ *       embeds the first case set (or, with --fresh, the fresh holdout; with --third, the third) and writes the fixture.
+ *       The third holdout's goes to tests/fixtures/selection-semantic/third-scores.json, committed before anything is paid
  *   … -- --revision … --image … --check
  *       makes the first set's fixture again and says how far it is from the committed one. Writes nothing.
  *
@@ -19,6 +20,7 @@ import { env } from '../src/env';
 import { getEmbeddingProvider } from '../src/lib/ai/embeddings';
 import { allSelectionCases, selectionCasesDigest, splitCases } from '../src/lib/continuity/evals/selection/cases';
 import { freshCases, freshCasesDigest } from '../src/lib/continuity/evals/selection/fresh-cases';
+import { thirdCases, thirdCasesDigest } from '../src/lib/continuity/evals/selection/third-cases';
 import { compareScores, makeSemanticScores } from '../src/lib/continuity/evals/selection/semantic-make';
 import type { SemanticScores } from '../src/lib/continuity/evals/selection/semantic';
 
@@ -28,9 +30,9 @@ const out = (line: string) => process.stdout.write(`${line}\n`);
 async function main(argv: string[]): Promise<number> {
     const flag = (name: string) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
     const [revision, image, file] = [flag('--revision'), flag('--image'), flag('--out')];
-    const [check, fresh] = [argv.includes('--check'), argv.includes('--fresh')];
-    if (!revision || !/^[0-9a-f]{40}$/.test(revision) || !image || !/@sha256:[0-9a-f]{64}$/.test(image) || check === (file !== undefined) || (check && fresh)) {
-        out('usage: --revision <40-hex Hub commit> --image <image@sha256:…> and either --out <file> [--fresh] or --check');
+    const [check, fresh, third] = [argv.includes('--check'), argv.includes('--fresh'), argv.includes('--third')];
+    if (!revision || !/^[0-9a-f]{40}$/.test(revision) || !image || !/@sha256:[0-9a-f]{64}$/.test(image) || check === (file !== undefined) || Number(check) + Number(fresh) + Number(third) > 1) {
+        out('usage: --revision <40-hex Hub commit> --image <image@sha256:…> and either --out <file> [--fresh | --third] or --check');
         return 2;
     }
     const choice = getEmbeddingProvider();
@@ -39,13 +41,13 @@ async function main(argv: string[]): Promise<number> {
         return 2;
     }
     const { provider } = choice;
-    const cases = fresh ? freshCases() : [...splitCases('dev'), ...splitCases('holdout')];
+    const cases = third ? thirdCases() : fresh ? freshCases() : [...splitCases('dev'), ...splitCases('holdout')];
     const made = await makeSemanticScores(
         cases,
-        fresh ? freshCasesDigest(cases) : selectionCasesDigest(allSelectionCases()),
+        third ? thirdCasesDigest(cases) : fresh ? freshCasesDigest(cases) : selectionCasesDigest(allSelectionCases()),
         { model: provider.model, revision, teiImage: image, passagePrefix: env.EMBEDDING_TEI_PASSAGE_PREFIX ?? '', dimensions: provider.dimensions },
         (texts) => provider.embed(texts, { inputType: 'passage' }),
-        fresh ? 'ENTRY' : 'CASE',
+        fresh || third ? 'ENTRY' : 'CASE',
     );
     out(`${made.work.statements} statements, ${made.work.characters} characters, ${made.work.requests} requests`);
     if (check) {

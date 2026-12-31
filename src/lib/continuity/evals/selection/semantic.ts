@@ -13,7 +13,7 @@
  * (nomic-embed-text-v1.5 behind TEI, its passage prefix), per case: each older fact's highest cosine similarity to the
  * case's new facts, scaled to integers (`semantic-make.ts`, `npm run continuity:embeddings`). The fixture names the
  * model revision, the TEI image, the case set's digest and the statements' digest; `assertScoresCurrent` refuses it
- * when either digest is not that of the set asked for (`ScoreSet`: the FIRST set, or the FRESH holdout), so an edited
+ * when either digest is not that of the set asked for (`ScoreSet`: the FIRST set, the FRESH holdout or the THIRD), so an edited
  * case set cannot be scored with stale similarities, nor one set with the other's. Both fixtures are committed
  * (`scores.json`, `fresh-scores.json`; what they showed: docs/reasoning/ROADMAP.md). This arm is a NEW candidate, added
  * after the frozen arms (`arms.ts`), on holdouts already used by them: its figures are reported beside TYPED's and
@@ -23,7 +23,8 @@
  * the one asked for, a case with no row, or a row missing any older fact's score. Never a partial ranking: a fact with
  * no vector would sort last, and look irrelevant for having been missed.
  *
- * I2.3's rule was applied on 2026-12-24 (docs/reasoning/ROADMAP.md): NOT PROMOTED.
+ * I2.3's rule was applied on 2026-12-24 (docs/reasoning/ROADMAP.md): NOT PROMOTED. One more test is prepared, by a rule fixed
+ * before it (`third-rule.ts`), on a third holdout whose similarities are not made yet.
  */
 import { createHash } from 'node:crypto';
 import { MAX_EMBED_BATCH } from '@/lib/ai/embeddings/types';
@@ -32,6 +33,7 @@ import { allSelectionCases, selectionCasesDigest, splitCases, type SelectionCase
 import { scoreArm, type ArmResult } from './arms';
 import { freshCases, freshCasesDigest } from './fresh-cases';
 import { replayPass, SHIPPED_LIMITS, type OversizedSelector, type PlannedSelectionFact } from './pipeline';
+import { thirdCases, thirdCasesDigest } from './third-cases';
 
 export interface SemanticScores {
     readonly model: string;
@@ -55,13 +57,17 @@ export function benchmarkStatementsDigest(cases: readonly SelectionCase[] = [...
     return createHash('sha256').update(statements.join('\n')).digest('hex');
 }
 
-/** The case sets a fixture may be made for, as `npm run continuity:embeddings` names them (`--fresh`). */
-export type ScoreSet = 'FIRST' | 'FRESH';
+/** The case sets a fixture may be made for, as `npm run continuity:embeddings` names them (`--fresh`, `--third`). */
+export type ScoreSet = 'FIRST' | 'FRESH' | 'THIRD';
 const SCORE_SET_DIGESTS: Readonly<Record<ScoreSet, () => Pick<SemanticScores, 'casesDigest' | 'statementsDigest'>>> = {
     FIRST: () => ({ casesDigest: selectionCasesDigest(allSelectionCases()), statementsDigest: benchmarkStatementsDigest() }),
     FRESH: () => {
         const cases = freshCases();
         return { casesDigest: freshCasesDigest(cases), statementsDigest: benchmarkStatementsDigest(cases) };
+    },
+    THIRD: () => {
+        const cases = thirdCases();
+        return { casesDigest: thirdCasesDigest(cases), statementsDigest: benchmarkStatementsDigest(cases) };
     },
 };
 
@@ -96,6 +102,11 @@ export function usableScores(c: SelectionCase, scores: SemanticScores | null, wa
     if (!row || row.length !== c.facts.length) return null;
     if (c.facts.some((f, i) => f.arrivedAt <= c.coveredThrough && !(row[i] >= 0))) return null;
     return new Map(c.facts.map((f, i) => [f.id, row[i]] as const));
+}
+
+/** For a comparison whose point is that the two arms differ: refuses a case the arm would quietly select as TYPED. */
+export function assertScoresUsable(c: SelectionCase, scores: SemanticScores): void {
+    if (!usableScores(c, scores)) throw new Error(`SEMANTIC_SCORES_MISSING: case ${c.id} has no usable similarities`);
 }
 
 const newestFirst = (a: PlannedSelectionFact, b: PlannedSelectionFact): number => b.createdAt - a.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

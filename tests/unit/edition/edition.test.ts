@@ -103,11 +103,11 @@ describe('capabilities()', () => {
     it('the online row is what the hosted service does today; the local one reaches nobody and nothing outside this computer', () => {
         expect(EDITION_CAPABILITIES.online).toEqual({
             signIn: 'SOCIAL', collaboration: true, shareLinks: true, email: true, billing: true, publicPages: true, operations: true,
-            sharedStore: 'SHARED', transportSecurity: true, modelKeySource: 'ENVIRONMENT', launchGate: true, tools: false, evidence: false,
+            sharedStore: 'SHARED', transportSecurity: true, modelKeySource: 'ENVIRONMENT', launchGate: true, tools: false, evidence: false, ownHostOnly: false,
         });
         expect(EDITION_CAPABILITIES.local).toEqual({
             signIn: 'LOCAL_OWNER', collaboration: false, shareLinks: false, email: false, billing: false, publicPages: false, operations: false,
-            sharedStore: 'PROCESS', transportSecurity: false, modelKeySource: 'KEYCHAIN', launchGate: false, tools: true, evidence: true,
+            sharedStore: 'PROCESS', transportSecurity: false, modelKeySource: 'KEYCHAIN', launchGate: false, tools: true, evidence: true, ownHostOnly: true,
         });
     });
 

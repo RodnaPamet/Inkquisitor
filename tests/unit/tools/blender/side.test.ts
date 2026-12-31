@@ -288,7 +288,8 @@ describe('an FBX, and an approved version of an asset', () => {
             const asset = { assetVersionId: 'version000001', sha256: sha256Of('shown') };
             const c = await planned(of, { ...FBX, args: { file: null, asset, engine: 'unreal', to: TO } } as Command);
             expect((await carriedOut(of, open, c)).outcome.outcome).toBe('EXECUTED');
-            expect(asked[0]).toEqual({ ...asset, pictures: [], approved: true });
+            // the desk is told the engine the file is for (14.H), so it can ask whether that engine takes the version now
+            expect(asked[0]).toEqual({ ...asset, pictures: [], approved: true, engine: 'unreal' });
             expect(of.runner!.asked[0]!.commands[1]).toMatchObject({ name: 'export.fbx', params: { preset: 'UNREAL', names: { mesh: 'SM_Old_Mill', material: 'M_Old_Mill', texture: 'T_Old_Mill' } } });
             no = 'NOT_APPROVED';
             expect(await of.adapter.dryRun(open, c, aCall())).toMatchObject({ ok: false, error: { code: 'INVALID_ARGS', detail: 'NOT_APPROVED' } });
@@ -297,6 +298,33 @@ describe('an FBX, and an approved version of an asset', () => {
         }
         // Without the assets of a game there are none to export.
         expect(await s.adapter.dryRun(session, await planned(s, { ...FBX, args: { file: null, asset: { assetVersionId: 'version000001', sha256: sha256Of('shown') }, engine: 'unreal', to: TO } } as Command), aCall())).toMatchObject({ ok: false, error: { detail: 'NO_ASSETS' } });
+    });
+
+    it('a call already made is read back even once the version may go there no more: the desk is told it is a read-back (14.H, second review)', async () => {
+        const asked: Array<{ readBack?: true }> = [];
+        let stale = false;
+        const of = await makeBlenderSubject({
+            assets: {
+                read: async (a) => {
+                    asked.push(a);
+                    return stale && !a.readBack ? { ok: false, reason: 'NOT_ENGINE_READY' } : { ok: true, asset: { model: boxGlb([1, 1, 1]), pictures: new Map(), names: engineNames('old_mill'), engines: [{ engine: 'unreal', levels: true }] } };
+                },
+                made: () => undefined,
+            },
+        });
+        try {
+            const open = await connected(of);
+            const c = await planned(of, { ...FBX, args: { file: null, asset: { assetVersionId: 'version000001', sha256: sha256Of('shown') }, engine: 'unreal', to: TO } } as Command);
+            expect((await carriedOut(of, open, c)).outcome.outcome).toBe('EXECUTED');
+            expect(asked.every((a) => a.readBack === undefined)).toBe(true);
+            // the author gave the asset another engine since: nothing more of it goes in, but what went in is still read back
+            stale = true;
+            expect(await of.adapter.dryRun(open, c, aCall())).toMatchObject({ ok: false, error: { detail: 'NOT_ENGINE_READY' } });
+            expect(await of.adapter.readBack(open, c, aCall())).toMatchObject({ ok: true, value: { verdict: 'MATCHED' } });
+            expect(asked.at(-1)).toMatchObject({ approved: true, readBack: true });
+        } finally {
+            await of.dispose();
+        }
     });
 });
 

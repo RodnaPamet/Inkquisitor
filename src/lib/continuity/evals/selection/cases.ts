@@ -35,7 +35,7 @@
 import { createHash } from 'node:crypto';
 import type { FactPredicate } from '@/lib/sources/vocabulary';
 
-export type SelectionSplit = 'dev' | 'holdout' | 'boundary' | 'fresh' | 'supplementary';
+export type SelectionSplit = 'dev' | 'holdout' | 'boundary' | 'fresh' | 'third' | 'supplementary';
 export type SelectionFamily = 'POSITIVE' | 'IN_WINDOW' | 'CLEAN' | 'EXPLAINED';
 export type PositiveKind = 'SECRET' | 'LOCATION' | 'POSSESSION' | 'ABILITY' | 'TRAIT' | 'PARAPHRASE';
 /** What a supplementary case is about (`supplementary-cases.ts`). */

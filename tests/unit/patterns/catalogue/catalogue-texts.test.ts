@@ -134,7 +134,10 @@ describe('the text files are exactly the units', () => {
                 .sort();
         expect(byWork('commedia')).toEqual([...catalogueWorkUnits('COMMEDIA')].sort());
         expect(byWork('odyssey')).toEqual([...catalogueWorkUnits('ODYSSEY')].sort());
-        const other = catalogueFiles.filter((f) => !TEXT_FILE.test(f));
+        // The catalogue's own code sits beside its data, at the top of the directory (8.2's review; its mount gate), never
+        // among a work's files.
+        const code = new RegExp(`^${CATALOGUE}/[a-z-]+\\.ts$`);
+        const other = catalogueFiles.filter((f) => !TEXT_FILE.test(f) && !code.test(f));
         expect(other.sort()).toEqual([`${CATALOGUE}/texts.json`, `${CATALOGUE}/works/commedia/WORK.md`, `${CATALOGUE}/works/odyssey/WORK.md`]);
     });
 });

@@ -415,6 +415,12 @@ beforeAll(async () => {
             db.proseUsefulnessReview.create({ data: { workspaceId: acct.workspaceId, sampleKey: 'hound#1:filter-words:1:4', label: 'USEFUL' } }),
         );
     }
+    // The operator's verdict on a catalogue reading's occurrence (8.2, D111): one per workspace.
+    for (const acct of [a, b]) {
+        await runInWorkspaceContext(workspaceCtx(acct), (db) =>
+            db.patternCatalogueReview.create({ data: { workspaceId: acct.workspaceId, work: 'commedia', contentHash: `sha256:${'c'.repeat(64)}`, occurrenceKey: 'inf.1:o1', verdict: 'ACCEPT' } }),
+        );
+    }
     // A part-scoped style sheet's part (the 5.H-b review, the D37 addendum A).
     await seedPartStyleSheet(workspaceCtx(a), aBook.bookId, 'rls-a');
     await seedPartStyleSheet(workspaceCtx(b), bBook.bookId, 'rls-b');
