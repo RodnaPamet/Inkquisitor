@@ -31,7 +31,7 @@
 # the eleventh: GitHub raised the dispatch form's limit to 25 inputs. Phase
 # 12.5 adds the game's reconcile (`game`: its one record, evals-out/game-reconcile/,
 # committed over src/lib/game/reconcile/evals/evaluation-record.json). One model
-# round of its set is 52 calls (every case with an answer), each at most $0.45
+# round of its set is 53 calls (every case with an answer), each at most $0.45
 # with its repair: dispatch it with budget_usd 25, and only once the owner has
 # approved the round (Q21).
 #
@@ -162,7 +162,7 @@ on:
         default: false
         type: boolean
       game:
-        description: "Also run the game's reconcile set (Phase 12.5: 42 cases and 12 adversarial; 52 calls, each at most $0.45 with its repair: dispatch with budget_usd 25)"
+        description: "Also run the game's reconcile set (Phase 12.5: 43 cases and 12 adversarial; 53 calls, each at most $0.45 with its repair: dispatch with budget_usd 25)"
         required: false
         default: false
         type: boolean
