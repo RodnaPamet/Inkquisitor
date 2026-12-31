@@ -31,6 +31,9 @@ model GameMilestone {
   snapshotId  String
   /// The SHA-256 of the spec's JSON built from that version (English, no design notes), in hex (CHECK).
   specSha256  String
+  /// The format version of that spec (12.9: version 1 is frozen). 0 for a milestone marked before the freeze, which is
+  /// also what the release before writes: the page shows a spec's name only when it is this version's.
+  specFormatVersion Int      @default(0)
   /// Who marked it. SET NULL with the account, so no CHECK asks for it.
   createdById String?
   createdAt   DateTime @default(now())

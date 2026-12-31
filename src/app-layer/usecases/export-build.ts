@@ -17,7 +17,12 @@
  *                print interior through Paged.js in headless Chromium, the manuscript's plain Markdown (#86), the bible's
  *                PDF or Markdown bundle, a game's spec as JSON or as Markdown (12.4). A spec is asked again here what the
  *                request asked: no entry of the game's own ends `EMPTY_GAME`, a condition that needs a deleted entry
- *                `SPEC_NOT_READY`, and a file our own check refuses `SPEC_INVALID`, each with no file.
+ *                `SPEC_NOT_READY`, and a file our own check refuses `SPEC_INVALID`, each with no file. A game's ink
+ *                source (12.9) is written from a GAME_SCRIPT version (the game and the scenes its encounters play, the
+ *                version listing those scenes for the purge), then COMPILED AND PLAYED BACK in a thread of its own
+ *                (`src/lib/game/ink/check.ts`) before it is kept: no encounter ends `NO_ENCOUNTERS`, a choice that is
+ *                not one line `INK_LINE_UNSAFE`, and a playback that fails `INK_COMPILE_FAILED`, `INK_TEXT_CHANGED` or
+ *                `INK_CHECK_STOPPED`, each with no file.
  *   4. SCAN      ClamAV over the built bytes: INFECTED ends `SCAN_INFECTED`; a scan that cannot run ends
  *                `SCAN_UNAVAILABLE` in strict mode and is recorded SKIPPED otherwise.
  *   5. STORE     sealed under a key of its own (`file-seal.ts`) at `workspaces/<ws>/exports/<book>/<export>`, then one
@@ -37,7 +42,7 @@ import type { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
-import { ManuscriptSceneRepository } from '@/app-layer/repositories/manuscript.repository';
+import { ManuscriptSceneRepository, SceneBeatRepository } from '@/app-layer/repositories/manuscript.repository';
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
 import { ExportCoverRepository, ExportFileRepository, ExportReadRepository, ExportSnapshotRepository, type ExportRow } from '@/app-layer/repositories/export-file.repository';
@@ -73,9 +78,15 @@ import {
     type ExportWarning,
     type StoreReadyReason,
 } from '@/lib/export/options';
-import { parseBiblePayload, parseGamePayload, parseManuscriptPayload, serialiseBiblePayload, serialiseGamePayload, serialiseManuscriptPayload, snapshotContentHash, type BiblePayload } from '@/lib/export/snapshot';
+import { parseBiblePayload, parseGamePayload, parseManuscriptPayload, parseScriptPayload, serialiseBiblePayload, serialiseGamePayload, serialiseManuscriptPayload, serialiseScriptPayload, snapshotContentHash, type BiblePayload } from '@/lib/export/snapshot';
 import { exportObjectKey, sanitiseValidationMessages } from '@/lib/export/storage';
 import type { GameSnapshot } from '@/lib/game/snapshot';
+import { checkInkInWorker, inkWorkerScript } from '@/lib/game/ink/check';
+import type { InkCheckAnswer } from '@/lib/game/ink/check-thread';
+import { scriptScene } from '@/lib/game/ink/paragraphs';
+import type { GameScript, ScriptScene } from '@/lib/game/ink/script';
+import { InkLineUnsafe, inkZip, writeInkSource, type InkSource } from '@/lib/game/ink/write';
+import { SCENE_BEATS_MAX, SCENES_PER_MANUSCRIPT_MAX } from '@/lib/manuscript/vocabulary';
 import { designDocumentDocx } from '@/lib/game/document/docx';
 import { designDocumentMarkdown } from '@/lib/game/document/markdown';
 import { buildDesignDocument } from '@/lib/game/document/model';
@@ -108,6 +119,8 @@ export interface ExportBuildDeps {
     epubcheck?: (bytes: Uint8Array) => Promise<EpubcheckResult>;
     /** The print renderer (tests: a fake). */
     renderPdf?: typeof renderPrintPdf;
+    /** The playback of a game's ink source (12.9; omitted: the worker thread beside the exporter that runs). */
+    inkCheck?: (source: InkSource, signal?: AbortSignal) => Promise<InkCheckAnswer>;
     signal?: AbortSignal;
     now?: () => Date;
 }
@@ -222,6 +235,52 @@ async function readGamePayload(ctx: WorkspaceRequestContext, bookId: string, boo
     }
 }
 
+/** Every link of a live scene to a beat, at most: each scene, each beat it may name. */
+const SCRIPT_LINKS_MAX = SCENES_PER_MANUSCRIPT_MAX * SCENE_BEATS_MAX;
+
+/**
+ * A game and the scenes its encounters play (12.9), at ONE MOMENT: the game, the links of scenes to the beats an encounter
+ * `plays`, the outline and those scenes' text in one RepeatableRead transaction, so a scene saved meanwhile is wholly in
+ * the version or wholly out. Only live scenes (the outline's and `findFull`'s own rule); a scene with no words is not held.
+ */
+async function readScriptPayload(ctx: WorkspaceRequestContext, bookId: string, book: BookIdentity): Promise<{ payload: GameScript; sceneIds: string[] }> {
+    try {
+        return await runInWorkspaceContext(
+            ctx,
+            async (db) => {
+                const game = await readGameSnapshot(db, ctx, { id: bookId, title: book.title });
+                const kindOf = new Map(game.entries.map((e) => [e.id, e.kind] as const));
+                const played = [...new Set(game.links.filter((l) => l.type === 'plays' && kindOf.get(l.fromId) === 'ENCOUNTER' && kindOf.get(l.toId) === 'PLOT_BEAT').map((l) => l.toId))].sort();
+                const beatsOf = new Map<string, string[]>();
+                // One past the bound, so a cut read is known and never taken for the whole script. The bound is every link a
+                // manuscript's live scenes can hold, so nothing a save allows passes it; a script that did could not be
+                // played back whole, and is refused as one that was not.
+                const links = await SceneBeatRepository.linksForBeats(db, ctx.workspaceId, bookId, played, SCRIPT_LINKS_MAX + 1);
+                if (links.length > SCRIPT_LINKS_MAX) throw new BuildFailure('INK_CHECK_STOPPED');
+                for (const l of links) beatsOf.set(l.sceneId, [...(beatsOf.get(l.sceneId) ?? []), l.beatElementId]);
+                const rows = beatsOf.size === 0 ? null : await readOutlineRows(db, ctx, bookId);
+                const ordered = rows === null ? [] : byRank(rows.parts).flatMap((p) => byRank(rows.chapters.filter((c) => c.partId === p.id)).flatMap((c) => byRank(rows.scenes.filter((s) => s.chapterId === c.id && beatsOf.has(s.id)))));
+                const read = new Map<string, ScriptScene | null>();
+                for (let i = 0; i < ordered.length; i += EXPORT_SCENE_BATCH) {
+                    const batch = ordered.slice(i, i + EXPORT_SCENE_BATCH).map((s) => s.id);
+                    for (const s of await ManuscriptSceneRepository.findFull(db, ctx.workspaceId, bookId, batch)) read.set(s.id, scriptScene(s.id, beatsOf.get(s.id) ?? [], s.text));
+                }
+                const scenes = ordered.flatMap((s) => read.get(s.id) ?? []);
+                return { payload: { v: 1 as const, game, scenes }, sceneIds: scenes.map((s) => s.id) };
+            },
+            { timeout: READ_TX_TIMEOUT_MS, isolationLevel: 'RepeatableRead' },
+        );
+    } catch (err) {
+        if (isExportTooLarge(err)) throw new BuildFailure('BIBLE_TOO_LARGE');
+        throw err;
+    }
+}
+
+/** A game with no encounter has no knot to write (rule 6). */
+function assertHasEncounters(game: GameSnapshot): void {
+    if (!game.entries.some((e) => e.kind === 'ENCOUNTER')) throw new BuildFailure('NO_ENCOUNTERS');
+}
+
 /** What the request refused, asked of the game as it was read: the design may have changed since. */
 function assertGameHasEntries(game: GameSnapshot): void {
     if (!game.entries.some((e) => isGameKind(e.kind))) throw new BuildFailure('EMPTY_GAME');
@@ -237,11 +296,13 @@ type KnownRow = ExportRow & { kind: ExportKindCode };
 type RecordedVersion =
     | { kind: 'MANUSCRIPT'; payload: ManuscriptPayload; id: string; at: Date }
     | { kind: 'BIBLE'; payload: BiblePayload; id: string; at: Date }
-    | { kind: 'GAME'; payload: GameSnapshot; id: string; at: Date };
+    | { kind: 'GAME'; payload: GameSnapshot; id: string; at: Date }
+    | { kind: 'GAME_SCRIPT'; payload: GameScript; id: string; at: Date };
 
 /** The title a version was recorded under: what its file is named by. */
 function titleOf(version: RecordedVersion): string {
     if (version.kind === 'MANUSCRIPT') return version.payload.bookTitle;
+    if (version.kind === 'GAME_SCRIPT') return version.payload.game.title;
     return version.kind === 'GAME' ? version.payload.title : version.payload.bundle.book.title;
 }
 
@@ -257,6 +318,15 @@ async function recordVersion(ctx: WorkspaceRequestContext, row: KnownRow, book: 
         const serialised = serialiseManuscriptPayload(payload);
         const snap = await storeSnapshot(ctx, row, 'MANUSCRIPT', serialised, { sceneIds, structureIds }, payload.words);
         return { kind: 'MANUSCRIPT', payload, id: snap.id, at: snap.createdAt };
+    }
+    if (reads === 'GAME_SCRIPT') {
+        const { payload, sceneIds } = await readScriptPayload(ctx, row.bookId, book);
+        // Before it is recorded, as a spec's game is asked: a game with no encounter leaves no version behind.
+        assertHasEncounters(payload.game);
+        const serialised = serialiseScriptPayload(payload);
+        // It holds the scenes it lists and no part's or chapter's title, so a purged scene takes it and nothing else does (D36).
+        const snap = await storeSnapshot(ctx, row, 'GAME_SCRIPT', serialised, { sceneIds, structureIds: [] }, payload.game.entries.length);
+        return { kind: 'GAME_SCRIPT', payload: parseScriptPayload(serialised), id: snap.id, at: snap.createdAt };
     }
     if (reads === 'GAME') {
         const payload = await readGamePayload(ctx, row.bookId, book);
@@ -277,7 +347,7 @@ async function recordVersion(ctx: WorkspaceRequestContext, row: KnownRow, book: 
     return { kind: 'BIBLE', payload: parseBiblePayload(serialised), id: snap.id, at: snap.createdAt };
 }
 
-async function storeSnapshot(ctx: WorkspaceRequestContext, row: ExportRow, kind: 'MANUSCRIPT' | 'BIBLE' | 'GAME', serialised: string, holds: ManuscriptHolds, units: number) {
+async function storeSnapshot(ctx: WorkspaceRequestContext, row: ExportRow, kind: 'MANUSCRIPT' | 'BIBLE' | 'GAME' | 'GAME_SCRIPT', serialised: string, holds: ManuscriptHolds, units: number) {
     const contentHash = snapshotContentHash(ctx.workspaceId, kind, serialised);
     return runInWorkspaceContext(
         ctx,
@@ -301,6 +371,7 @@ async function readRecordedVersion(ctx: WorkspaceRequestContext, row: ExportRow)
     const snap = row.snapshotId ? await runInWorkspaceContext(ctx, (db) => ExportSnapshotRepository.findWithPayload(db, ctx.workspaceId, row.snapshotId!)) : null;
     if (!snap) throw new BuildFailure('VERSION_GONE');
     if (snap.kind === 'GAME') return { kind: 'GAME', payload: parseGamePayload(snap.payload), id: snap.id, at: snap.createdAt };
+    if (snap.kind === 'GAME_SCRIPT') return { kind: 'GAME_SCRIPT', payload: parseScriptPayload(snap.payload), id: snap.id, at: snap.createdAt };
     return snap.kind === 'MANUSCRIPT'
         ? { kind: 'MANUSCRIPT', payload: parseManuscriptPayload(snap.payload), id: snap.id, at: snap.createdAt }
         : { kind: 'BIBLE', payload: parseBiblePayload(snap.payload), id: snap.id, at: snap.createdAt };
@@ -315,11 +386,17 @@ interface Built {
     validationSentences: string[] | null;
     storeReady: boolean;
     storeReadyReasons: StoreReadyReason[];
-    /** Non-failing warnings (6.H-b): today GLYPHS_NOT_COVERED, with its count. */
+    /** Non-failing warnings (6.H-b): GLYPHS_NOT_COVERED with its count; WINDOWS_RESERVED_NAME with its quests (12.9). */
     warnings: ExportWarning[];
     uncoveredGlyphs: number | null;
     /** A game's spec (12.4): the SHA-256 of its JSON, which its file is named by in either form. */
     specSha256?: string;
+    /** A game's ink source (12.9): how many blanks it holds. */
+    inkBlanks?: number;
+    /** A game's ink source (12.9), with WINDOWS_RESERVED_NAME: the quests whose file Windows cannot open. */
+    windowsReservedQuestIds?: readonly string[];
+    /** Beside each of those ids, the device name its file holds (`con`): the file this export holds, named on the page. */
+    windowsReservedNames?: readonly string[];
 }
 
 /** The warnings an EPUB's or a print interior's embedded fonts leave (a count, never the characters). */
@@ -389,8 +466,42 @@ function buildSpecFile(row: ExportRow, options: ExportOptions, game: GameSnapsho
     return { bytes: new TextEncoder().encode(row.kind === 'GAME_SPEC_MARKDOWN' ? gameSpecMarkdown(spec) : json), specSha256: specSha256(json) };
 }
 
+/** The playback as the exporter runs it: a worker thread, whose file stands beside the program that runs. */
+function inkCheckInThread(source: InkSource, signal?: AbortSignal): Promise<InkCheckAnswer> {
+    return checkInkInWorker(inkWorkerScript(process.argv[1] ?? ''), source, { signal });
+}
+
+/**
+ * A game's ink source (12.9, D75): written from the recorded game and script alone, then compiled and played back before a
+ * byte is handed on. A failure is a code, an id and counts in the log: never a line, never the compiler's own message.
+ */
+async function buildInkFile(row: ExportRow, script: GameScript, deps: ExportBuildDeps): Promise<Pick<Built, 'bytes' | 'inkBlanks' | 'warnings' | 'windowsReservedQuestIds' | 'windowsReservedNames'>> {
+    // A rebuild's version was asked when it was recorded; asked again, so no path to the writer skips it.
+    assertHasEncounters(script.game);
+    let source: InkSource;
+    try {
+        source = writeInkSource(script);
+    } catch (err) {
+        if (!(err instanceof InkLineUnsafe)) throw err;
+        logger.warn('export.ink_line_unsafe', { component: 'export-build', exportId: row.id, encounterId: err.encounterId, choice: err.choice });
+        throw new BuildFailure('INK_LINE_UNSAFE');
+    }
+    const answer = await (deps.inkCheck ?? inkCheckInThread)(source, deps.signal);
+    if (!answer.ok) {
+        // The exporter is stopping, so the thread was ended: that says nothing of the script, and is no check that stopped at
+        // a bound. INTERRUPTED, as every other kind ends then, never the reason that speaks of the script's length.
+        if (deps.signal?.aborted === true) throw new BuildFailure('INTERRUPTED');
+        logger.warn('export.ink_check_failed', { component: 'export-build', exportId: row.id, reason: answer.reason, encounterId: answer.knot, errors: answer.errors, refused: answer.refused });
+        throw new BuildFailure(answer.reason);
+    }
+    // A quest whose file Windows keeps the name of is written all the same, and said (owner, 2026-12-30): a warning, never a failure.
+    const reserved = source.windowsReservedQuestIds;
+    return { bytes: inkZip(source), inkBlanks: source.blanks, warnings: reserved.length > 0 ? ['WINDOWS_RESERVED_NAME'] : [], windowsReservedQuestIds: reserved, windowsReservedNames: source.windowsReservedNames };
+}
+
 async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: ExportOptions, version: RecordedVersion, deps: ExportBuildDeps, storage: StorageProvider): Promise<Built> {
     const plain = { pages: null, validation: null, validationSentences: null, storeReady: false, storeReadyReasons: [] as StoreReadyReason[], warnings: [] as ExportWarning[], uncoveredGlyphs: null };
+    if (version.kind === 'GAME_SCRIPT') return { ...plain, ...(await buildInkFile(row, version.payload, deps)) };
     if (version.kind === 'BIBLE') {
         // Refused by its size as a named failure, never an internal error: the bundle past the import's bounds, the PDF
         // past what it lays out (a rebuild's recorded version was read under the bounds of its day, so both are asked
@@ -555,6 +666,9 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
                 pages: built.pages,
                 warnings: built.warnings,
                 uncoveredGlyphs: built.uncoveredGlyphs,
+                inkBlanks: built.inkBlanks ?? null,
+                windowsReservedQuestIds: built.windowsReservedQuestIds ?? [],
+                windowsReservedNames: built.windowsReservedNames ?? [],
                 durationMs: Math.round(performance.now() - startedMs),
                 finishedAt,
                 expiresAt,

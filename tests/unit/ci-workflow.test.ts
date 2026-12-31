@@ -454,7 +454,7 @@ const STEP_RUNS: Record<string, readonly string[]> = {
  * here changes, read the diff for any write outside the files it fetches, then take the hash `stepScriptsNotHeld` reports.
  */
 const STEP_SCRIPTS: Readonly<Record<string, string>> = {
-    'scripts/check-lock.js': 'f5988627f8912e06854a36cb49e354a387536e313c1bd1db4401c3980f325de5',
+    'scripts/check-lock.js': '9ad2612644aa9d22022ffb6e54bdb8428e1db7802e6a33f76cd9eb10c1de91e8',
     'deploy/postgres/smoke.sh': 'ee22234cd272a547d043398cccba717faf5350bc382e722cc8c1438a95c5b06b',
     'deploy/postgres/start.sh': '972b93e78b10b0b3aa291c5782dd65145a0b1cf03e3e164f594e4a66fd804d2b',
     'scripts/fetch-bubblewrap.sh': '201404713a16674adb75baffc0548c64f653de5c637e878924286075dc1b0abc',

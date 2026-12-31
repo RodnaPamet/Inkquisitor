@@ -124,6 +124,7 @@ export const GAME_REVIEWED_PATHS: readonly string[] = [
     'src/lib/interview/packs/game',
     'src/lib/game/readiness',
     'src/lib/game/document/headings.ts',
+    'src/lib/game/ink/wording.ts',
     'src/lib/game/wording.ts',
     'src/lib/game/asset/licences.json',
     // 14.6: the sentences of `CREDITS.md`, which an author hands on with a game.

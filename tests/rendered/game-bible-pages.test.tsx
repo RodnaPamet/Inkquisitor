@@ -126,6 +126,51 @@ describe('an entry that cannot be asked about yet', () => {
         expect(screen.getByTestId('layout-badge')).toHaveTextContent('Changed, not worked out yet');
     });
 
+    it('a game’s entry shows its address to an editor, who changes it alone, by asking; a book’s and a reader’s show none (12.9)', async () => {
+        const element = elementView({ id: 'el_con', kind: 'QUEST', name: 'The Con', slug: 'con', versionNumber: 3 });
+        const url = `${API}/elements/el_con`;
+        const { requests } = mockFetch({
+            [`PATCH ${url}`]: (_u: string, sent: unknown) => {
+                const body = sent as { slug?: string; name?: string; baseVersion: number };
+                return body.slug === 'nul'
+                    ? { status: 409, json: { error: { code: 'CONFLICT', message: 'server words', details: { reason: 'SLUG_TAKEN' } } } }
+                    : { json: { element: { ...element, slug: body.slug ?? 'the-con', name: body.name ?? element.name, versionNumber: body.baseVersion + 1 } } };
+            },
+        });
+        const patches = (key: 'slug' | 'name', value: string) => requests.filter((r) => r.method === 'PATCH' && (r.body as Record<string, unknown> | undefined)?.[key] === value);
+        const { container, unmount } = render(<ElementPage {...pageProps({ element })} showsAddress />);
+        const box = screen.getByLabelText('Address');
+        expect(box).toHaveValue('con');
+        const change = screen.getByRole('button', { name: 'Change address' });
+        // Unchanged, or not an address, nothing is sent.
+        expect(change).toBeDisabled();
+        fireEvent.change(box, { target: { value: 'the-' } });
+        expect(screen.getByTestId('entry-address')).toHaveTextContent('An address is small letters and digits');
+        expect(change).toBeDisabled();
+        // Taken: worded, never quoted, and the address stands.
+        fireEvent.change(box, { target: { value: 'nul' } });
+        fireEvent.click(change);
+        expect(await screen.findByText('Another entry of this game already has that address. Choose another.')).toBeInTheDocument();
+        expect(document.body).not.toHaveTextContent('server words');
+        // Saved: one save of the address alone, over the version the page holds; the next save is over the new one.
+        fireEvent.change(box, { target: { value: 'the-con' } });
+        fireEvent.click(change);
+        await waitFor(() => expect(patches('slug', 'the-con')).toHaveLength(1));
+        expect(patches('slug', 'the-con')[0].body).toEqual({ slug: 'the-con', baseVersion: 3 });
+        await waitFor(() => expect(change).toBeDisabled());
+        expect(box).toHaveValue('the-con');
+        fireEvent.change(document.getElementById('element-name')!, { target: { value: 'The Long Con' } });
+        await waitFor(() => expect(patches('name', 'The Long Con')).toHaveLength(1), { timeout: 3000 });
+        expect(patches('name', 'The Long Con')[0].body).toEqual({ name: 'The Long Con', baseVersion: 4 });
+        expect(await axe(container)).toHaveNoViolations();
+        unmount();
+
+        render(<ElementPage {...pageProps({ element })} />);
+        expect(screen.queryByTestId('entry-address')).toBeNull();
+        render(<ElementPage {...pageProps({ element, canEdit: false })} showsAddress />);
+        expect(screen.queryByTestId('entry-address')).toBeNull();
+    });
+
     it('nor does a link with such an end; its fields are edited all the same', async () => {
         const relation = (from: BibleKind, type: string, to: BibleKind): RelationView => ({
             id: 'r1',

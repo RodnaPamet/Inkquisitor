@@ -2580,6 +2580,98 @@
       ],
       "type": "object"
     },
+    "open_link": {
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "additionalProperties": {},
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "from": {
+          "$ref": "#/$defs/id"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "to": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "pattern": "^(?!(?:appears_in|consumes|contains|converts_to|depends_on|depicts|earned_from|expresses|found_in|governs|granted_by|holds|involves|is_in_the_world|leads_to|obeys|opened_by|opens|pays_for|pays_out|plays|produces|requires|runs_through|serves|set_in|shown_by|takes_place_in|uses)$)[a-z][a-z0-9_]*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "from",
+        "to",
+        "source",
+        "fields"
+      ],
+      "type": "object"
+    },
+    "open_row": {
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "additionalProperties": {},
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "key": {
+          "$ref": "#/$defs/slug"
+        },
+        "kind": {
+          "pattern": "^(?!(?:CORE_LOOP|SYSTEM|MECHANIC|RESOURCE|ABILITY|ITEM|ENEMY|LEVEL|ENCOUNTER|QUEST|ASSET)$)[A-Z][A-Z0-9_]*$",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "status": {
+          "enum": [
+            "DRAFT",
+            "IN_PROGRESS",
+            "SETTLED"
+          ],
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "pattern": "^(ink|own)(\\.[a-z0-9_]+)+$",
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "key",
+        "name",
+        "status",
+        "source",
+        "tags",
+        "fields"
+      ],
+      "type": "object"
+    },
     "row_ability": {
       "additionalProperties": false,
       "properties": {
@@ -3182,7 +3274,7 @@
       "type": "object"
     }
   },
-  "$id": "urn:inkquisitor:game-spec:0",
+  "$id": "urn:inkquisitor:game-spec:1",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
@@ -3201,7 +3293,7 @@
       "type": "string"
     },
     "formatVersion": {
-      "const": 0,
+      "const": 1,
       "type": "number"
     },
     "language": {
@@ -3219,15 +3311,7 @@
             "type": "integer"
           },
           "what": {
-            "enum": [
-              "CUSTOM_ENTRY",
-              "DESIGN_TEXT",
-              "NOT_KNOWN",
-              "RELATED_LINK",
-              "SUMMARY",
-              "UNLINKED_STORY_ENTRY",
-              "UNWRITABLE_TAG"
-            ],
+            "pattern": "^[A-Z][A-Z0-9_]*$",
             "type": "string"
           }
         },
@@ -3241,7 +3325,7 @@
     },
     "links": {
       "items": {
-        "oneOf": [
+        "anyOf": [
           {
             "$ref": "#/$defs/link_appears_in"
           },
@@ -3328,6 +3412,9 @@
           },
           {
             "$ref": "#/$defs/link_uses"
+          },
+          {
+            "$ref": "#/$defs/open_link"
           }
         ]
       },
@@ -3344,15 +3431,7 @@
             "$ref": "#/$defs/slug"
           },
           "kind": {
-            "enum": [
-              "PLOT_BEAT",
-              "CHARACTER",
-              "SETTING",
-              "THEME",
-              "WORLD_RULE",
-              "FACTION",
-              "OBJECT"
-            ],
+            "pattern": "^[A-Z][A-Z0-9_]*$",
             "type": "string"
           },
           "name": {
@@ -3371,7 +3450,7 @@
     },
     "rows": {
       "items": {
-        "oneOf": [
+        "anyOf": [
           {
             "$ref": "#/$defs/row_core_loop"
           },
@@ -3404,6 +3483,9 @@
           },
           {
             "$ref": "#/$defs/row_asset"
+          },
+          {
+            "$ref": "#/$defs/open_row"
           }
         ]
       },

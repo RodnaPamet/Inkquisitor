@@ -109,6 +109,16 @@ model Export {
   warnings           String[]     @default([])
   /// With `GLYPHS_NOT_COVERED`: how many distinct characters no embedded font draws (a count, never the characters).
   uncoveredGlyphs    Int?
+  /// 12.9 (owner, 2026-12-30): with `WINDOWS_RESERVED_NAME`, the quests of an ink source whose file has a name Windows
+  /// keeps for a device, by id (never a name or a slug); at most 22 (CHECKs `Export_windows_reserved_*`).
+  windowsReservedQuestIds String[]   @default([])
+  /// Beside each of those ids, in the same order, the name its file holds in THIS export (`con` for `quests/con.ink`): one
+  /// of Windows' device names in lower case, a code of a closed list (CHECK `Export_windows_reserved_names`), never author
+  /// text. The page names the file the export holds from it, never from the quest's address as it stands later.
+  windowsReservedNames    String[]   @default([])
+  /// 12.9: how many blanks a game's ink source holds, once built (a count; CHECK: an INK_SOURCE export's alone). A
+  /// column, never a member of `options`, for the reason `fromMilestone` is one.
+  inkBlanks          Int?
   durationMs         Int?
   startedAt          DateTime?
   finishedAt         DateTime?

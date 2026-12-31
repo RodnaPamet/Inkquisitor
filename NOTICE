@@ -212,6 +212,19 @@ MIT License
   into this repository. Distributed under the MIT License, whose text is
   reproduced above.
 
+  y-lohse/inkjs (inkjs 2.4.1), a port of inkle's ink
+  https://github.com/y-lohse/inkjs
+  Copyright (c) 2017 inkle Ltd.
+  Copyright (c) 2017 inkjs contributors
+
+  Compiles and plays the ink source a game's script is exported as (Phase
+  12.9, decision D75), so that every export is proved to give the author's
+  words back before it is kept. One file imports it,
+  src/lib/game/ink/check-thread.ts, in a worker thread of the exporter. Used
+  unmodified from npm; no code of it is copied into this repository, and the
+  ink source Inkquisitor writes is its own (src/lib/game/ink/write.ts).
+  Distributed under the MIT License, whose text is reproduced above.
+
 Apache License, Version 2.0
 
   aaif-goose/goose (Goose)

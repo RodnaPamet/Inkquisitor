@@ -1,8 +1,9 @@
 /**
- * The game spec's published shape (12.4, D77): the committed JSON Schema is exactly what the templates generate, so an edit
- * of a template fails here until `npm run game:schemas` is run; the worked example is exactly what the builder makes of the
- * game it describes, is accepted by the PUBLISHED file (not only by our Zod), and holds everything §9 of the research
- * report says; and an unknown member or an unknown version is refused at every level.
+ * The game spec's published shape (12.4, D77; version 1 since 12.9): the committed JSON Schema is exactly what the templates
+ * generate, so an edit of a template fails here until `npm run game:schemas` is run; the worked example is exactly what the
+ * builder makes of the game it describes, is accepted by the PUBLISHED file (not only by our Zod), and holds everything §9
+ * of the research report says; and an unknown member or an unknown version is refused at every level. What the freeze
+ * holds, and what a reader does with a kind it does not know, is `spec-freeze.test.ts`'s.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -17,7 +18,7 @@ import { everyKindGame, EXAMPLE_GAME } from '../../helpers/game-spec';
 
 const ROOT = path.resolve(__dirname, '../../..');
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
-const SCHEMA_FILE = `${GAME_SCHEMAS_DIR}/game-spec.schema.json`;
+const SCHEMA_FILE = `${GAME_SCHEMAS_DIR}/game-spec.v1.schema.json`;
 const EXAMPLE_FILE = `${GAME_SCHEMAS_DIR}/game-spec.example.json`;
 const example = (): GameSpec => JSON.parse(read(EXAMPLE_FILE)) as GameSpec;
 /** The committed file as a validator of its own: what a reader in another language has. */
@@ -71,7 +72,8 @@ describe('the published schema', () => {
         const types = new Set(SHIPPED_GAME_KINDS.flatMap((k) => getTemplate(k).relationTypes.map((r) => r.key)));
         expect(defs.filter((d) => d.startsWith('row_')).sort()).toEqual(SHIPPED_GAME_KINDS.map((k) => `row_${k.toLowerCase()}`).sort());
         expect(defs.filter((d) => d.startsWith('link_')).sort()).toEqual([...types].map((t) => `link_${t}`).sort());
-        // Every object in it is closed.
+        // Every object in it is closed, but the two that are open by the freeze's own rule: the fields of a row of a kind,
+        // and of a link of a type, that the reader has no shape for.
         const open: string[] = [];
         const walk = (node: unknown, at: string) => {
             if (Array.isArray(node)) return node.forEach((n, i) => walk(n, `${at}.${i}`));
@@ -81,7 +83,7 @@ describe('the published schema', () => {
             for (const [k, v] of Object.entries(o)) walk(v, `${at}.${k}`);
         };
         walk(JSON.parse(read(SCHEMA_FILE)), '');
-        expect(open).toEqual([]);
+        expect(open).toEqual(['.$defs.open_link.properties.fields', '.$defs.open_row.properties.fields']);
     });
 
     it('a story entry may be pointed at only where a game link reaches its kind', () => {
@@ -106,7 +108,7 @@ describe('the worked example', () => {
         }
     });
 
-    it('holds everything §9 of the research report shows, at version 0', () => {
+    it('holds everything §9 of the research report shows, at the version this release writes', () => {
         const doc = read('docs/game/research/game-spec-and-bridge-contract.md');
         const block = doc.split('<!-- example:spec -->')[1]!.split('```json')[1]!.split('```')[0]!;
         const shown = { ...(JSON.parse(block) as GameSpec), formatVersion: GAME_SPEC_FORMAT_VERSION };
@@ -133,7 +135,8 @@ describe('the worked example', () => {
             Object.assign(find(spec), { extra: 1 });
             expect([what, published.safeParse(spec).success, refuseGameSpec(spec)[0]?.code]).toEqual([what, false, 'NOT_THE_SHAPE']);
         }
-        for (const formatVersion of [1, 2, '0', null]) {
+        expect(example().formatVersion).toBe(1);
+        for (const formatVersion of [0, 2, '1', null]) {
             const spec = { ...example(), formatVersion };
             expect(published.safeParse(spec).success).toBe(false);
             expect(refuseGameSpec(spec)[0]).toEqual({ code: 'NOT_THE_SHAPE', at: 'formatVersion' });

@@ -2,7 +2,7 @@
   "bookId": "ckbook0000000000000000001",
   "detail": "DATA_ONLY",
   "format": "inkquisitor-game-spec",
-  "formatVersion": 0,
+  "formatVersion": 1,
   "language": "en",
   "leftOut": [
     {

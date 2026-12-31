@@ -23,7 +23,6 @@ export const CONDITION_WORDS = {
 export const SPEC_WORDS = {
     title: 'Game spec',
     intro: 'A copy of the game spec for reading. A tool reads the JSON file, never this one.',
-    draft: 'Draft format',
     format: 'Format version',
     language: 'Language',
     detail: 'Holds',

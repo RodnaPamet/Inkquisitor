@@ -1,0 +1,86 @@
+{
+  "id": "shared-and-ordered-scenes",
+  "about": "Scenes come in the order the script gives them, whatever their ids; a scene linked to two beats of one encounter is played once; a scene two encounters play is in both knots; a scene with no words is in neither.",
+  "title": "Two Doors",
+  "characters": [],
+  "beats": [
+    {
+      "id": "ckbeat0000000000000000001",
+      "name": "The knock"
+    },
+    {
+      "id": "ckbeat0000000000000000002",
+      "name": "The answer"
+    },
+    {
+      "id": "ckbeat0000000000000000003",
+      "name": "The other door"
+    }
+  ],
+  "quests": [
+    {
+      "id": "ckqst00000000000000000001",
+      "slug": "two-doors",
+      "name": "Two Doors"
+    }
+  ],
+  "encounters": [
+    {
+      "id": "ckenc00000000000000000001",
+      "name": "Front door",
+      "choices": [],
+      "serves": [
+        "ckqst00000000000000000001"
+      ],
+      "plays": [
+        "ckbeat0000000000000000002",
+        "ckbeat0000000000000000001"
+      ]
+    },
+    {
+      "id": "ckenc00000000000000000002",
+      "name": "Back door",
+      "choices": [
+        "Go round"
+      ],
+      "serves": [
+        "ckqst00000000000000000001"
+      ],
+      "plays": [
+        "ckbeat0000000000000000003",
+        "ckbeat0000000000000000001"
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "id": "ckscn00000000000000000003",
+      "beats": [
+        "ckbeat0000000000000000001",
+        "ckbeat0000000000000000002"
+      ],
+      "html": "<p>Somebody knocked three times, slowly.</p>"
+    },
+    {
+      "id": "ckscn00000000000000000001",
+      "beats": [
+        "ckbeat0000000000000000002"
+      ],
+      "html": "<p>The bolt slid back before she reached it.</p>"
+    },
+    {
+      "id": "ckscn00000000000000000004",
+      "beats": [
+        "ckbeat0000000000000000001"
+      ],
+      "html": "<p></p>"
+    },
+    {
+      "id": "ckscn00000000000000000002",
+      "beats": [
+        "ckbeat0000000000000000003"
+      ],
+      "html": "<p>The back door had no handle on the outside.</p>"
+    }
+  ]
+}
