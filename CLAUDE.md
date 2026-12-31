@@ -316,7 +316,7 @@ tests/guards/schema-index-coverage, find-many-bounded; tests/helpers/prisma-sche
 Phase 2.1 (the model layer) added:
 
 ```
-src/lib/ai/client.ts         → clientForRun: the ONE file that loads @anthropic-ai/sdk; the messages-only middleware
+src/lib/ai/client.ts         → clientForRun: the ONE file that loads @anthropic-ai/sdk; the messages-only middleware (since 10.4 src/lib/ai/providers/anthropic.ts)
 src/lib/ai/call-structured.ts → callStructured: one streamed, Zod-validated call (guard, ceiling, one repair, one record)
 src/lib/ai/prompt.ts         → definePrompt, the nonce fence (fenceData), the request and repair builders
 src/lib/ai/{tiers,model-capabilities,pricing,config,errors,call-record}.ts, src/lib/ai/guard/ (lifted scanners + thin wrapper)
@@ -1397,7 +1397,7 @@ if the two ever differ.
 
 1. **The author decides.** No model output changes a bible entry until the author accepts it. Every accepted change is a new version naming the answers it came from, or, for structure a pattern plan proposes, the plan step and the pattern it came from (D55, Phase 8). No tool writes to a project outside the app without a plan the author approved and a checkpoint that undoes it (D77, D78).
 2. **Grounded enrichment.** A proposed bible change cites the answer(s) it is drawn from. A sentence with no source is refused, not softened. A structural proposal a pattern plan makes cites its plan step and pattern, carries no sentence and leaves every prose field empty (D55, Phase 8). Every row of a game's exported spec names the entry and version it came from (D77).
-3. **One file loads the model SDK** (`clientForRun`), enforced by the lifted ESLint rule.
+3. **One file per provider loads that provider's SDK or speaks to its address.** They live in `src/lib/ai/providers/` and nowhere else. Only `providerForRun` hands one out (D76).
 4. **Author text is untrusted input to the model** (guard-scanned, fenced as data) and private data everywhere else (encrypted at rest, never logged, never in analytics). So is every name, log, error and string read back from a tool (D77).
 5. **Never ask what the bible already answers.** The frontier is computed against stored facts first.
 6. **Zero is never complete.** A readiness figure over no questions, no scenes or no checks reads "not assessed", never 100%. A tool that is not connected, tests that did not run and a version nobody checked are said in those words (D77).
@@ -1944,8 +1944,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   workspace's monthly ceiling (`AI_MONTHLY_CEILING_USD_DEFAULT`, $50, D10) is
   checked against the call's worst case BEFORE it is sent, under a
   per-workspace advisory lock plus a reservation row; `AI_DISABLED=1` refuses
-  everything. Only `src/lib/ai/client.ts` loads the SDK or names the
-  provider's host (`model-provider-host-single-seam`), and its middleware
+  everything. Only `src/lib/ai/providers/anthropic.ts` loads the SDK or names the
+  provider's host (`model-provider-host-single-seam`, over `PROVIDER_SEAMS`; 10.4), and its middleware
   sends Messages calls only, by allowlist: body members
   (`PERMITTED_BODY_MEMBERS`), `output_config` members and content block types
   (`PERMITTED_CONTENT_BLOCK_TYPES`: no `url` or `file` sources) are each a

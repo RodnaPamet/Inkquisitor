@@ -16,7 +16,7 @@
  *                                      have room for before it queues a workspace's
  *                                      extractions
  */
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import { worstCaseCostMicroUsd } from '@/lib/ai/pricing';
 import { buildModelRequest, inputTokenBound, neutralizeAuthorText, resolveCall, type AuthorDataBlock } from '@/lib/ai/prompt';
 import { modelForTier } from '@/lib/ai/tiers';

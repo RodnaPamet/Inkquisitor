@@ -22,6 +22,7 @@ import { defaultTrustedProxyHops, EDITIONS } from '@/lib/edition';
 import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, MIN_DATA_ENCRYPTION_KEY_LENGTH } from '@/lib/security/encryption-constants';
 import { DEV_FALLBACK_AUTH_SECRET, MIN_AUTH_SECRET_LENGTH } from '@/lib/auth/auth-constants';
 import { ANTHROPIC_WORKSPACE_ID_PATTERN } from '@/lib/ai/anthropic-workspace';
+import { MODEL_ID_MAX_LENGTH, MODEL_ID_PATTERN } from '@/lib/ai/model-id';
 import { GITHUB_OPERATIONS_TOKEN_PATTERN, OPERATOR_WORKSPACE_ID_PATTERN } from '@/lib/operations/config';
 
 /** The environment the production rules read: `process.env` in a process, the env file under judgement elsewhere. */
@@ -281,7 +282,7 @@ export function serverEnvSchema(runtime: EnvView) {
         // The Anthropic API key. Optional outside production: without it every
         // model call is refused (CREDENTIAL_NOT_CONFIGURED). Production
         // requires it unless AI_DISABLED=1 (src/lib/ai/config.ts). Read ONLY
-        // by src/lib/ai/client.ts (`clientForRun`).
+        // by src/lib/ai/providers/anthropic.ts (`clientForRun`).
         ANTHROPIC_API_KEY: z.string().min(1).optional(),
         // The operator's declaration of how the key's Anthropic organization
         // retains what it is sent (decision D5, amended 2026-11-19): `zdr`
@@ -326,9 +327,9 @@ export function serverEnvSchema(runtime: EnvView) {
         AI_CALL_LOG_RETENTION_DAYS: z.string().regex(/^\d{1,5}$/).optional(),
         // Override the model a tier runs on (each tier's default is in
         // src/lib/ai/tiers.ts).
-        AI_MODEL_FAST: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,99}$/).optional(),
-        AI_MODEL_BALANCED: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,99}$/).optional(),
-        AI_MODEL_DEEP: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,99}$/).optional(),
+        AI_MODEL_FAST: z.string().max(MODEL_ID_MAX_LENGTH).regex(MODEL_ID_PATTERN).optional(),
+        AI_MODEL_BALANCED: z.string().max(MODEL_ID_MAX_LENGTH).regex(MODEL_ID_PATTERN).optional(),
+        AI_MODEL_DEEP: z.string().max(MODEL_ID_MAX_LENGTH).regex(MODEL_ID_PATTERN).optional(),
 
         // ── Billing (Phase 7.1, D43; src/lib/billing/billing-config.ts) ──
         // A Stripe secret key turns on SaaS mode (plans, checkout, the portal, the webhook); unset, every workspace

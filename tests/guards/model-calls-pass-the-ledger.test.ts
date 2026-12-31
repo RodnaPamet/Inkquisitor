@@ -10,8 +10,10 @@
  *
  * This guard holds that no first-party module does (every root of `FIRST_PARTY_ROOTS`, the desktop application's and the
  * bridges' included: Phase 10.1): a VALUE import of either core is allowed only in the usecase
- * wrapper (and the server-tool loop's own use of the core's settle helpers), and `clientForRun` is named only by the
- * two cores and its own file. A type-only import is fine (every model seam types its deps through them).
+ * wrapper (and the server-tool loop's own use of the core's settle helpers). Since 10.4 (D76) the cores reach the model
+ * through `providerForRun` (`src/lib/ai/providers/registry.ts`), which is named only where `clientForRun` was allowed
+ * before (its own file and the two cores), and `clientForRun` only by the hosted provider's own file. A type-only
+ * import is fine (every model seam types its deps through them).
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -24,7 +26,8 @@ const CORES = ['@/lib/ai/call-structured', '@/lib/ai/server-tool-loop'];
 /** Each core's FILE, by the alias it is reported under: a specifier counts by what it resolves to, however it is spelt. */
 const CORE_FILES = new Map(CORES.map((alias) => [path.join(REPO_ROOT, 'src', `${alias.slice(2)}.ts`), alias]));
 const VALUE_IMPORTERS_ALLOWED = new Set(['src/app-layer/usecases/model-calls.ts', 'src/lib/ai/server-tool-loop.ts']);
-const CLIENT_FOR_RUN_ALLOWED = new Set(['src/lib/ai/client.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts']);
+const CLIENT_FOR_RUN_ALLOWED = new Set(['src/lib/ai/providers/anthropic.ts']);
+const PROVIDER_FOR_RUN_ALLOWED = new Set(['src/lib/ai/providers/registry.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts']);
 
 const sourcesOf = (p: Population): string[] => firstPartyModules(p.files).map(repoRelative);
 
@@ -93,38 +96,52 @@ it('a desktop or bridge module that calls a core, or takes the client, fails by 
     const planted = withPlants({
         'desktop/x.ts': "import { callStructured } from '../src/lib/ai/call-structured';\nvoid callStructured;",
         'bridges/unity/tool.mjs': "const m = await import('../../src/lib/ai/server-tool-loop.js');",
-        'desktop/client.cts': "import { clientForRun } from '@/lib/ai/client';\nvoid clientForRun;",
+        'desktop/client.cts': "import { clientForRun } from '@/lib/ai/providers/anthropic';\nvoid clientForRun;",
         'desktop/w.cts': "import core = require('../src/lib/ai/call-structured');\nvoid core;",
         'desktop/type-only.ts': "import type { StructuredCallInput } from '@/lib/ai/call-structured';",
+        'desktop/provider.ts': "import { providerForRun } from '@/lib/ai/providers/registry';\nvoid providerForRun;",
+        'src/lib/materials/planted-provider.ts': "import { providerForRun } from '@/lib/ai/providers/registry';\nexport const p = providerForRun({ provider: 'anthropic' });",
     });
     expect(coreOffenders(planted).map((o) => o.rel)).toEqual(['bridges/unity/tool.mjs', 'desktop/w.cts', 'desktop/x.ts']);
     expect(clientOffenders(planted)).toEqual(['desktop/client.cts']);
+    expect(providerOffenders(planted)).toEqual(['desktop/provider.ts', 'src/lib/materials/planted-provider.ts']);
 });
 
-/** Whether code in `rel` (not a comment) names `clientForRun`. */
-function namesClientForRun(rel: string, text: string): boolean {
-    if (!text.includes('clientForRun')) return false;
+/** Whether code in `rel` (not a comment) names `name`. */
+function namesInCode(name: string, rel: string, text: string): boolean {
+    if (!text.includes(name)) return false;
     const sf = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true);
     let named = false;
     const visit = (node: ts.Node) => {
         if (named) return;
-        if (ts.isIdentifier(node) && node.text === 'clientForRun') named = true;
-        else if (ts.isStringLiteral(node) && node.text === 'clientForRun') named = true;
+        if (ts.isIdentifier(node) && node.text === name) named = true;
+        else if (ts.isStringLiteral(node) && node.text === name) named = true;
         ts.forEachChild(node, visit);
     };
     visit(sf);
     return named;
 }
+const namesClientForRun = (rel: string, text: string): boolean => namesInCode('clientForRun', rel, text);
 
 const clientOffenders = (p: Population): string[] =>
     sourcesOf(p)
         .filter((rel) => !CLIENT_FOR_RUN_ALLOWED.has(rel))
         .filter((rel) => namesClientForRun(rel, p.textOf(rel)));
 
-it('only the two cores name clientForRun', () => {
+const providerOffenders = (p: Population): string[] =>
+    sourcesOf(p)
+        .filter((rel) => !PROVIDER_FOR_RUN_ALLOWED.has(rel))
+        .filter((rel) => namesInCode('providerForRun', rel, p.textOf(rel)));
+
+it('providerForRun is named only by its own file and the two cores (10.4: where clientForRun was allowed)', () => {
+    expect(providerOffenders(GIT_POPULATION)).toEqual([]);
+    for (const rel of PROVIDER_FOR_RUN_ALLOWED) expect([rel, namesInCode('providerForRun', rel, GIT_POPULATION.textOf(rel))]).toEqual([rel, true]);
+});
+
+it('only the hosted provider\u2019s own file names clientForRun', () => {
     expect(clientOffenders(GIT_POPULATION)).toEqual([]);
     expect(namesClientForRun('src/x.ts', "// clientForRun is the seam\nconst a = 1;")).toBe(false);
-    expect(namesClientForRun('src/x.ts', "import { clientForRun } from '@/lib/ai/client';")).toBe(true);
+    expect(namesClientForRun('src/x.ts', "import { clientForRun } from '@/lib/ai/providers/anthropic';")).toBe(true);
 });
 
 it('the detector sees a value import, a dynamic import and a require, and lets a type-only import pass', () => {

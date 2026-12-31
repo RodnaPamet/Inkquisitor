@@ -99,7 +99,7 @@ describe('the module', () => {
         const rels = [...reached.keys()].map(repoRelative);
         // The walk is not vacuous: it sees the set, the grader and the run.
         expect(rels).toEqual(expect.arrayContaining(['src/lib/patterns/dissect/evals/eval-set.ts', 'src/lib/patterns/dissect/evals/grade.ts', 'src/lib/patterns/dissect/run.ts']));
-        const forbidden = rels.filter((rel) => /\/dissect\/evals\/gold/.test(rel) || ['src/lib/patterns/dissect/evals/prompt-hash.ts', 'src/lib/ai/prompt-hash.ts', 'src/lib/patterns/dissect/cost.ts', 'src/lib/ai/client.ts'].includes(rel));
+        const forbidden = rels.filter((rel) => /\/dissect\/evals\/gold/.test(rel) || ['src/lib/patterns/dissect/evals/prompt-hash.ts', 'src/lib/ai/prompt-hash.ts', 'src/lib/patterns/dissect/cost.ts', 'src/lib/ai/providers/anthropic.ts'].includes(rel));
         expect(forbidden.map((rel) => `${rel} via ${via(at(rel))}`)).toEqual([]);
     });
 

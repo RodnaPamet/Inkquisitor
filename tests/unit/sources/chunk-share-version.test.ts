@@ -38,6 +38,9 @@ const RECORDED: Readonly<Record<number, string>> = {
     5: 'sha256:d6c11827840b571a4e6b501e0e9837d63a3c45804b830d5b3b6acd554ecf43b1',
     // `normalize.ts`'s comments reworded (the round-4 review); no code that computes a share changed.
     6: 'sha256:62356921f1329a4fe629e84ecd855ad44d627c236033bf6baeb485ed2cdc4339',
+    // `cost.ts` imports the request's bounds from the provider's own file, which moved (10.4, D76: `src/lib/ai/client.ts`
+    // became `src/lib/ai/providers/anthropic.ts`); no code that computes a share changed.
+    7: 'sha256:163a05f90dad9db717bd081da65086de278fdac43d02ab6182c0400342e00f10',
 };
 
 function sharesHash(): string {

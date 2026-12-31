@@ -187,6 +187,7 @@ export const AiCallRepository = {
                 promptId: record.promptId,
                 promptVersion: record.promptVersion,
                 tier: TIER[record.tier],
+                provider: record.provider,
                 model: record.model,
                 outputMode: record.outputMode,
                 attempts: record.attempts,

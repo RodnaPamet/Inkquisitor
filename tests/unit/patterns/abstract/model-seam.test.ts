@@ -4,7 +4,7 @@
  * only, an answer read back, and the outcomes a run maps (the model declining, a truncated answer). No network.
  */
 import { callStructured as callStructuredCore } from '@/lib/ai/call-structured';
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import { MODEL_REFUSED } from '@/lib/model-refusal';
 import { caseInput, caseWindow, patternAbstractCases } from '@/lib/patterns/abstract/evals/eval-set';
 import { patternAbstracterOver } from '@/lib/patterns/abstract/model-seam';

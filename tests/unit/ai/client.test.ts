@@ -18,7 +18,7 @@ import {
     MAX_OPTIONAL_PARAMETERS,
     MAX_UNION_PARAMETERS,
     PERMITTED_SERVER_TOOL_TYPES,
-} from '@/lib/ai/client';
+} from '@/lib/ai/providers/anthropic';
 import { AiPromptError } from '@/lib/ai/errors';
 import { anthropicWorkspaceHeaders } from '@/lib/ai/anthropic-workspace';
 import { aiConfigProblems } from '@/lib/ai/config';

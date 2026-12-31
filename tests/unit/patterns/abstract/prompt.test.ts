@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import { guardAuthorText } from '@/lib/ai/guard';
 import { buildModelRequest, definePrompt, resolveCall } from '@/lib/ai/prompt';
 import { promptContentHash } from '@/lib/ai/prompt-hash';

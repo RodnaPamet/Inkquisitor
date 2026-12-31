@@ -95,7 +95,7 @@ describe('what grades and gates a dissection stays inside the record gate’s in
     });
 
     it('their closure reaches neither the pricing, the seams, nor the SDK’s one file', () => {
-        for (const rel of ['src/lib/patterns/dissect/cost.ts', ...SEAMS, 'src/lib/ai/client.ts']) expect([rel, reached.has(at(rel))]).toEqual([rel, false]);
+        for (const rel of ['src/lib/patterns/dissect/cost.ts', ...SEAMS, 'src/lib/ai/providers/anthropic.ts']) expect([rel, reached.has(at(rel))]).toEqual([rel, false]);
     });
 
     it('the walk follows the edges it would need to see one (an in-memory proof)', () => {

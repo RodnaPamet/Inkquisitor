@@ -6,7 +6,7 @@
  *
  * ═══ WHAT IT IS, AND WHAT IT IS NOT ═══
  *
- * It is a `fetch`. `clientForRun` (`./client.ts`, still the one file that
+ * It is a `fetch`. `clientForRun` (`./providers/anthropic.ts`, still the one file that
  * loads the SDK) hands it to the SDK in place of the network when
  * `AI_MODEL_STUB=1`, exactly where tests hand their fake (`ClientOptions.fetch`).
  * So everything above the wire runs for real: the request builder and its

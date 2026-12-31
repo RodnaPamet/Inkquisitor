@@ -24,7 +24,7 @@ const at = (rel: string) => path.join(REPO_ROOT, rel);
 const WRAPPER = 'src/app-layer/usecases/model-calls.ts';
 const SEAM = 'src/lib/patterns/abstract/model-seam.ts';
 const USECASE = 'src/app-layer/usecases/pattern-abstraction.ts';
-const SDK = 'src/lib/ai/client.ts';
+const SDK = 'src/lib/ai/providers/anthropic.ts';
 const GRADERS = ['validate.ts', 'verify.ts', 'run.ts', 'record-gate.ts', 'evals/evaluation.ts', 'evals/eval-set.ts'].map((f) => `src/lib/patterns/abstract/${f}`);
 
 const files = codeModuleFiles({ tests: false });

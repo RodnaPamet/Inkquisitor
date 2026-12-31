@@ -114,7 +114,11 @@ export function tokensCost(tokens: number, perMTok: number): number {
 
 /** What one response cost, in µUSD, rounded up. */
 export function costMicroUsd(modelId: string, usage: TokenUsage): number {
-    const price = priceFor(modelId);
+    return costOfUsage(priceFor(modelId), usage);
+}
+
+/** What one response cost at `price` (a provider's row for its model, `ModelProvider.price`), in µUSD, rounded up. */
+export function costOfUsage(price: ModelPrice, usage: TokenUsage): number {
     const write = usage.cacheWriteTokens ?? 0;
     const read = usage.cacheReadTokens ?? 0;
     const prompt = usage.inputTokens + write + read;
@@ -136,7 +140,11 @@ export function costMicroUsd(modelId: string, usage: TokenUsage): number {
  * long-prompt row applies when the bound could cross its threshold.
  */
 export function worstCaseCostMicroUsd(modelId: string, bounds: { inputTokens: number; outputTokens: number }): number {
-    const price = priceFor(modelId);
+    return worstCaseOf(priceFor(modelId), bounds);
+}
+
+/** The same at `price` (a provider's row for its model, `ModelProvider.price`). */
+export function worstCaseOf(price: ModelPrice, bounds: { inputTokens: number; outputTokens: number }): number {
     const rates: PriceRow =
         price.longPrompt && bounds.inputTokens > price.longPrompt.aboveInputTokens ? price.longPrompt : price;
     return (

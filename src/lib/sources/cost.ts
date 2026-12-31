@@ -19,7 +19,7 @@
  * author confirmed — a repaired call included. The monthly ceiling (D10) is
  * checked by 2.1 before every call, independently.
  */
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import { costMicroUsd, worstCaseCostMicroUsd } from '@/lib/ai/pricing';
 import { buildModelRequest, inputTokenBound, neutralizeAuthorText, resolveCall } from '@/lib/ai/prompt';
 import { modelForTier } from '@/lib/ai/tiers';
