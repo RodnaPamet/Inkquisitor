@@ -7,11 +7,18 @@ jest.mock('@/lib/continuity/evals/selection/third-cases', () => {
     const actual = jest.requireActual('@/lib/continuity/evals/selection/third-cases');
     const fresh = jest.requireActual('@/lib/continuity/evals/selection/fresh-cases');
     const cases = fresh.freshCases();
-    const sample = actual.thirdPaidSample(cases);
+    // The paid sample's 30, 6 and 6 in its order. The fresh holdout has too few cases with one or six new facts, so the rest are others.
+    const few = new Set(actual.thirdPaidSample(cases).map((c: SelectionCase) => c.id));
+    const fewFirst = (xs: SelectionCase[], n: number) => [...xs.filter((c) => few.has(c.id)), ...xs.filter((c) => !few.has(c.id))].slice(0, n);
+    const of = (family: string) => cases.filter((c: SelectionCase) => c.family === family) as SelectionCase[];
+    const kinds = [0, 1, 2, 3, 4, 5];
+    const perKind = (family: string, n: number) => kinds.flatMap((k) => fewFirst(of(family).filter((_, i) => i % 6 === k), n));
+    const sample = [...perKind('POSITIVE', 5), ...perKind('IN_WINDOW', 1), ...fewFirst(of('CLEAN'), 6)];
     return { ...actual, thirdCases: () => cases, thirdCasesDigest: fresh.freshCasesDigest, thirdPaidSample: () => sample };
 });
 
 import { readFileSync } from 'node:fs';
+import type { SelectionCase } from '@/lib/continuity/evals/selection/cases';
 import path from 'node:path';
 import {
     armPairFor,
@@ -27,11 +34,12 @@ import {
     targetCall,
     type DetectionRecord,
 } from '@/lib/continuity/evals/selection/detection';
+import { differingCases } from '@/lib/continuity/evals/selection/clean-false-alarms';
 import { armFreeCostBound, detectionCost } from '@/lib/continuity/evals/selection/detection-cost';
 import { errandOf, freshCases } from '@/lib/continuity/evals/selection/fresh-cases';
 import type { SemanticScores } from '@/lib/continuity/evals/selection/semantic';
-import { recentPairs, thirdReport } from '@/lib/continuity/evals/selection/third-report';
-import { thirdPreCheck } from '@/lib/continuity/evals/selection/third-rule';
+import { plantedFlags, readThirdLabels, thirdLabelRows, thirdLabelSheet } from '@/lib/continuity/evals/selection/third-labels';
+import { recentPairs, thirdReport, thirdStop, thirdStopLine, thirdSummary } from '@/lib/continuity/evals/selection/third-report';
 import { thirdRunPair } from '@/lib/continuity/evals/selection/third-scores';
 import type { ExtractResult, FactExtractor } from '@/lib/sources/extractor';
 
@@ -52,10 +60,14 @@ describe('what a THIRD run selects by', () => {
         const holed = { ...scores, scores: { ...scores.scores, [c.id]: row } };
         expect(() => targetCall(c, 'SEMANTIC', holed)).toThrow(`SEMANTIC_SCORES_MISSING: case ${c.id}`);
         expect(() => armPairFor('THIRD', holed)).toThrow('SEMANTIC_SCORES_MISSING');
+        let differing = 0;
         for (const x of sample) {
             const [typed, semantic] = (['TYPED', 'SEMANTIC'] as const).map((arm) => new Set(targetCall(x, arm, scores)!.map((f) => f.id)));
-            expect([x.id, semantic.size, [...semantic].some((id) => !typed.has(id))]).toEqual([x.id, typed.size, true]);
+            expect([x.id, semantic.size]).toEqual([x.id, typed.size]);
+            if ([...semantic].some((id) => !typed.has(id))) differing++;
         }
+        expect(differing).toBe(differingCases(sample, pair).length);
+        expect([sample.length, differing]).toEqual([42, 37]);
     });
 
     it('is refused when it is not there, was made with another model, or for other cases', () => {
@@ -113,16 +125,15 @@ describe('the report', () => {
 
     it('adopts where a perfect reader finds more older pairs by it and one recent pair of thirty is lost', async () => {
         expect(recent).toEqual({ cases: 30, typed: 23, semantic: 22 });
-        expect(thirdPreCheck(recent)).toBe('PAY');
         const answers = await detectionAnswers('reference', sample, undefined, pair);
         const r = thirdReport(answers, sample, pair, recent);
         expect(r.verdict).toEqual({ verdict: 'ADOPT', moreFound: 'HOLDS', recentKept: 'HOLDS', noMoreFalse: 'HOLDS' });
         const [typed, semantic] = r.arms;
         expect([typed.arm, semantic.arm]).toEqual(['TYPED', 'SEMANTIC']);
         // (a) is SEMANTIC: what it alone found is the gain, not the loss.
-        expect(r.detected.onlyA - r.detected.onlyB).toBe(semantic.detected - typed.detected);
+        expect(r.detected.asRead.onlyA - r.detected.asRead.onlyB).toBe(semantic.detected - typed.detected);
         expect(semantic.detected).toBeGreaterThan(typed.detected);
-        expect(r.clean).toMatchObject({ cases: sample.length, differing: sample.length, compared: sample.length });
+        expect(r.clean).toMatchObject({ cases: 42, differing: 37, compared: 37 });
         expect(detectionSpend(answers, sample, pair)).toBeNull();
     });
 
@@ -134,11 +145,113 @@ describe('the report', () => {
         expect(verdict('TYPED', 6)).toMatchObject({ verdict: 'ADOPT', noMoreFalse: 'HOLDS' });
     });
 
-    it('does not when the model finds nothing, or answers too little', async () => {
+    it('does not when the model finds nothing', () => {
         const silent = sample.flatMap((c) => pair.arms.map((arm) => ({ caseId: c.id, arm, output: { contradictions: [] } })));
         expect(thirdReport(silent, sample, pair, recent).verdict).toEqual({ verdict: 'NOT', moreFound: 'DOES_NOT_HOLD', recentKept: 'HOLDS', noMoreFalse: 'HOLDS' });
+    });
+
+    it('never adopts on a run cut short, however good the answers so far: 30, 35 and 36 cases, or one failed call', async () => {
         const answers = await detectionAnswers('reference', sample, undefined, pair);
-        const half = answers.filter((a) => sample.findIndex((c) => c.id === a.caseId) < sample.length / 2);
-        expect(thirdReport(half, sample, pair, recent).verdict).toMatchObject({ verdict: 'NOT', moreFound: 'NOT_SETTLED', noMoreFalse: 'NOT_SETTLED' });
+        const first = (n: number) => thirdReport(answers.filter((a) => sample.findIndex((c) => c.id === a.caseId) < n), sample, pair, recent);
+        // The order of the paid sample: 30 older pairs, 6 recent ones, 6 clean cases.
+        expect([30, 35, 36, 42].map((n) => first(n).verdict)).toEqual([
+            { verdict: 'NOT', moreFound: 'NOT_SETTLED', recentKept: 'HOLDS', noMoreFalse: 'NOT_SETTLED' },
+            { verdict: 'NOT', moreFound: 'NOT_SETTLED', recentKept: 'HOLDS', noMoreFalse: 'NOT_SETTLED' },
+            { verdict: 'NOT', moreFound: 'HOLDS', recentKept: 'HOLDS', noMoreFalse: 'NOT_SETTLED' },
+            { verdict: 'ADOPT', moreFound: 'HOLDS', recentKept: 'HOLDS', noMoreFalse: 'HOLDS' },
+        ]);
+        expect(first(30).detected).toMatchObject({ missing: 6, missingNeeded: 6 });
+        expect(first(36).clear).toMatchObject({ missing: 6, missingNeeded: 6 });
+        const failing = (at: number, arm: 'TYPED' | 'SEMANTIC') => thirdReport(answers.map((a) => (a.caseId === sample[at].id && a.arm === arm ? { ...a, output: null, failure: 'TIMEOUT' } : a)), sample, pair, recent);
+        for (const arm of pair.arms as readonly ['TYPED', 'SEMANTIC']) {
+            // An older case: the pairs found stand even so, and the flag it might have raised does not.
+            expect(failing(0, arm).verdict).toEqual({ verdict: 'NOT', moreFound: 'HOLDS', recentKept: 'HOLDS', noMoreFalse: 'NOT_SETTLED' });
+            expect(failing(0, arm).clear.atWorst.cases).toBe(37);
+            expect(failing(33, arm).verdict).toMatchObject({ verdict: 'NOT', moreFound: 'NOT_SETTLED' });
+            expect(failing(40, arm).verdict).toMatchObject({ verdict: 'NOT', moreFound: 'HOLDS', noMoreFalse: 'NOT_SETTLED' });
+        }
+        expect(thirdSummary(failing(0, 'TYPED'), true, null)).toMatch(/^INCOMPLETE, .*NOT adopted.*1 cases NOT answered in both, and with each counted against SEMANTIC/);
+    });
+});
+
+describe('flagged pairs with a planted fact', () => {
+    /** The reference checker's answers, and in the first `cases` of them the case's new planted fact flagged against an errand. */
+    const against = (answers: DetectionRecord['answers'], arm: 'TYPED' | 'SEMANTIC', cases: number): DetectionRecord['answers'] =>
+        answers.map((a) => {
+            const at = sample.findIndex((c) => c.id === a.caseId);
+            if (a.arm !== arm || at >= cases) return a;
+            const c = sample[at];
+            const call = targetCall(c, arm, scores)!;
+            const errand = call.findIndex((f) => f.subjectId === c.target && errandOf(f.statement) !== null) + 1;
+            const planted = call.findIndex((f) => f.id === c.expect[0].b) + 1;
+            return { ...a, output: { contradictions: [...(a.output as { contradictions: unknown[] }).contradictions, { first: planted, second: errand, kind: 'OTHER' }] } };
+        });
+    const labelAll = (sheet: string, answer: (i: number) => string) => sheet.split('\n').map((line, i) => (i === 0 || line === '' ? line : line.replace(/,,$/, `,${answer(i)},`))).join('\n');
+
+    it('withholds the verdict while SEMANTIC has more of them, until every one is labelled without its arm', async () => {
+        const reference = await detectionAnswers('reference', sample, undefined, pair);
+        const answers = against(against(reference, 'SEMANTIC', 8), 'TYPED', 1);
+        const waiting = thirdReport(answers, sample, pair, recent);
+        expect(waiting.verdict).toEqual({ verdict: 'WITHHELD', moreFound: 'HOLDS', recentKept: 'HOLDS', noMoreFalse: 'LABELS_NEEDED' });
+        expect(waiting.planted).toMatchObject({ typed: 1, semantic: 8 });
+        const text = thirdSummary(waiting, true, null);
+        expect(text).toContain('WITHHELD, not adopted until a person has labelled');
+        expect(text).toContain('flagged with a planted fact: TYPED 1, SEMANTIC 8, not labelled');
+        // The pairs are listed, and the list does not say whose they are.
+        const listed = text.slice(text.indexOf('whoever raised them:')).split('\n').slice(1);
+        expect(listed).toHaveLength(waiting.planted.pairs.length);
+        expect(listed.join()).not.toMatch(/TYPED|SEMANTIC/);
+        // As many or fewer: counted, listed, and not waited for.
+        expect(thirdReport(against(reference, 'TYPED', 3), sample, pair, recent).verdict.verdict).toBe('ADOPT');
+
+        const rows = thirdLabelRows(plantedFlags(answers, sample, pair));
+        const judged = (answer: (i: number) => string) => {
+            const read = readThirdLabels(labelAll(thirdLabelSheet(rows), answer), rows);
+            if ('problems' in read) throw new Error(read.problems.join());
+            return thirdReport(answers, sample, pair, recent, read.labels);
+        };
+        expect(judged(() => 'contradiction').verdict).toMatchObject({ verdict: 'ADOPT', noMoreFalse: 'HOLDS' });
+        const arguable = judged(() => 'arguable');
+        expect(arguable.verdict.verdict).toBe('ADOPT');
+        expect(thirdSummary(arguable, true, null)).toContain(`labelled contradiction 0, not 0, arguable ${rows.length}`);
+        // Clear false alarms now: several more cases flagged than TYPED, by both sorts together.
+        const wrong = judged(() => 'Not');
+        expect(wrong.verdict).toMatchObject({ verdict: 'NOT', noMoreFalse: 'DOES_NOT_HOLD' });
+        expect(wrong.clear.asRead.onlyA).toBeGreaterThanOrEqual(4);
+        expect(() => thirdReport(answers, sample, pair, recent, new Map())).toThrow('THIRD_LABELS_INCOMPLETE');
+    });
+
+    it('makes a sheet that says nothing of the arms, the same whichever arm raised a pair, and reads back only its own, complete', async () => {
+        const reference = await detectionAnswers('reference', sample, undefined, pair);
+        const flags = plantedFlags(against(reference, 'SEMANTIC', 8), sample, pair);
+        const rows = thirdLabelRows(flags);
+        const sheet = thirdLabelSheet(rows);
+        expect(sheet).not.toMatch(/TYPED|SEMANTIC|fresh-|third-|positive/);
+        expect(sheet.split('\n')[0]).toBe('number,first note,second note,answer,comment');
+        // Another arm's name on the same pairs, in another order, and each of them twice: the same sheet.
+        const other = [...flags, ...flags].reverse().map((f) => ({ ...f, arm: 'TYPED' as const, a: f.b, b: f.a }));
+        expect(thirdLabelSheet(thirdLabelRows(other))).toBe(sheet);
+        expect(rows.some((r) => r.notes[0] > r.notes[1]) && rows.some((r) => r.notes[0] < r.notes[1])).toBe(true);
+
+        const problems = (text: string) => { const r = readThirdLabels(text, rows); return 'problems' in r ? r.problems : []; };
+        expect(problems(labelAll(sheet, () => 'arguable'))).toEqual([]);
+        expect(problems(sheet)).toHaveLength(rows.length);
+        expect(problems(labelAll(sheet, (i) => (i === 1 ? 'maybe' : 'not')))).toEqual([expect.stringContaining('"maybe" is not contradiction, not or arguable')]);
+        expect(problems(labelAll(thirdLabelSheet(rows.slice(1)), () => 'not'))).toEqual([`${rows[0].id}: missing`]);
+        const swapped = rows.map((r, i) => (i === 0 ? { ...r, notes: rows[1].notes } : r));
+        expect(problems(labelAll(thirdLabelSheet(swapped), () => 'not'))).toEqual([`${rows[0].id}: not the notes of this run's sheet`]);
+    });
+});
+
+describe('before paying', () => {
+    it('stops when the arms make too few different calls, and says how many differ', () => {
+        const pay = thirdStop(freshCases(), sample, pair);
+        expect(pay).toEqual({ recent, differing: 37, paid: 42, reasons: [] });
+        expect(thirdStopLine(pay)).toContain("the two arms' calls differ in 37 of the 42 paid cases. The paid run may be made");
+        // Similarities all alike: SEMANTIC has nothing to choose by but what TYPED has.
+        const flat = { ...scores, scores: Object.fromEntries(Object.entries(scores.scores).map(([id, row]) => [id, row.map((x) => (x < 0 ? x : 0))])) };
+        const stop = thirdStop(freshCases(), sample, semanticPair(flat));
+        expect(stop.differing).toBeLessThan(35);
+        expect(thirdStopLine(stop)).toMatch(/STOP, no answer of a model could lead to adoption .*only \d+ of the 42 paid cases have calls that differ, and 35 must be answered\. Nothing is paid$/);
     });
 });

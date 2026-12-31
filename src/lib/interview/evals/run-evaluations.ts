@@ -100,6 +100,7 @@ import { checkReconcileRecord, evaluateReconcile, type ReconcileRecordKind } fro
 import { checkRephraseRecord, evaluateRephrase, type RephraseRecordKind } from './rephrase-evaluation';
 import { lineCitationProblem } from '@/lib/patterns/line-citations';
 import { writtenAt } from '@/lib/patterns/evals/record-time';
+import { THIRD_BUDGET_USD } from '@/lib/continuity/evals/selection/third-rule';
 import { PATTERN_EVAL_DEADLINE_MINUTES, PATTERN_EVAL_DISPATCH_BUDGET_USD, type PatternEvalCost } from '@/lib/patterns/evals/run-cost';
 import { checkPatternDissectRecord, modelPatternDissectAnswers, PATTERN_DISSECT_RECORD_FORMAT, structuralPatternDissectRecord, type PatternDissectRecord } from '@/lib/patterns/dissect/evals/evaluation';
 import { patternDissectCases, patternDissectEvalSet } from '@/lib/patterns/dissect/evals/eval-set';
@@ -503,11 +504,18 @@ export function patternEvalCostLine(c: PatternEvalCost): string {
     );
 }
 
+/** The model runs that price themselves. `third`: the selection-detection run over the THIRD sample, which has a budget of its own. */
+export type EvalRunKind = 'selection-detection' | 'third' | 'patterns';
+
 /**
  * The refusal of a model run's budget, or null: below what its calls need (each run that prices itself has its own
- * words), or, for the story pattern sets, above what D88 dispatches them with (`PATTERN_EVAL_DISPATCH_BUDGET_USD`).
+ * words), or above what the owner allowed it: the story pattern sets (D88, `PATTERN_EVAL_DISPATCH_BUDGET_USD`) and the
+ * THIRD sample (31 December 2026, `THIRD_BUDGET_USD`).
  */
-export function modelRunBudgetRefusal(budgetUsd: number, neededMicroUsd: number, run: 'selection-detection' | 'patterns'): string | null {
+export function modelRunBudgetRefusal(budgetUsd: number, neededMicroUsd: number, run: EvalRunKind): string | null {
+    if (run === 'third' && budgetUsd > THIRD_BUDGET_USD) {
+        return `a budget of $${budgetUsd} is more than the owner allowed the run over the third holdout: at most $${THIRD_BUDGET_USD}. Nothing was sent`;
+    }
     if (run === 'patterns' && budgetUsd > PATTERN_EVAL_DISPATCH_BUDGET_USD) {
         return `a budget of $${budgetUsd} is more than the story pattern sets are dispatched with (D88: at most $${PATTERN_EVAL_DISPATCH_BUDGET_USD}, Phase 8's $100 being planned on it). Nothing was sent`;
     }

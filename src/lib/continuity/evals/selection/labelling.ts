@@ -111,8 +111,8 @@ export function kindsSheet(key: readonly KindsKeyEntry[] = kindsKey()): string {
     return toCsv([['number', 'one kind of note', 'the other kind of note', 'answer', 'an example of such a clash', 'comment'], ...key.map((k) => [k.id, words(k.kinds[0]), words(k.kinds[1]), '', '', ''])]);
 }
 
-export interface FilledSheet {
-    readonly answers: ReadonlyMap<string, LabelAnswer>;
+export interface FilledSheet<A extends string = LabelAnswer> {
+    readonly answers: ReadonlyMap<string, A>;
     /** Rows with no answer yet. */
     readonly blank: readonly string[];
     /** Rows that cannot be used, and why. */
@@ -151,13 +151,16 @@ export function parseCsv(text: string): string[][] {
 }
 
 /** A filled sheet read by its `number` and `answer` columns, wherever they stand and in whatever order the rows are. */
-export function readSheet(text: string, ids: readonly string[]): FilledSheet {
+export function readSheet(text: string, ids: readonly string[]): FilledSheet;
+/** The same for a sheet with answers of its own (`third-labels.ts`). */
+export function readSheet<A extends string>(text: string, ids: readonly string[], allowed: readonly A[]): FilledSheet<A>;
+export function readSheet(text: string, ids: readonly string[], allowed: readonly string[] = LABEL_ANSWERS): FilledSheet<string> {
     const [header = [], ...rows] = parseCsv(text);
     const names = header.map((h) => h.trim().toLowerCase());
     const [number, answer] = [names.indexOf('number'), names.indexOf('answer')];
     if (number < 0 || answer < 0) return { answers: new Map(), blank: [], added: [], problems: ['the first row must keep the column names "number" and "answer"'] };
     const known = new Set(ids);
-    const answers = new Map<string, LabelAnswer>();
+    const answers = new Map<string, string>();
     const seen = new Set<string>();
     const blank: string[] = [];
     const problems: string[] = [];
@@ -169,8 +172,8 @@ export function readSheet(text: string, ids: readonly string[]): FilledSheet {
         else if (!known.has(id)) problems.push(`${id}: not a number of this sheet`);
         else if (seen.has(id)) problems.push(`${id}: there twice`);
         else if (said === '') blank.push(id);
-        else if ((LABEL_ANSWERS as readonly string[]).includes(said)) answers.set(id, said as LabelAnswer);
-        else problems.push(`${id}: "${said}" is not yes, no or depends`);
+        else if (allowed.includes(said)) answers.set(id, said);
+        else problems.push(`${id}: "${said}" is not ${allowed.slice(0, -1).join(', ')} or ${allowed.at(-1)}`);
         if (id !== '') seen.add(id);
     }
     for (const id of ids) if (!seen.has(id)) problems.push(`${id}: missing`);

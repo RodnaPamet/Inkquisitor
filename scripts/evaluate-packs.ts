@@ -52,9 +52,10 @@
  *       that hold no contradiction (CLEAN60; what passes and what fails was
  *       fixed before the run: clean-false-alarms.ts), or is picking facts by
  *       meaning adopted (THIRD: the semantic arm against the typed selector, by
- *       the rule fixed with its cases, third-rule.ts). THIRD runs only with its
+ *       the rule fixed before the run, third-rule.ts). THIRD runs only with its
  *       committed similarities (third-scores.ts), and under a model only while
- *       the free comparison keeps the rule. Structural: the reference
+ *       an answer could still lead to adoption, with a budget of at most $15.
+ *       Structural: the reference
  *       checker, proving the harness; under `--generator model`, deep calls
  *       whose number and cost are printed first (the Evals workflow's
  *       `selection_detection` input). A model run is refused a budget its
@@ -131,6 +132,7 @@ import {
     checkerWithinRunMonth,
     metered,
     modelRunBudgetRefusal,
+    type EvalRunKind,
     modelRunBudgetUsd,
     parseEvalArgs,
     patternEvalCostLine,
@@ -177,8 +179,7 @@ import { armFreeCostBound, detectionCost } from '../src/lib/continuity/evals/sel
 import { cleanReport, type CleanVerdict } from '../src/lib/continuity/evals/selection/clean-false-alarms';
 import type { SemanticScores } from '../src/lib/continuity/evals/selection/semantic';
 import { thirdCases } from '../src/lib/continuity/evals/selection/third-cases';
-import { recentPairs, thirdReport } from '../src/lib/continuity/evals/selection/third-report';
-import { thirdPreCheck, type ConditionState } from '../src/lib/continuity/evals/selection/third-rule';
+import { recentPairs, thirdReport, thirdStop, thirdStopLine, thirdSummary } from '../src/lib/continuity/evals/selection/third-report';
 import { readThirdScores, thirdRunPair } from '../src/lib/continuity/evals/selection/third-scores';
 import { falseAlarmReport, labelPairs, plantedRecall, unexpectedPairs } from '../src/lib/continuity/evals/selection/false-alarms';
 import { CONTINUITY_PROMPT_VERSION } from '../src/lib/continuity/prompt';
@@ -328,24 +329,10 @@ function cleanLine(record: DetectionRecord): string {
     return `${r.arms.some((a) => a.failed > 0) ? 'INCOMPLETE, some calls gave no answer: ' : ''}sample CLEAN60: ${record.generator.kind === 'model' ? CLEAN_VERDICTS[r.verdict] : 'NO VERDICT, no model was asked'}; ${r.compared} cases compared of the ${r.differing} whose two calls hold different facts, of ${r.cases}; TYPED minus NEWEST_FIRST, clear false alarms a case: ${difference === null || interval === null ? 'not assessed' : `${difference.toFixed(2)}, 95% interval over cases ${interval[0].toFixed(2)} to ${interval[1].toFixed(2)}`}; flagged by TYPED alone in ${r.clear.onlyA} cases, by NEWEST_FIRST alone in ${r.clear.onlyB}; ${arms.join('; ')}; the run: ${spend ? `${spend.tokensUsed} tokens, $${(spend.costMicroUsd / 1_000_000).toFixed(4)} in ${spend.calls} calls` : 'its spend not recorded'}`;
 }
 
-const CONDITION_STATES: Readonly<Record<ConditionState, string>> = { HOLDS: 'holds', DOES_NOT_HOLD: 'does not hold', NOT_SETTLED: 'not settled' };
-
-/** The THIRD sample's report: the verdict by the rule fixed with its cases, each condition with what it rests on. */
+/** The THIRD sample's report: the verdict by the rule fixed before the run, each condition with what it rests on. */
 function thirdLine(record: DetectionRecord, pair: ArmPair): string {
     const sample = DETECTION_SAMPLES.THIRD();
-    const r = thirdReport(record.answers, sample, pair, recentPairs(thirdCases(), pair.scores!));
-    const spend = detectionSpend(record.answers, sample, pair);
-    const over = (c: typeof r.detected) => (c.difference === null || c.interval === null ? 'not assessed' : `${c.difference.toFixed(2)}, 95% interval ${c.interval[0].toFixed(2)} to ${c.interval[1].toFixed(2)}, over ${c.cases} cases`);
-    const arms = r.arms.map((a) => `${a.arm}: ${a.calls} calls answered${a.failed > 0 ? `, ${a.failed} NOT` : ''}, ${a.shown}/${a.expected} pairs shown, ${a.detected} found (older ${a.byFamily.POSITIVE.detected}/${a.byFamily.POSITIVE.shown}, recent ${a.byFamily.IN_WINDOW.detected}/${a.byFamily.IN_WINDOW.shown})`);
-    const flags = r.clean.arms.map((a) => `${a.arm} ${a.clear} in ${a.clearCases} cases`);
-    return [
-        `${r.arms.some((a) => a.failed > 0) ? 'INCOMPLETE, some calls gave no answer: ' : ''}sample THIRD: ${record.generator.kind === 'model' ? (r.verdict.verdict === 'ADOPT' ? 'ADOPT, all three conditions hold' : 'NOT adopted, not all three conditions hold') : 'NO VERDICT, no model was asked'}`,
-        `more contradictions found: ${CONDITION_STATES[r.verdict.moreFound]} (SEMANTIC minus TYPED ${over(r.detected)}; found by SEMANTIC alone ${r.detected.onlyA}, by TYPED alone ${r.detected.onlyB})`,
-        `at most 1 more recent pair lost in 30: ${CONDITION_STATES[r.verdict.recentKept]} (shown of ${r.recent.cases} in the free comparison: TYPED ${r.recent.typed}, SEMANTIC ${r.recent.semantic})`,
-        `no more false alarms: ${CONDITION_STATES[r.verdict.noMoreFalse]} (SEMANTIC minus TYPED ${over(r.clean.clear)}; clear false alarms ${flags.join(', ')})`,
-        ...arms,
-        `the run: ${spend ? `${spend.tokensUsed} tokens, $${(spend.costMicroUsd / 1_000_000).toFixed(4)} in ${spend.calls} calls` : 'its spend not recorded'}`,
-    ].join('; ');
+    return thirdSummary(thirdReport(record.answers, sample, pair, recentPairs(thirdCases(), pair.scores!)), record.generator.kind === 'model', detectionSpend(record.answers, sample, pair));
 }
 
 /** What a THIRD run selects by. Without it nothing is asked of any arm: the most it could cost is said, and the run ends here. */
@@ -519,7 +506,7 @@ function failedCallsLine(counts: ReadonlyMap<string, number>): string | null {
     return `Failed model calls (a set grades each as an empty answer; the selection-detection report leaves it out): ${[...counts].sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${k}×${n}`).join(', ')}.`;
 }
 
-async function modelGenerator(neededMicroUsd: number, run: 'selection-detection' | 'patterns', startedAt: Date): Promise<{ patternDissector: FactExtractor; patternAbstracter: FactExtractor; generator: QuestionGenerator; reconciler: Reconciler; researcher: Researcher; extractor: FactExtractor; extractorId: string; bibleExtractor: FactExtractor; bibleExtractorId: string; continuityChecker: FactExtractor; continuityCheckerId: string; draftReader: FactExtractor; draftReaderId: string; materialDrafter: (kind: MaterialKind) => FactExtractor; materialDrafterId: string; stressTester: FactExtractor; stressTesterId: string; gapRanker: FactExtractor; gapRankerId: string; summarizer: FactExtractor; summarizerId: string; orderer: FactExtractor; ordererId: string; judge: Judge; proseJudgeCall: ProseJudgeCaller; id: string; reconcilerId: string; rephraserId: string; close: () => Promise<void> }> {
+async function modelGenerator(neededMicroUsd: number, run: EvalRunKind, startedAt: Date): Promise<{ patternDissector: FactExtractor; patternAbstracter: FactExtractor; generator: QuestionGenerator; reconciler: Reconciler; researcher: Researcher; extractor: FactExtractor; extractorId: string; bibleExtractor: FactExtractor; bibleExtractorId: string; continuityChecker: FactExtractor; continuityCheckerId: string; draftReader: FactExtractor; draftReaderId: string; materialDrafter: (kind: MaterialKind) => FactExtractor; materialDrafterId: string; stressTester: FactExtractor; stressTesterId: string; gapRanker: FactExtractor; gapRankerId: string; summarizer: FactExtractor; summarizerId: string; orderer: FactExtractor; ordererId: string; judge: Judge; proseJudgeCall: ProseJudgeCaller; id: string; reconcilerId: string; rephraserId: string; close: () => Promise<void> }> {
     if (!process.env.ANTHROPIC_API_KEY?.trim()) fail('ANTHROPIC_API_KEY is not set: a model run never falls back to the structural generator', 2);
     if (!process.env.DATABASE_URL) fail('a model run needs DATABASE_URL (a migrated database: the call ledger and the spend ceiling live there)', 2);
     const budget = (() => {
@@ -632,8 +619,9 @@ async function main(): Promise<void> {
     const startedAt = new Date();
     const thirdScores = args.selectionDetection === 'THIRD' ? thirdScoresOrFail() : null;
     if (thirdScores && args.generator === 'model') {
-        const recent = recentPairs(thirdCases(), thirdScores);
-        if (thirdPreCheck(recent) === 'STOP') fail(`the semantic arm shows ${recent.semantic} of ${recent.cases} recent pairs and the live selector ${recent.typed}: its rule is broken already (third-rule.ts). Nothing was sent`, 2);
+        const stop = thirdStop(thirdCases(), DETECTION_SAMPLES.THIRD(), semanticPair(thirdScores));
+        if (stop.reasons.length > 0) fail(thirdStopLine(stop), 2);
+        out(thirdStopLine(stop));
     }
     const detection = args.selectionDetection ? detectionCost(DETECTION_SAMPLES[args.selectionDetection](), undefined, thirdScores ? semanticPair(thirdScores) : undefined) : null;
     if (detection) out(`Selection detection on ${args.selectionDetection}: ${detection.calls} deep calls; about ${usd(detection.expected)}, at most ${usd(detection.firstAttempts)} with no call repaired, ${usd(detection.worst)} with every call repaired; the budget is a hard stop, and the least one accepted is ${usd(detection.needed)}.`);
@@ -647,7 +635,7 @@ async function main(): Promise<void> {
         if (crossing !== null) fail(crossing, 2);
     }
     // A selection-detection sample and the pattern sets each run alone under a model, so at most one of them prices the run.
-    const model = args.generator === 'model' ? await modelGenerator(detection?.needed ?? patternCost?.needed ?? 0, patternCost ? 'patterns' : 'selection-detection', startedAt) : null;
+    const model = args.generator === 'model' ? await modelGenerator(detection?.needed ?? patternCost?.needed ?? 0, patternCost ? 'patterns' : thirdScores ? 'third' : 'selection-detection', startedAt) : null;
     const spent = { microUsd: 0, calls: 0 };
     // A model run's budget is a monthly ceiling: its calls are held to the month the run started in.
     const generator = metered(model ? withinRunMonth(model.generator, new Date()) : structuralGenerator(), spent);

@@ -29,7 +29,7 @@
  */
 import { answerOf, cleanDetectionSample, SHIPPED_PAIR, targetCall, type ArmPair, type DetectionArm, type DetectionRecord } from './detection';
 import type { SelectionCase, SelectionFact } from './cases';
-import { unexpectedPairs, type PairLabel } from './false-alarms';
+import { unexpectedPairs, type PairLabel, type UnexpectedPair } from './false-alarms';
 import { errandOf, type ErrandKind } from './fresh-cases';
 import { pairedComparison, type PairedComparison } from './paired';
 import { thirdErrandOf } from './third-cases';
@@ -65,6 +65,9 @@ function factsBetween(c: SelectionCase, pair: ArmPair): number {
     const first = new Set(targetCall(c, pair.arms[0], pair.scores)?.map((f) => f.id));
     return targetCall(c, pair.arms[1], pair.scores)?.filter((f) => !first.has(f.id)).length ?? 0;
 }
+
+/** The cases that can tell the two arms apart. */
+export const differingCases = (sample: readonly SelectionCase[], pair: ArmPair): SelectionCase[] => sample.filter((c) => factsBetween(c, pair) > 0);
 
 /** The same for this sample's two arms. */
 export const factsApart = (c: SelectionCase): number => factsBetween(c, SHIPPED_PAIR);
@@ -110,6 +113,8 @@ export interface CleanReport {
     readonly arms: readonly CleanArm[];
     /** The second arm (a) less the first (b), TYPED less NEWEST_FIRST here: clear false alarms a case. */
     readonly clear: PairedComparison;
+    /** What it is made of: each compared case's clear false alarms, the second arm's (a) and the first's (b). */
+    readonly perCase: ReadonlyArray<{ readonly id: string; readonly a: number; readonly b: number }>;
     readonly verdict: CleanVerdict;
 }
 
@@ -121,13 +126,15 @@ export function cleanVerdict(clear: PairedComparison, least: number = CLEAN_MIN_
     return high > 0 ? 'INCONCLUSIVE' : 'PASS';
 }
 
-export function cleanReport(answers: DetectionRecord['answers'], sample: readonly SelectionCase[] = cleanDetectionSample(), pair: ArmPair = SHIPPED_PAIR): CleanReport {
-    const proposed = unexpectedPairs(answers, sample, pair).map((p) => ({ ...p, label: labelErrandPair(p.a, p.b).label }));
-    const count = (arm: DetectionArm, caseId: string) => proposed.filter((p) => p.arm === arm && p.caseId === caseId && p.label === 'COMPATIBLE').length;
+/** `isClear`: what counts as a clear false alarm. Here two errands that can both be true; `third-report.ts` adds what a person labelled. */
+export function cleanReport(answers: DetectionRecord['answers'], sample: readonly SelectionCase[] = cleanDetectionSample(), pair: ArmPair = SHIPPED_PAIR, least: number = CLEAN_MIN_COMPARED, isClear: (p: UnexpectedPair) => boolean = (p) => labelErrandPair(p.a, p.b).label === 'COMPATIBLE'): CleanReport {
+    const proposed = unexpectedPairs(answers, sample, pair).map((p) => ({ ...p, clear: isClear(p), label: labelErrandPair(p.a, p.b).label }));
+    const count = (arm: DetectionArm, caseId: string) => proposed.filter((p) => p.arm === arm && p.caseId === caseId && p.clear).length;
     const answered = (c: SelectionCase, arm: DetectionArm) => 'output' in answerOf(answers, c.id, arm);
-    const differing = sample.filter((c) => factsBetween(c, pair) > 0);
+    const differing = differingCases(sample, pair);
     const compared = differing.filter((c) => pair.arms.every((arm) => answered(c, arm)));
-    const clear = pairedComparison(compared.map((c) => ({ cluster: c.id, a: count(pair.arms[1], c.id), b: count(pair.arms[0], c.id), of: 1 })));
+    const perCase = compared.map((c) => ({ id: c.id, a: count(pair.arms[1], c.id), b: count(pair.arms[0], c.id) }));
+    const clear = pairedComparison(perCase.map(({ id, a, b }) => ({ cluster: id, a, b, of: 1 })));
     const arms = pair.arms.map((arm): CleanArm => {
         const cases = sample.filter((c) => answered(c, arm));
         const clearCases = cases.filter((c) => count(arm, c.id) > 0).length;
@@ -138,9 +145,9 @@ export function cleanReport(answers: DetectionRecord['answers'], sample: readonl
             clear: cases.reduce((n, c) => n + count(arm, c.id), 0),
             clearCases,
             highestShare: highestShare(clearCases, cases.length),
-            arguable: proposed.filter((p) => p.arm === arm && p.label !== 'COMPATIBLE').length,
-            arguableHeld: cases.reduce((n, c) => n + questionablePairs(targetCall(c, arm, pair.scores) ?? []).length, 0),
+            arguable: proposed.filter((p) => p.arm === arm && p.label === 'ARGUABLE').length,
+            arguableHeld: cases.reduce((n, c) => n + questionablePairs(targetCall(c, arm, pair.scores) ?? []).filter((p) => p.label.label === 'ARGUABLE').length, 0),
         };
     });
-    return { cases: sample.length, differing: differing.length, compared: compared.length, arms, clear, verdict: cleanVerdict(clear) };
+    return { cases: sample.length, differing: differing.length, compared: compared.length, arms, clear, perCase, verdict: cleanVerdict(clear, least) };
 }

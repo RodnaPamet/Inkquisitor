@@ -67,7 +67,7 @@ export interface ArmPair {
     readonly scores: SemanticScores | null;
 }
 export const SHIPPED_PAIR: ArmPair = { arms: DETECTION_ARMS, scores: null };
-export const semanticPair = (scores: SemanticScores): ArmPair => ({ arms: ['TYPED', 'SEMANTIC'], scores });
+export const semanticPair = (scores: SemanticScores): ArmPair & { readonly scores: SemanticScores } => ({ arms: ['TYPED', 'SEMANTIC'], scores });
 export const POSITIVES_PER_KIND = 5;
 export const IN_WINDOW_CASES = 10;
 export const CLEAN_CASES = 5;

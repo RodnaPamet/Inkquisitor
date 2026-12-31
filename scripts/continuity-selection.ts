@@ -22,13 +22,13 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { boundaryCases, selectionCasesDigest, splitCases } from '../src/lib/continuity/evals/selection/cases';
 import { ARM_NAMES, ARM_SELECTORS, runArms, type ArmName, type ArmResult } from '../src/lib/continuity/evals/selection/arms';
+import { DETECTION_SAMPLES, semanticPair } from '../src/lib/continuity/evals/selection/detection';
 import { freshCases, freshCasesDigest } from '../src/lib/continuity/evals/selection/fresh-cases';
 import { MANY_NEW_COUNTS, manyNewRow, withOneHalving } from '../src/lib/continuity/evals/selection/many-new';
 import { compareArms, type PairedComparison } from '../src/lib/continuity/evals/selection/paired';
 import { halvingLength, REAL_COSTING } from '../src/lib/continuity/evals/selection/real-cost';
 import { thirdCases } from '../src/lib/continuity/evals/selection/third-cases';
-import { recentPairs } from '../src/lib/continuity/evals/selection/third-report';
-import { thirdPreCheck } from '../src/lib/continuity/evals/selection/third-rule';
+import { thirdStop, thirdStopLine } from '../src/lib/continuity/evals/selection/third-report';
 import { thirdRunPair } from '../src/lib/continuity/evals/selection/third-scores';
 import { runSemanticArm, semanticWork, type ScoreSet, type SemanticScores } from '../src/lib/continuity/evals/selection/semantic';
 import { supplementaryCases, supplementaryCasesDigest } from '../src/lib/continuity/evals/selection/supplementary-cases';
@@ -122,11 +122,8 @@ const report = {
         ...(withFresh && scoresAt >= 0 ? [['fresh', semanticOver(freshCases(), readScores(args[scoresAt + 1]), 'FRESH', over.fresh.results)] as const] : []),
         ...(thirdScores ? [['third', semanticOver(thirdCases(), thirdScores, 'THIRD', over.third.results)] as const] : []),
     ]),
-    /** The third holdout's recent pairs, and whether the rule still allows the paid run. */
-    third: thirdScores && (() => {
-        const recent = recentPairs(thirdCases(), thirdScores);
-        return { recent, preCheck: thirdPreCheck(recent) };
-    })(),
+    /** The third holdout's recent pairs, in how many paid cases the calls differ, and whether the paid run may be made. */
+    third: thirdScores && thirdStop(thirdCases(), DETECTION_SAMPLES.THIRD(), semanticPair(thirdScores)),
     supplementary: runArms(ARM_NAMES, supplementary).map((r) => ({
         ...plain(r),
         explained: r.perCase.reduce((n, c) => n + c.explainedShown, 0),
@@ -177,10 +174,7 @@ if (jsonAt >= 0) {
         out(`  ${name}: ${x.semantic.byFamily.POSITIVE.recovered}/${x.semantic.byFamily.POSITIVE.expected}, in-window kept ${x.semantic.byFamily.IN_WINDOW.recovered}/${x.semantic.byFamily.IN_WINDOW.expected}, displaced ${x.semantic.displaced} (${x.vectors}); ${x.work.entries} entries: ${x.work.vectorsRead} stored vectors read (or as many embeddings, in ${x.work.requests} requests), ${x.work.comparisons} comparisons`);
         for (const a of x.against) out(`    over ${a.arm.padEnd(15)} ${ci(a.paired)}  · ${a.displaced} more facts displaced${a.perExtraPair ? `, ${a.perExtraPair.displaced.toFixed(0)} an extra pair` : ''}`);
     }
-    if (report.third) {
-        const { recent, preCheck } = report.third;
-        out(`\nthird holdout, recent pairs shown of ${recent.cases}: TYPED ${recent.typed}, SEMANTIC ${recent.semantic}. ${preCheck === 'PAY' ? 'The rule is not broken: the paid run may be made' : 'The rule is broken on recent pairs already: STOP, nothing is paid'}`);
-    }
+    if (report.third) out(`\n${thirdStopLine(report.third)}`);
     out('\nsupplementary scenarios: pairs shown by kind · apparent contradictions shown / shown with their explanation');
     for (const r of report.supplementary) out(`  ${r.arm.padEnd(15)} ${r.recovered}/${r.expected}  ${Object.entries(r.byKind).filter(([, v]) => v.expected > 0).map(([k, v]) => `${k} ${v.recovered}/${v.expected}`).join(', ')}  · ${r.explained}/${r.withExplanation}`);
     out(`\nnight by night (cursor before → after; facts and worst case of each call); a full call is halved when its statements reach ${report.halvingLength} characters`);

@@ -11,6 +11,12 @@
  *       --settled, the settled answers beside the coded rubric's
  *   npm run continuity:labels -- kinds --sheet <file>
  *       the fiction editor's filled sheet: which of the selector's twelve pairs of kinds hold, and which do not
+ *   npm run continuity:labels -- third-make --record <file> --out <folder>
+ *       for the run over the third holdout (`third-labels.ts`): the pairs with a planted fact, as a sheet that does not say
+ *       which arm raised one (pairs.csv), and the rubric (rubric.txt), for ONE person who has not read the run's report or
+ *       its record. What is printed here says no more than the sheet does
+ *   npm run continuity:labels -- third-apply --record <file> --sheet <file>
+ *       that sheet filled, every row: the run's report and verdict with the labels counted
  *
  * WHERE THINGS ARE. The sheets and their instructions are in docs/reasoning/labelling/, to be sent out one file to a
  * person. THE KEY IS NOT THERE: it says which pairs were planted and what the rubric calls each, and a reader who opened
@@ -21,8 +27,12 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
-import { DETECTION_ARMS, DetectionRecordSchema } from '../src/lib/continuity/evals/selection/detection';
+import { checkDetectionRecord, DETECTION_ARMS, DETECTION_SAMPLES, DetectionRecordSchema, detectionSpend, semanticPair } from '../src/lib/continuity/evals/selection/detection';
 import { agreementOf, compareWithRubric, kindsKey, kindsSheet, LABEL_ANSWERS, labelKey, readerSheet, readSheet, RUBRIC_OF, settledAnswers, toCsv, type AnswerCounts, type FilledSheet } from '../src/lib/continuity/evals/selection/labelling';
+import { thirdCases } from '../src/lib/continuity/evals/selection/third-cases';
+import { plantedFlags, readThirdLabels, THIRD_LABEL_RUBRIC, thirdLabelRows, thirdLabelSheet } from '../src/lib/continuity/evals/selection/third-labels';
+import { recentPairs, thirdReport, thirdSummary } from '../src/lib/continuity/evals/selection/third-report';
+import { readThirdScores } from '../src/lib/continuity/evals/selection/third-scores';
 
 const ROOT = path.resolve(__dirname, '..');
 const RECORD = 'tests/fixtures/selection-detection/run-50140881012.json';
@@ -93,11 +103,41 @@ function kinds(file: string | undefined): void {
     out(`missing, in the editor's words: ${added.join('; ') || 'none'}`);
 }
 
+/** A THIRD record, replayed with the committed similarities, and the pairs of it a person labels. */
+function thirdRun(file: string | undefined) {
+    if (!file) return fail('needs --record', 2);
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as unknown;
+    const scores = readThirdScores(ROOT);
+    const check = checkDetectionRecord(raw, scores);
+    if (!check.ok) return fail(`${file} cannot be read: ${check.reason}, ${check.detail}`);
+    if (check.sample !== 'THIRD' || !scores) return fail(`${file} is a record of the ${check.sample} sample, not of THIRD`);
+    const { answers, generator } = DetectionRecordSchema.parse(raw);
+    const [sample, pair] = [DETECTION_SAMPLES.THIRD(), semanticPair(scores)];
+    return { answers, generator, sample, pair, rows: thirdLabelRows(plantedFlags(answers, sample, pair)) };
+}
+
+function thirdMake(record: string | undefined, folder: string | undefined): void {
+    if (!folder) fail('third-make needs --out', 2);
+    const { rows } = thirdRun(record);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(path.join(folder, 'pairs.csv'), thirdLabelSheet(rows));
+    writeFileSync(path.join(folder, 'rubric.txt'), THIRD_LABEL_RUBRIC);
+    out(`${rows.length} pairs written to ${path.join(folder, 'pairs.csv')}, with the rubric beside it. Give both to one person who has not read the run's report, and nothing else.`);
+}
+
+function thirdApply(record: string | undefined, sheet: string | undefined): void {
+    if (!sheet) fail('third-apply needs --sheet', 2);
+    const { answers, generator, sample, pair, rows } = thirdRun(record);
+    const read = readThirdLabels(readFileSync(sheet, 'utf8'), rows);
+    if ('problems' in read) fail(`${sheet} cannot be used yet:\n${read.problems.map((p) => `  ${p}`).join('\n')}`);
+    out(thirdSummary(thirdReport(answers, sample, pair, recentPairs(thirdCases(), pair.scores), read.labels), generator.kind === 'model', detectionSpend(answers, sample, pair)));
+}
+
 function main(): void {
     const [command, ...rest] = process.argv.slice(2);
     const args: Record<string, string> = {};
     for (let i = 0; i < rest.length; i += 2) {
-        if (!/^--(a|b|settled|out|sheet)$/.test(rest[i]) || rest[i + 1] === undefined) fail(`cannot read ${rest[i]}`, 2);
+        if (!/^--(a|b|settled|out|sheet|record)$/.test(rest[i]) || rest[i + 1] === undefined) fail(`cannot read ${rest[i]}`, 2);
         args[rest[i].slice(2)] = rest[i + 1];
     }
     if (command === 'make') {
@@ -112,7 +152,9 @@ function main(): void {
         out('The sheets and the key are what `make` writes.');
     } else if (command === 'score') score(args);
     else if (command === 'kinds') kinds(args.sheet);
-    else fail('make, check, score or kinds', 2);
+    else if (command === 'third-make') thirdMake(args.record, args.out);
+    else if (command === 'third-apply') thirdApply(args.record, args.sheet);
+    else fail('make, check, score, kinds, third-make or third-apply', 2);
 }
 
 main();

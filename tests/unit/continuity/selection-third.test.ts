@@ -4,6 +4,7 @@
  * committed: the tests read what the cases are and price them without asking what a selector would pick. The rule is held on
  * invented results.
  */
+import { createHash } from 'node:crypto';
 import { contentTokens } from '@/lib/interview/text';
 import { allSelectionCases, type PositiveKind, type SelectionCase } from '@/lib/continuity/evals/selection/cases';
 import { labelErrandPair } from '@/lib/continuity/evals/selection/clean-false-alarms';
@@ -12,13 +13,15 @@ import { armFreeCostBound, detectionCost } from '@/lib/continuity/evals/selectio
 import { errandOf, FRESH_ENTRY_SIZES, FRESH_NEW_COUNTS, FRESH_PAIRS, freshCases } from '@/lib/continuity/evals/selection/fresh-cases';
 import { pairedComparison, pairText, type PairedComparison } from '@/lib/continuity/evals/selection/paired';
 import { supplementaryCases } from '@/lib/continuity/evals/selection/supplementary-cases';
-import { THIRD_FEW_NEW, THIRD_PAIRS, thirdCases, thirdCasesDigest, thirdErrandOf, thirdPaidSample } from '@/lib/continuity/evals/selection/third-cases';
-import { leastCompared, recentKept, THIRD_BUDGET_USD, thirdPreCheck, thirdVerdict, type ThirdResults } from '@/lib/continuity/evals/selection/third-rule';
+import { THIRD_FEW_NEW, THIRD_PAIRS, thirdCases, thirdCasesDigest, thirdErrandOf, thirdPaidSample, THIRD_WORLD } from '@/lib/continuity/evals/selection/third-cases';
+import { THIRD_LABEL_RUBRIC } from '@/lib/continuity/evals/selection/third-labels';
+import { leastCompared, recentKept, THIRD_BUDGET_USD, thirdPreCheck, thirdVerdict, type ThirdResults, type TwoReadings } from '@/lib/continuity/evals/selection/third-rule';
+import { EVAL_RUN_BUDGET_MAX_USD, modelRunBudgetRefusal } from '@/lib/interview/evals/run-evaluations';
 import { CONTINUITY_CALL_COST_BUDGET_MICRO_USD } from '@/lib/continuity/prompt';
 
 /** Committed before any arm was run on the set. A change to it is a new set, and needs new similarities and a new run. */
-const THIRD_DIGEST = '359da6fa59f37d5a10e1bc32be72d6f12417ed4080f239afd56e9cf89b4166c4';
-const PAID_DIGEST = '16910f1bb0e9484b9540790e5c8fa7ae39ead20626bfb609db03eb9b0dfdf924';
+const THIRD_DIGEST = '9e7b220d384f2ae4215ce0893c0c6a1b2336b4627eb495f4ea110659b8cc01a0';
+const PAID_DIGEST = 'c77d3d7f94f279c0575e25f0f6faf3ad7b2157469cae0e21b2d3e1e00a33adaa';
 
 const third = thirdCases();
 const paid = thirdPaidSample(third);
@@ -33,8 +36,8 @@ const words = (cases: readonly SelectionCase[]) => new Set(cases.flatMap((c) => 
 
 /** Words of grammar, quantity and time, and a few plain verbs: none is what a pair is about. */
 const COMMON = [
-    'about', 'along', 'alway', 'back', 'before', 'both', 'cannot', 'everyth', 'first', 'home', 'last', 'live', 'long', 'never', 'off', 'once',
-    'over', 'say', 'see', 'since', 'stay', 'through', 'under', 'until', 'without', 'work', 'year',
+    'along', 'alway', 'back', 'before', 'both', 'cannot', 'day', 'every', 'everyth', 'first', 'home', 'last', 'live', 'never', 'night', 'off',
+    'once', 'over', 'say', 'see', 'since', 'stay', 'through', 'under', 'until', 'wear', 'without', 'work', 'year',
 ];
 
 describe('the third holdout', () => {
@@ -64,6 +67,14 @@ describe('the third holdout', () => {
         const sharing = (pairs: typeof THIRD_PAIRS) => Object.fromEntries((Object.keys(pairs) as PositiveKind[]).map((k) => [k, pairs[k].filter((p) => contentTokens(p.now[1]).some((w) => contentTokens(p.old[1]).includes(w))).length]));
         expect(sharing(THIRD_PAIRS)).toEqual(sharing(FRESH_PAIRS));
         expect(Object.values(sharing(THIRD_PAIRS)).reduce((a, b) => a + b, 0)).toBe(42);
+    });
+
+    it('names no thing or person of the filler in a pair, so no errand explains a contradiction away', () => {
+        // A second trumpet, taken home later, would have made "forgot the trumpet" and "blew a fanfare on the trumpet" both true.
+        const filler = new Set([...THIRD_WORLD.goods, ...THIRD_WORLD.people].flatMap((w) => contentTokens(w)));
+        const named = Object.values(THIRD_PAIRS).flat().flatMap((p) => contentTokens(`${p.old[1]} ${p.now[1]}`)).filter((w) => filler.has(w));
+        expect(named).toEqual([]);
+        expect([new Set(THIRD_WORLD.goods).size, THIRD_WORLD.goods.length]).toEqual([30, 30]);
     });
 
     it('has the fresh holdout’s shape: families, entry sizes, new-fact counts, the pair’s new fact seldom the newest', () => {
@@ -135,31 +146,46 @@ describe('the paid sample', () => {
 
     it('costs no more than the budget whatever the arms send: 84 calls, the last one’s reservation included', () => {
         const most = armFreeCostBound(paid, 2);
-        expect({ ...most }).toEqual({ calls: 84, expected: 7_712_904, firstAttempts: 14_225_670, worst: 58_771_980, dearestCall: 708_890, needed: 14_934_560 });
+        expect({ ...most }).toEqual({ calls: 84, expected: 7_709_872, firstAttempts: 14_210_680, worst: 58_742_000, dearestCall: 708_280, needed: 14_918_960 });
         expect(most.needed).toBeLessThanOrEqual(THIRD_BUDGET_USD * 1_000_000);
         expect(most.dearestCall).toBeLessThanOrEqual(CONTINUITY_CALL_COST_BUDGET_MICRO_USD);
+        // The budget the owner allowed starts the run; a cent more is refused, and so is one it could not finish on.
+        expect(modelRunBudgetRefusal(THIRD_BUDGET_USD, most.needed, 'third')).toBeNull();
+        for (const more of [15.01, EVAL_RUN_BUDGET_MAX_USD]) expect(modelRunBudgetRefusal(more, most.needed, 'third')).toContain('at most $15. Nothing was sent');
+        expect(modelRunBudgetRefusal(14, most.needed, 'third')).toContain('does not hold this selection-detection run: it needs $14.92');
     });
 });
 
 /** A paired result over `cases` cases: `gained` where only SEMANTIC scores, `lost` where only TYPED does. */
 const result = (cases: number, gained: number, lost = 0): PairedComparison => pairedComparison(Array.from({ length: cases }, (_, i) => ({ cluster: `c${i}`, a: i < gained ? 1 : 0, b: i >= gained && i < gained + lost ? 1 : 0, of: 1 })));
+/** Every case answered; or `missing` of them not, each a point against SEMANTIC (`more`: a flag of its own, not a pair TYPED found). */
+const readings = (cases: number, gained: number, lost = 0, missing = 0, missingNeeded = 0, more = false): TwoReadings => ({ asRead: result(cases - missing, gained, lost), atWorst: more ? result(cases, gained + missing, lost) : result(cases, gained, lost + missing), missing, missingNeeded });
 
 describe('the verdict, fixed before the run', () => {
-    const won: ThirdResults = { detected: result(36, 9), withPair: 36, clear: result(42, 0), paid: 42, recent: { cases: 30, typed: 24, semantic: 23 } };
+    const unlabelled = { typed: 2, semantic: 2, labelled: false };
+    const won: ThirdResults = { detected: readings(36, 9), clear: readings(42, 0), paid: 42, planted: unlabelled, recent: { cases: 30, typed: 24, semantic: 23 } };
 
     it('adopts only when all three conditions hold', () => {
         expect(thirdVerdict(won)).toEqual({ verdict: 'ADOPT', moreFound: 'HOLDS', recentKept: 'HOLDS', noMoreFalse: 'HOLDS' });
-        expect(thirdVerdict({ ...won, detected: result(36, 1) })).toEqual({ verdict: 'NOT', moreFound: 'NOT_SETTLED', recentKept: 'HOLDS', noMoreFalse: 'HOLDS' });
+        expect(thirdVerdict({ ...won, detected: readings(36, 1) })).toEqual({ verdict: 'NOT', moreFound: 'NOT_SETTLED', recentKept: 'HOLDS', noMoreFalse: 'HOLDS' });
         expect(thirdVerdict({ ...won, recent: { cases: 30, typed: 24, semantic: 22 } })).toEqual({ verdict: 'NOT', moreFound: 'HOLDS', recentKept: 'DOES_NOT_HOLD', noMoreFalse: 'HOLDS' });
-        expect(thirdVerdict({ ...won, clear: result(42, 4) })).toEqual({ verdict: 'NOT', moreFound: 'HOLDS', recentKept: 'HOLDS', noMoreFalse: 'DOES_NOT_HOLD' });
+        expect(thirdVerdict({ ...won, clear: readings(42, 4) })).toEqual({ verdict: 'NOT', moreFound: 'HOLDS', recentKept: 'HOLDS', noMoreFalse: 'DOES_NOT_HOLD' });
     });
 
     it('more found: from four pairs in 36 with none lost; a loss has to be outweighed; none, or fewer, is no gain', () => {
-        const state = (gained: number, lost = 0, cases = 36) => thirdVerdict({ ...won, detected: result(cases, gained, lost) }).moreFound;
+        const state = (gained: number, lost = 0) => thirdVerdict({ ...won, detected: readings(36, gained, lost) }).moreFound;
         expect([0, 1, 2, 3, 4, 5].map((n) => state(n))).toEqual(['DOES_NOT_HOLD', 'NOT_SETTLED', 'NOT_SETTLED', 'NOT_SETTLED', 'HOLDS', 'HOLDS']);
         expect([state(6, 1), state(7, 1), state(8, 1), state(6, 6), state(0, 6)]).toEqual(['NOT_SETTLED', 'HOLDS', 'HOLDS', 'NOT_SETTLED', 'DOES_NOT_HOLD']);
-        // Too few answered cases decide nothing, however many pairs they show.
-        expect([leastCompared(36), state(9, 0, 30), state(9, 0, 29), state(0, 0, 0)]).toEqual([30, 'HOLDS', 'NOT_SETTLED', 'NOT_SETTLED']);
+        expect(thirdVerdict({ ...won, detected: readings(0, 0) }).moreFound).toBe('NOT_SETTLED');
+    });
+
+    it('more found: an unanswered case is one TYPED found and SEMANTIC missed, and no recent case may be missing', () => {
+        const state = (gained: number, missing: number, recent = 0) => thirdVerdict({ ...won, detected: readings(36, gained, 0, missing, recent) }).moreFound;
+        // Four alone held above; with one unanswered it takes seven, as with one lost.
+        expect([state(4, 1), state(6, 1), state(7, 1)]).toEqual(['NOT_SETTLED', 'NOT_SETTLED', 'HOLDS']);
+        expect([state(20, 6), state(20, 6, 6), state(20, 1, 1)]).toEqual(['HOLDS', 'NOT_SETTLED', 'NOT_SETTLED']);
+        // What was not answered might have been found: an incomplete run does not say "no more".
+        expect(state(0, 1)).toBe('NOT_SETTLED');
     });
 
     it('recent pairs: one fewer of 30 is allowed and two are not, counted net; more is never held against it', () => {
@@ -169,14 +195,39 @@ describe('the verdict, fixed before the run', () => {
         expect([kept(40, 38, 60), kept(40, 37, 60), kept(6, 6, 6)]).toEqual(['HOLDS', 'DOES_NOT_HOLD', 'NOT_SETTLED']);
     });
 
-    it('false alarms: one more flagged case withholds it, four decide against it, and the clean run’s share must be answered', () => {
-        const state = (more: number, fewer = 0, cases = 42) => thirdVerdict({ ...won, clear: result(cases, more, fewer) }).noMoreFalse;
+    it('false alarms: one more flagged case withholds it, four decide against it, and 35 cases whose calls differ must be answered', () => {
+        const state = (more: number, fewer = 0, cases = 42) => thirdVerdict({ ...won, clear: readings(cases, more, fewer) }).noMoreFalse;
         expect([state(0), state(0, 5), state(1), state(3), state(4)]).toEqual(['HOLDS', 'HOLDS', 'NOT_SETTLED', 'NOT_SETTLED', 'DOES_NOT_HOLD']);
         expect([leastCompared(42), state(0, 0, 35), state(0, 0, 34), leastCompared(60)]).toEqual([35, 'HOLDS', 'NOT_SETTLED', 50]);
     });
 
-    it('nothing is paid once the free comparison breaks the rule on recent pairs', () => {
-        const check = (typed: number, semantic: number, cases = 30) => thirdPreCheck({ cases, typed, semantic });
-        expect([check(23, 23), check(23, 22), check(23, 21), check(23, 23, 29)]).toEqual(['PAY', 'PAY', 'STOP', 'STOP']);
+    it('false alarms: an unanswered case is one more flag for SEMANTIC, and no clean case may be missing', () => {
+        const state = (fewer: number, missing: number, clean = 0, more = 0) => thirdVerdict({ ...won, clear: readings(42, more, fewer, missing, clean, true) }).noMoreFalse;
+        // One failed call withholds it, unless TYPED was flagged in several more cases.
+        expect([state(0, 0), state(0, 1), state(3, 1), state(7, 1), state(7, 1, 1)]).toEqual(['HOLDS', 'NOT_SETTLED', 'NOT_SETTLED', 'HOLDS', 'NOT_SETTLED']);
+        expect([state(0, 0, 0, 5), state(0, 1, 0, 5)]).toEqual(['DOES_NOT_HOLD', 'NOT_SETTLED']);
+    });
+
+    it('waits for labels when SEMANTIC was flagged for more pairs with a planted fact, and only when nothing else is missing', () => {
+        const verdict = (over: Partial<ThirdResults>) => thirdVerdict({ ...won, planted: { typed: 2, semantic: 3, labelled: false }, ...over });
+        expect(verdict({})).toEqual({ verdict: 'WITHHELD', moreFound: 'HOLDS', recentKept: 'HOLDS', noMoreFalse: 'LABELS_NEEDED' });
+        expect(verdict({ detected: readings(36, 1) }).verdict).toBe('NOT');
+        expect(verdict({ clear: readings(42, 0, 0, 1, 1, true) })).toMatchObject({ verdict: 'NOT', noMoreFalse: 'NOT_SETTLED' });
+        // Labelled, their count decides nothing: what they were labelled is in the flags.
+        const labelled = { typed: 2, semantic: 3, labelled: true };
+        expect([verdict({ planted: labelled }).verdict, verdict({ planted: labelled, clear: readings(42, 1) }).verdict]).toEqual(['ADOPT', 'NOT']);
+    });
+
+    it('nothing is paid when no answer could lead to adoption: two recent pairs fewer, or too few cases whose calls differ', () => {
+        const check = (typed: number, semantic: number, differing = 42) => thirdPreCheck({ cases: 30, typed, semantic }, differing, 42);
+        expect([check(23, 23), check(23, 22), check(23, 22, 35)]).toEqual([[], [], []]);
+        expect(check(23, 21)).toEqual(['the semantic arm shows 21 of 30 recent pairs and the live selector 23']);
+        expect(check(23, 23, 34)).toEqual(['only 34 of the 42 paid cases have calls that differ, and 35 must be answered']);
+        expect(check(23, 20, 0)).toHaveLength(2);
+    });
+
+    it('labels by a rubric fixed with it, which names no arm', () => {
+        expect(createHash('sha256').update(THIRD_LABEL_RUBRIC).digest('hex')).toBe('6804eae7f62786e234356d23dffb439b27e41e0965f433a562636905ec397e3a');
+        expect(THIRD_LABEL_RUBRIC).not.toMatch(/\barms?\b|selector|semantic|typed/i);
     });
 });
