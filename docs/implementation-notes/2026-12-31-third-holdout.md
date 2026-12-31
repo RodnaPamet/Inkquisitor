@@ -27,5 +27,8 @@ Nothing has been run: no similarity was made for the set, no arm was replayed on
 - **The clean rule needed 50 of 60 cases compared.** The paid sample keeps the same share: 35 of 42, and 30 of 36 for condition 1.
 - **The price is an upper bound found without asking an arm** (`armFreeCostBound`): the hundred longest lines of each entry, twice.
   It is $14.94 with the last call's reservation. The errands were worded short to fit it, so no case had to be dropped.
-- **29 of the 60 pairs share a content word, against 42 on the fresh holdout.** The live selector needs one, so it has less to work
-  with here. The pairs were not changed for that count.
+- **The set was changed once, before anything was run.** The live selector finds an older fact by a content word the two sentences
+  share. In the first draft (digest `2c1b0785…`) 29 of the 60 pairs shared one, against 42 on the fresh holdout, which tilted the set
+  towards the semantic arm. Thirteen pairs were reworded, so that each kind now has the fresh holdout's own count: SECRET, LOCATION and
+  POSSESSION 10 of ten, ABILITY 5, TRAIT 7, PARAPHRASE 0. They were taken in list order from the kinds that were short: six LOCATION,
+  three ABILITY and four TRAIT pairs that shared no word. No arm and no similarity had been run on the draft. A test holds the counts.

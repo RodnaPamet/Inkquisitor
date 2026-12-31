@@ -17,8 +17,8 @@ import { leastCompared, recentKept, THIRD_BUDGET_USD, thirdPreCheck, thirdVerdic
 import { CONTINUITY_CALL_COST_BUDGET_MICRO_USD } from '@/lib/continuity/prompt';
 
 /** Committed before any arm was run on the set. A change to it is a new set, and needs new similarities and a new run. */
-const THIRD_DIGEST = '2c1b0785475c645f9b32e29799c4389b0398dd9ca431bb258fc836f2148dc509';
-const PAID_DIGEST = 'b0bb0cdd87f5ac9ca61a1b1b78bacd3a7ceb4477ff052a674b101747a26a3c56';
+const THIRD_DIGEST = '359da6fa59f37d5a10e1bc32be72d6f12417ed4080f239afd56e9cf89b4166c4';
+const PAID_DIGEST = '16910f1bb0e9484b9540790e5c8fa7ae39ead20626bfb609db03eb9b0dfdf924';
 
 const third = thirdCases();
 const paid = thirdPaidSample(third);
@@ -33,7 +33,7 @@ const words = (cases: readonly SelectionCase[]) => new Set(cases.flatMap((c) => 
 
 /** Words of grammar, quantity and time, and a few plain verbs: none is what a pair is about. */
 const COMMON = [
-    'about', 'along', 'alway', 'back', 'before', 'both', 'cannot', 'down', 'everyth', 'first', 'home', 'last', 'live', 'long', 'never', 'off', 'once',
+    'about', 'along', 'alway', 'back', 'before', 'both', 'cannot', 'everyth', 'first', 'home', 'last', 'live', 'long', 'never', 'off', 'once',
     'over', 'say', 'see', 'since', 'stay', 'through', 'under', 'until', 'without', 'work', 'year',
 ];
 
@@ -52,14 +52,18 @@ describe('the third holdout', () => {
         expect([...word].filter((w) => first.has(w) || fresh.has(w)).sort()).toEqual(COMMON);
     });
 
-    it('holds sixty different pairs, ten a kind, none of them the fresh holdout’s, and says how many share a word at all', () => {
+    it('holds sixty different pairs, ten a kind, none of them the fresh holdout’s', () => {
         const text = (p: { old: readonly [string, string]; now: readonly [string, string] }) => `${p.old[1]} / ${p.now[1]}`;
         const texts = Object.values(THIRD_PAIRS).flat().map(text);
         expect(Object.values(THIRD_PAIRS).map((x) => x.length)).toEqual([10, 10, 10, 10, 10, 10]);
         expect(new Set([...texts, ...Object.values(FRESH_PAIRS).flat().map(text)]).size).toBe(120);
-        // 29 of 60 (the fresh holdout has 42): counted after they were written, and none was changed for it.
-        const sharing = Object.fromEntries((Object.keys(THIRD_PAIRS) as PositiveKind[]).map((k) => [k, THIRD_PAIRS[k].filter((p) => contentTokens(p.now[1]).some((w) => contentTokens(p.old[1]).includes(w))).length]));
-        expect(sharing).toEqual({ SECRET: 10, LOCATION: 4, POSSESSION: 10, ABILITY: 2, TRAIT: 3, PARAPHRASE: 0 });
+    });
+
+    it('shares a content word in as many pairs of each kind as the fresh holdout, so neither arm is favoured by the wording', () => {
+        // The live selector needs a shared word. The first draft had 29 of 60, and was changed before any arm was run (the header).
+        const sharing = (pairs: typeof THIRD_PAIRS) => Object.fromEntries((Object.keys(pairs) as PositiveKind[]).map((k) => [k, pairs[k].filter((p) => contentTokens(p.now[1]).some((w) => contentTokens(p.old[1]).includes(w))).length]));
+        expect(sharing(THIRD_PAIRS)).toEqual(sharing(FRESH_PAIRS));
+        expect(Object.values(sharing(THIRD_PAIRS)).reduce((a, b) => a + b, 0)).toBe(42);
     });
 
     it('has the fresh holdout’s shape: families, entry sizes, new-fact counts, the pair’s new fact seldom the newest', () => {

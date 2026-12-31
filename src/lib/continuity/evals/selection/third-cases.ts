@@ -17,9 +17,14 @@
  *              and the paid sample needs five of each kind there.
  *
  * What it still is not: independent. The author had read how the selectors work and what they showed on the fresh holdout.
- * How many pairs share a content word was counted after they were written: 29 of 60, against the fresh holdout's 42, so the live
- * selector, which needs one, has less to work with here. No pair was changed for that count; one was reworded after it, to say
- * that the forgery is the portrait. The errands were worded short, so that 84 calls fit the budget whatever the arms send.
+ * The errands were worded short, so that 84 calls fit the budget whatever the arms send.
+ *
+ * CHANGED ONCE, BEFORE ANYTHING WAS RUN. The live selector finds an older fact by a content word the two sentences share, and in
+ * the first draft (its digest began 2c1b0785) 29 of the 60 pairs shared one, against 42 on the fresh holdout. That tilted the
+ * set towards the semantic arm. So thirteen pairs were reworded to give every kind the fresh holdout's own count (SECRET,
+ * LOCATION and POSSESSION ten, ABILITY five, TRAIT seven, PARAPHRASE none; held by a test): in each kind that was short, the
+ * first pairs of its list that shared no word. No arm had been run on the draft and no similarity made for it, and none was
+ * looked at to choose the pairs or the words.
  *
  * Original content written for Inkquisitor; the people and the towns are invented.
  */
@@ -43,16 +48,16 @@ export const THIRD_PAIRS: Readonly<Record<PositiveKind, readonly PairText[]>> = 
         { old: ['KNOWLEDGE', 'got the news of the merger from the papers'], now: ['EVENT', 'negotiated the merger with both banks'] },
     ],
     LOCATION: [
-        { old: ['LOCATION', 'lives alone on a houseboat'], now: ['LOCATION', 'has a flat on the ninth floor and no other address'] },
-        { old: ['LOCATION', 'is snowed in at the polar base until September'], now: ['EVENT', 'blew out the birthday candles at home in August'] },
-        { old: ['BACKSTORY', 'has never been abroad'], now: ['BACKSTORY', 'backpacked around Peru as a student'] },
+        { old: ['LOCATION', 'lives alone on a houseboat'], now: ['LOCATION', 'lives in a flat and lets the houseboat to tourists'] },
+        { old: ['LOCATION', 'is snowed in at the polar base until September'], now: ['EVENT', 'passed August at home, far from the polar base'] },
+        { old: ['BACKSTORY', 'has never been abroad'], now: ['BACKSTORY', 'studied abroad for a semester, in Peru'] },
         { old: ['LOCATION', 'is on duty at the hospital on Thursdays'], now: ['EVENT', 'hosts the Thursday quiz at the pub'] },
         { old: ['LOCATION', 'is under house arrest until the trial'], now: ['EVENT', 'addressed a rally in the square a week before the trial'] },
-        { old: ['BACKSTORY', 'was brought up in a refugee camp'], now: ['BACKSTORY', 'stayed on the dairy farm until the age of sixteen'] },
+        { old: ['BACKSTORY', 'was brought up in a refugee camp'], now: ['BACKSTORY', 'was brought up on a dairy farm'] },
         { old: ['LOCATION', 'works in a basement archive'], now: ['LOCATION', 'works at a desk overlooking the runway'] },
         { old: ['LOCATION', 'was in orbit when the colony voted'], now: ['EVENT', 'cast a ballot in person in the colony hall'] },
-        { old: ['LOCATION', 'emigrated to Canada in June and stayed there'], now: ['EVENT', 'won first prize at the village flower show in July'] },
-        { old: ['LOCATION', 'shares a caravan with the acrobats'], now: ['LOCATION', 'refuses to live with the circus and commutes by train'] },
+        { old: ['LOCATION', 'emigrated to Canada in June and stayed there'], now: ['BACKSTORY', 'has yet to visit Canada'] },
+        { old: ['LOCATION', 'shares a caravan with the acrobats'], now: ['LOCATION', 'refuses to live in a caravan and commutes by train'] },
     ],
     POSSESSION: [
         { old: ['EVENT', 'scrapped the motorbike for parts'], now: ['EVENT', 'overtook the convoy on the motorbike'], beats: [0, 3] },
@@ -67,10 +72,10 @@ export const THIRD_PAIRS: Readonly<Record<PositiveKind, readonly PairText[]>> = 
         { old: ['EVENT', 'finished the last tin of peaches'], now: ['EVENT', 'shared out the last tin of peaches'], beats: [2, 3] },
     ],
     ABILITY: [
-        { old: ['ABILITY', 'cannot type'], now: ['EVENT', 'typed up the interview overnight'] },
+        { old: ['ABILITY', 'cannot use a typewriter'], now: ['EVENT', 'hammered out the obituary on a typewriter overnight'] },
         { old: ['ABILITY', 'cannot cook'], now: ['EVENT', 'cooked a banquet for the ambassador'] },
-        { old: ['ABILITY', 'faints when anybody bleeds'], now: ['EVENT', 'stitched up the wound without a tremor'] },
-        { old: ['ABILITY', 'has been in a wheelchair since the explosion'], now: ['EVENT', 'kicked the intruder down the stairs'] },
+        { old: ['ABILITY', 'faints at the first drop of blood'], now: ['EVENT', 'mopped up the blood without a tremor'] },
+        { old: ['ABILITY', 'cannot manage stairs since the explosion'], now: ['EVENT', 'chased the intruder up the stairs to the roof'] },
         { old: ['ABILITY', 'understands no Portuguese'], now: ['EVENT', 'interpreted for the Portuguese delegation'] },
         { old: ['ABILITY', 'has never flown an aircraft'], now: ['EVENT', 'landed the seaplane in a crosswind'] },
         { old: ['ABILITY', 'is hopeless at chess'], now: ['EVENT', 'beat the grandmaster in forty moves'] },
@@ -79,10 +84,10 @@ export const THIRD_PAIRS: Readonly<Record<PositiveKind, readonly PairText[]>> = 
         { old: ['ABILITY', 'cannot use a computer'], now: ['EVENT', 'rewrote the software over a weekend'] },
     ],
     TRAIT: [
-        { old: ['TRAIT', 'is always the first to apologise'], now: ['TRAIT', 'has never apologised to anybody'] },
-        { old: ['TRAIT', 'takes great care over clothes'], now: ['TRAIT', 'dresses in whatever is clean'] },
-        { old: ['TRAIT', 'is suspicious of everybody'], now: ['TRAIT', 'is easily fooled by anybody with a smile'] },
-        { old: ['TRAIT', 'is compulsively tidy'], now: ['TRAIT', 'lives in cheerful squalor'] },
+        { old: ['TRAIT', 'is always the first to apologise'], now: ['TRAIT', 'would rather resign than apologise'] },
+        { old: ['TRAIT', 'takes great care over clothes'], now: ['TRAIT', 'throws on whatever clothes are nearest'] },
+        { old: ['TRAIT', 'is suspicious of everybody'], now: ['TRAIT', 'is never suspicious of anybody with a smile'] },
+        { old: ['TRAIT', 'is compulsively tidy'], now: ['TRAIT', 'lives in squalor and calls tidy people dull'] },
         { old: ['TRAIT', 'cannot sit still'], now: ['TRAIT', 'can sit motionless for hours'] },
         { old: ['TRAIT', 'dreads flying'], now: ['TRAIT', 'is calmest on an aeroplane'] },
         { old: ['TRAIT', 'never lets go of a grudge'], now: ['TRAIT', 'forgives everything by bedtime'] },
