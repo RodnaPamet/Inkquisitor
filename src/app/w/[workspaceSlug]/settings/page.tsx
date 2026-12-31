@@ -18,7 +18,7 @@ import { listRestorableWorkspaces } from '@/app-layer/usecases/workspace-deletio
 import { proseReviewEnabled } from '@/app-layer/usecases/prose-usefulness-review';
 import { isOperatorContext } from '@/app-layer/usecases/operations';
 import { patternCatalogueReviewOffered } from '@/app-layer/usecases/pattern-catalogue-review';
-import { patternsPageOffered } from '@/app-layer/usecases/patterns-page';
+import { patternsPageOffered } from '@/app-layer/usecases/patterns-offered';
 import { toolsAreOffered } from '@/app-layer/usecases/agent-run-common';
 import { studiesOffered } from '@/lib/game/studies-offered';
 import { APP_ROUTES } from '@/lib/app-routes';

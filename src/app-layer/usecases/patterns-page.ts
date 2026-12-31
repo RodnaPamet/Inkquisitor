@@ -13,7 +13,6 @@
  *                 work whose every unit is covered, "not found in the units reviewed so far" (with how many are left)
  *                 when it is not found in the covered ones, "not checked" otherwise
  */
-import { env } from '@/env';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { deploymentPackRecordMode } from '@/app-layer/usecases/interview-packs';
@@ -21,17 +20,14 @@ import { NotFoundError, ServiceUnavailableError } from '@/lib/errors/types';
 import { catalogueMount, type CatalogueMount, type MountedCatalogue } from '@/lib/patterns/catalogue/mount';
 import { PAGE_WITNESSES_MAX, PASSAGE_CONTEXT_CHARS, type PatternsConstraintView, type PatternsPageView, type PatternsPatternView, type PatternsWorkView } from '@/lib/patterns/catalogue/patterns-view';
 import { occurrenceCitation } from '@/lib/patterns/catalogue/review';
-import { patternsSwitchOn } from '@/lib/patterns/switch';
+import { patternsPageOffered } from './patterns-offered';
 
 /** Where the page reads the catalogue from; a test points it at a fixture. */
 export interface PatternsPageDeps {
     readonly mount?: () => CatalogueMount;
 }
 
-/** Is the patterns page offered in this deployment (the PATTERNS switch; the page and the navigation ask). */
-export function patternsPageOffered(): boolean {
-    return patternsSwitchOn(env.PATTERNS);
-}
+export { patternsPageOffered };
 
 const TRANSLATOR = { commedia: 'Longfellow', odyssey: 'Butler' } as const;
 
