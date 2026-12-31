@@ -124,7 +124,7 @@ describe('the deepening ladder', () => {
         expect(c.map((x) => x.angle)).toEqual(['COST']);
     });
 
-    it('never follows up words a player reads (12.5, D75): such a field holds the author’s own line, never an answer built on', () => {
+    it('passes over a game’s own entries and links (12.5a): its layers are a story’s words, and their answers wait for a game’s reconcile', () => {
         const key: GeneratorSubject = {
             elementId: 'el-key',
             kind: 'ITEM',
@@ -136,8 +136,18 @@ describe('the deepening ladder', () => {
                 ['use', 'Opens the old gate.'],
             ]),
         };
-        const c = generateCandidates(input({ subjects: [key] })).filter((x) => x.generator === 'LADDER');
-        expect(c.map((x) => x.fieldKey)).toEqual(['use']);
+        // A story link with a game entry at one end (`related_to` from Wren to the key), its nature answered.
+        const link: GeneratorSubject = {
+            elementId: 'rel-wren-key',
+            kind: 'CHARACTER',
+            name: 'Wren — Brass key',
+            fields: relationFieldDefs('CHARACTER', 'related_to'),
+            storedText: new Map([['nature', 'She stole it from her father.']]),
+            relation: { relationId: 'rel-wren-key', type: 'related_to', label: 'Related to', fromElementId: WREN, toElementId: 'el-key', fromKind: 'CHARACTER', toKind: 'ITEM', fromName: 'Wren', toName: 'Brass key' },
+        };
+        const c = generateCandidates(input({ subjects: [key, link, answeredWren()] })).filter((x) => x.generator === 'LADDER');
+        expect(c.length).toBeGreaterThan(0);
+        expect(new Set(c.map((x) => x.elementId))).toEqual(new Set([WREN]));
     });
 
     it('a layer asked in this session (whatever became of it) is not asked again, and the field waits rather than skip ahead', () => {

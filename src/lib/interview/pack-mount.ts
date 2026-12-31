@@ -222,6 +222,17 @@ export function judgedPackNames(registry: Pick<PackRegistry, 'files'>, gameRelea
         .map((f) => f.name);
 }
 
+/**
+ * The start-up verdicts (12.5a): EVERY pack is checked, so the first session that pins one replays nothing (and a start
+ * names some of its packs only inside its transaction: an entry's kind, a selection's), but only the judged ones
+ * (`judgedPackNames`) are answered, so a dark game's structural records warn of nothing.
+ */
+export async function packMountsAtStart(registry: PackRegistry, mode: PackRecordMode, gameReleased: boolean = GAME_RELEASED): Promise<ReadonlyMap<string, MountVerdict>> {
+    const all = await packMounts(registry, mode);
+    const judged = new Set(judgedPackNames(registry, gameReleased));
+    return new Map([...all].filter(([name]) => judged.has(name)));
+}
+
 export class PacksNotMountableError extends ServiceUnavailableError {
     constructor(packs: readonly PackRefusal[]) {
         super('Interviews are not available right now: a question pack cannot be mounted.', { reason: 'PACKS_NOT_MOUNTABLE', packs });

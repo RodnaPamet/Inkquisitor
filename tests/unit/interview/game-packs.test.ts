@@ -15,7 +15,8 @@ import { resolveDials } from '@/lib/interview/dial-settings';
 import { refKey } from '@/lib/interview/frontier';
 import { packNamesFor, relationPackOptions } from '@/lib/interview/pack-mount';
 import { GAME_RELATIONS_PACK_NAME, PACKS_DIR, getPacks, isGamePackFile, parseRelationsPack, relationPackNameOf, RELATIONS_PACK_NAME } from '@/lib/interview/packs';
-import { judgedPackNames } from '@/lib/interview/pack-mount';
+import { judgedPackNames, packMountsAtStart } from '@/lib/interview/pack-mount';
+import { processSharedMap } from '@/lib/process-shared-cache';
 import { packForSubject, produceRound, type RoundElement, type RoundInput } from '@/lib/interview/round';
 import { GAME_PERSONA_KEYS, PANEL_PERSONA_KEYS, PERSONA_KEYS, personaInMedium, personasFor } from '@/lib/interview/vocabulary';
 import { dataBlocks, fakeGenerator } from '../../helpers/fake-question-generator';
@@ -179,3 +180,14 @@ it('the start-up report and the launch judge a book’s packs, and a game’s on
     expect(judged.filter((n) => isGamePackFile(packs.files[n]))).toEqual([]);
     expect(judgedPackNames(packs, true)).toHaveLength(43);
 });
+
+it('the start-up check replays every pack, a game’s too, so a game’s first session replays none inside its transaction; it answers only the judged ones', async () => {
+    // The verdicts the code under test makes, in the one map every module graph reads (`pack-mount.ts`).
+    const verdicts = processSharedMap<unknown>('pack-mount-verdicts');
+    verdicts.clear();
+    const answered = await packMountsAtStart(packs, 'structural', false);
+    expect([...answered.keys()].sort()).toEqual(judgedPackNames(packs, false).sort());
+    const warmed = (name: string) => [...verdicts.keys()].some((k) => k.startsWith('structural\u0000') && k.includes(`\u0000${name}\u0000${packs.files[name].contentHash}\u0000`));
+    expect(Object.keys(packs.files).filter((name) => !warmed(name))).toEqual([]);
+    expect(Object.keys(packs.files).filter((name) => isGamePackFile(packs.files[name]))).toHaveLength(16);
+}, 120_000);

@@ -8,13 +8,14 @@
  * also enforces. It is no CI check, and no CI job is renamed for it.
  */
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { parse } from 'yaml';
 import { DETECTION_SAMPLES } from '@/lib/continuity/evals/selection/detection';
 import { detectionCost } from '@/lib/continuity/evals/selection/detection-cost';
-import { EVAL_RUN_BUDGET_MAX_USD, parseEvalArgs } from '@/lib/interview/evals/run-evaluations';
+import { EVAL_RUN_BUDGET_MAX_USD, modelRunBudgetRefusal, parseEvalArgs } from '@/lib/interview/evals/run-evaluations';
 import { dissectUnitsAtMost } from '@/lib/patterns/dissect/cost';
 import { PATTERN_EVAL_DEADLINE_MINUTES, PATTERN_EVAL_DISPATCH_BUDGET_USD, PATTERN_EVAL_JOB_TIMEOUT_MINUTES, PATTERN_EVAL_SETUP_MINUTES, patternEvalCost } from '@/lib/patterns/evals/run-cost';
 import { catalogueWorkUnits } from '@/lib/patterns/input-shape';
@@ -32,6 +33,7 @@ interface Step {
     uses?: string;
     run?: string;
     env?: Record<string, string>;
+    'continue-on-error'?: boolean;
     with?: Record<string, unknown>;
 }
 interface Workflow {
@@ -130,12 +132,71 @@ describe('.github/workflows/evals.yml', () => {
         const usd = (microUsd: number) => `$${(Math.ceil(microUsd / 10_000) / 100).toFixed(2)}`;
         const said = wf.on.workflow_dispatch.inputs!.selection_detection.description!;
         const [fresh, clean] = [detectionCost(DETECTION_SAMPLES.FRESH()), detectionCost(DETECTION_SAMPLES.CLEAN60())];
-        expect(said).toContain(`${fresh.calls} calls, about ${usd(fresh.expected)}`);
+        expect(said).toContain(`${fresh.calls} calls, about ${usd(fresh.expected)}, at most ${usd(fresh.firstAttempts)} if none is repaired; budget_usd 17.50 (the owner's limit; the least accepted is ${usd(fresh.needed)})`);
         expect(said).toContain(`${clean.calls} calls, about ${usd(clean.expected)}, at most ${usd(clean.firstAttempts)} if none is repaired`);
         // The most a run may be given holds every call unrepaired and the last call's reservation.
         for (const cost of [fresh, clean]) expect(cost.needed).toBeLessThanOrEqual(EVAL_RUN_BUDGET_MAX_USD * 1_000_000);
+        // The owner's limit for the one FRESH run (31 December 2026) is a budget the runner starts on, with under three cents to spare.
+        expect([17.5, 17.48, 17.47].map((budget) => modelRunBudgetRefusal(budget, fresh.needed, 'selection-detection'))).toEqual([null, null, expect.stringContaining('$17.48')]);
         // Two minutes a call.
         expect(job['timeout-minutes']).toBeGreaterThanOrEqual(2 * clean.calls);
+    });
+
+    describe('prints a selection-detection record in the job’s log, for a reader who cannot fetch the artifact', () => {
+        const print = job.steps.find((s) => s.name === 'Print the selection-detection record')!;
+        const stored = fs.readFileSync(path.resolve(__dirname, '../fixtures/selection-detection/run-50140881012.json'));
+        const inRunDir = (record: Buffer | null) => {
+            const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-evals-print-'));
+            try {
+                if (record) {
+                    fs.mkdirSync(path.join(dir, 'evals-out/selection-detection'), { recursive: true });
+                    fs.writeFileSync(path.join(dir, 'evals-out/selection-detection/evaluation-record.json'), record);
+                }
+                const r = spawnSync('bash', ['-c', print.run!], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, PLANTED: 'must-not-be-printed' } as unknown as NodeJS.ProcessEnv });
+                expect([r.status, r.stderr]).toEqual([0, '']);
+                return r.stdout;
+            } finally {
+                fs.rmSync(dir, { recursive: true, force: true });
+            }
+        };
+
+        it('on every run of a sample, a cut-short one too, and on no other run; it is given no key and no variable', () => {
+            expect(print.if).toBe("always() && steps.key.outputs.present == 'true' && inputs.selection_detection != 'none'");
+            expect(print.env).toBeUndefined();
+            // A fault in the copy never makes a run that was made read as failed.
+            expect(print['continue-on-error']).toBe(true);
+            expect(job.steps.filter((s) => s['continue-on-error'] !== undefined)).toEqual([print]);
+            expect(print.run).not.toMatch(/\b(env|printenv|set -x|ANTHROPIC\w*)\b/);
+            // Beside the artifact, never instead of it: the upload stands before it.
+            expect(job.steps.findIndex((s) => s.uses?.startsWith('actions/upload-artifact@'))).toBeLessThan(job.steps.indexOf(print));
+        });
+
+        it('in a form the command in this file’s header turns back into the same bytes, from a log with times and the script’s own echo in it', () => {
+            const printed = inRunDir(stored);
+            expect(printed).not.toContain('must-not-be-printed');
+            const sha = createHash('sha256').update(stored).digest('hex');
+            const lines = printed.trimEnd().split('\n');
+            const about = `sha256=${sha} bytes=${stored.length} lines=${lines.length - 2}`;
+            expect([lines[0], lines.at(-1)]).toEqual([`DETECTION-RECORD BEGIN ${about}`, `DETECTION-RECORD END ${about}`]);
+            for (const line of lines.slice(1, -1)) expect(line).toMatch(/^DETECTION-RECORD \d{5} [A-Za-z0-9+/=]{1,120}$/);
+
+            // The reader's command, as the header gives it, over the log as GitHub serves it: the step's script is echoed first.
+            const command = text.split('\n').filter((l) => /^# {7}( {2})?(sed -nE|\| sort -u)/.test(l)).map((l) => l.slice(1).trim()).join('\n');
+            const log = [...print.run!.split('\n'), ...lines].map((l) => `Evals (real model)\tPrint the selection-detection record\t2027-01-01T09:00:00.0000000Z ${l}`).join('\n');
+            const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-evals-read-'));
+            try {
+                fs.writeFileSync(path.join(dir, 'job.log'), log);
+                const r = spawnSync('bash', ['-o', 'pipefail', '-c', command], { cwd: dir, encoding: 'utf8' });
+                expect([r.status, r.stderr]).toEqual([0, '']);
+                expect(fs.readFileSync(path.join(dir, 'evaluation-record.json')).equals(stored)).toBe(true);
+            } finally {
+                fs.rmSync(dir, { recursive: true, force: true });
+            }
+        });
+
+        it('and says so when the run wrote none (refused before its first call)', () => {
+            expect(inRunDir(null)).toBe('::notice::No selection-detection record was written, so there is none to print.\n');
+        });
     });
 
     it('runs the story pattern sets (Phase 8.1) ALONE on the same model path: no judge, the records, the gold answers, the gold report and the unsent list uploaded', () => {
