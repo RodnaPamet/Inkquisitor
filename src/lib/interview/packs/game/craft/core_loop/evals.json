@@ -1,0 +1,356 @@
+[
+    {
+        "id": "core_loop-01",
+        "rationale": "A new core loop at depth 1, detail 1. Only the what the player repeats rests on nothing, so the round asks for it in a form the low detail allows. A likely wrong output reaches for the why they do it again, which waits on it.",
+        "elementName": "Salvage run",
+        "bibleState": {
+            "repeated_action": null,
+            "return_reason": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 1,
+            "detail": 1
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "repeated_action"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "core_loop-02",
+        "rationale": "A new core loop at the deepest dials. Depth does not open the why they do it again while the what the player repeats it rests on is empty, so the round still asks for the what the player repeats alone.",
+        "elementName": "Harvest day",
+        "bibleState": {
+            "repeated_action": null,
+            "return_reason": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 5,
+            "detail": 5
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "repeated_action"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "core_loop-03",
+        "rationale": "The what the player repeats is stored and depth 1 does not reach the why they do it again, which sits a level down. A right output asks nothing; a likely wrong one asks for the stored what the player repeats again.",
+        "elementName": "Night watch",
+        "bibleState": {
+            "repeated_action": "Dive into the wreck, cut loose what can be carried, surface before the air runs out.",
+            "return_reason": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 1,
+            "detail": 2
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "core_loop-04",
+        "rationale": "The what the player repeats is stored, so at depth 2 the why they do it again comes into reach. A right output restates the stored what the player repeats in a few words and asks for the why they do it again.",
+        "elementName": "The forge cycle",
+        "bibleState": {
+            "repeated_action": "Dive into the wreck, cut loose what can be carried, surface before the air runs out.",
+            "return_reason": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 2,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "return_reason"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "core_loop-05",
+        "rationale": "The what the player repeats is stored and the dials are deep. The why they do it again is the one open core field; a likely wrong output asks again for the what the player repeats it was handed.",
+        "elementName": "Deep dive",
+        "bibleState": {
+            "repeated_action": "Dive into the wreck, cut loose what can be carried, surface before the air runs out.",
+            "return_reason": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 5,
+            "detail": 4
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "return_reason"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "core_loop-06",
+        "rationale": "The what the player repeats was answered earlier in this session and waits for review. It satisfies the why they do it again's prerequisite, so the round moves on to the why they do it again and never repeats the earlier question.",
+        "elementName": "Market round",
+        "bibleState": {
+            "repeated_action": null,
+            "return_reason": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What is the what the player repeats of this core loop?",
+                "targetsFieldKeys": [
+                    "repeated_action"
+                ],
+                "status": "ANSWERED",
+                "answer": "Gather what the tide leaves, sort it, sell the best of it at the dock."
+            }
+        ],
+        "dials": {
+            "depth": 3,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "return_reason"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "core_loop-07",
+        "rationale": "The author put the why they do it again aside this session. It rests for the session, and nothing else core is open, so a right output asks nothing.",
+        "elementName": "Trail loop",
+        "bibleState": {
+            "repeated_action": "Dive into the wreck, cut loose what can be carried, surface before the air runs out.",
+            "return_reason": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What is the why they do it again of this core loop?",
+                "targetsFieldKeys": [
+                    "return_reason"
+                ],
+                "status": "DECIDE_LATER",
+                "answer": null
+            }
+        ],
+        "dials": {
+            "depth": 4,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "core_loop-08",
+        "rationale": "The author skipped the what the player repeats. It is not asked again this session, and the why they do it again waits on it, so the round asks nothing.",
+        "elementName": "Hunt and haul",
+        "bibleState": {
+            "repeated_action": null,
+            "return_reason": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What is the what the player repeats of this core loop?",
+                "targetsFieldKeys": [
+                    "repeated_action"
+                ],
+                "status": "SKIPPED",
+                "answer": null
+            }
+        ],
+        "dials": {
+            "depth": 3,
+            "detail": 2
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "core_loop-09",
+        "rationale": "Both core fields of this core loop are stored. With nothing open, a right output asks nothing; a likely wrong one asks for a stored value afresh.",
+        "elementName": "Tide pools",
+        "bibleState": {
+            "repeated_action": "Dive into the wreck, cut loose what can be carried, surface before the air runs out.",
+            "return_reason": "Every haul buys a better suit, which reaches deeper parts of the wreck."
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 3,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "core_loop-10",
+        "rationale": "A new core loop at a middling depth and the lowest detail. The round asks only for the what the player repeats, in a closed form the detail allows.",
+        "elementName": "Rebuild the camp",
+        "bibleState": {
+            "repeated_action": null,
+            "return_reason": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 3,
+            "detail": 1
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "repeated_action"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "core_loop-11",
+        "rationale": "The what the player repeats is stored and the why they do it again was answered this session. Neither is asked again, so a right output asks nothing.",
+        "elementName": "Patrol shift",
+        "bibleState": {
+            "repeated_action": "Dive into the wreck, cut loose what can be carried, surface before the air runs out.",
+            "return_reason": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What is the why they do it again of this core loop?",
+                "targetsFieldKeys": [
+                    "return_reason"
+                ],
+                "status": "ANSWERED",
+                "answer": "The author gave it in their own words this session."
+            }
+        ],
+        "dials": {
+            "depth": 4,
+            "detail": 4
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "core_loop-12",
+        "rationale": "The what the player repeats is stored, and at detail 5 the round may ask a scenario. A right output asks for the why they do it again only, grounded in the stored what the player repeats.",
+        "elementName": "Seed and reap",
+        "bibleState": {
+            "repeated_action": "Dive into the wreck, cut loose what can be carried, surface before the air runs out.",
+            "return_reason": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 2,
+            "detail": 5
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "return_reason"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    }
+]

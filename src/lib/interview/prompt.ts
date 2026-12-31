@@ -40,7 +40,7 @@ import type { FieldDef } from '@/lib/bible/template-schema';
 import type { BibleKind } from '@/lib/bible/kinds';
 import { UNIT_WORDS } from '@/lib/bible/units';
 import { definePrompt, type AuthorDataBlock, type PromptTemplate } from '@/lib/ai/prompt';
-import { asksOpenOnly, GeneratedQuestionsSchema, OPTION_MAX, QUESTION_TEXT_MAX, SCALE_LABEL_MAX } from './candidates';
+import { asksOpenOnly, isPlayerText, GeneratedQuestionsSchema, OPTION_MAX, QUESTION_TEXT_MAX, SCALE_LABEL_MAX } from './candidates';
 import { DEPTH, DETAIL, DIAL_MAX, DIAL_MIN, PAIR_TARGETS_FROM_DETAIL, type Dials } from './dials';
 import type { GenerationRequest } from './generator';
 import type { CraftPack, PersonaPack } from './packs';
@@ -249,7 +249,7 @@ function fieldView(f: FieldDef): Record<string, unknown> {
 }
 
 /**
- * What each allowed target that holds a figure or a condition takes (12.3), as data: a figure's unit and bounds, and that
+ * What each allowed target that holds a figure or a condition (12.3), or words a player reads (12.5), takes, as data: a figure's unit and bounds, and that
  * only an OPEN question is kept (`validateCandidate` drops any other). Absent when there is none, so a book's call is
  * byte for byte what it was, and `QUESTION_PROMPT` says nothing of either type.
  */
@@ -258,7 +258,15 @@ function openTargets(fields: readonly FieldDef[], assigned: readonly string[]): 
     if (typed.length === 0) return {};
     return {
         open_only: Object.fromEntries(
-            typed.map((f) => [f.key, f.type === 'number' ? { takes: 'number', unit: UNIT_WORDS[f.unit].label, min: f.min, max: f.max, decimals: f.decimals, kind: 'OPEN' } : { takes: f.type, kind: 'OPEN' }]),
+            typed.map((f) => [
+                f.key,
+                f.type === 'number'
+                    ? { takes: 'number', unit: UNIT_WORDS[f.unit].label, min: f.min, max: f.max, decimals: f.decimals, kind: 'OPEN' }
+                    : // 12.5 (D75): words a player reads are the author's exact words; no suggestion is ever kept for one.
+                      isPlayerText(f)
+                      ? { takes: 'player_text', kind: 'OPEN', recommendation: 'none' }
+                      : { takes: f.type, kind: 'OPEN' },
+            ]),
         ),
     };
 }

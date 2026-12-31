@@ -15,6 +15,7 @@ import type { StopReason } from '@/lib/interview/vocabulary';
 import { planStopLimit } from '@/lib/interview/stop';
 import { usePlanRefusalMessage } from '@/components/billing/plan-refusal-message';
 import { isModelRefusal } from '@/lib/model-refusal';
+import { usePersonaText } from '@/components/interview/persona-names';
 
 /**
  * Every stop reason, worded. Keyed on the closed `StopReason` list, so a
@@ -132,7 +133,7 @@ export function refusedPackNames(details: unknown): string[] {
  */
 export function useInterviewErrorMessage(kindLabels?: Partial<Record<BibleKind, string>>): (reason: string | null, status?: number, details?: unknown) => string {
     const t = useTranslations('interview.errors');
-    const tPersona = useTranslations('interview.personas');
+    const personaText = usePersonaText();
     const tAi = useTranslations('ai');
     const plan = usePlanRefusalMessage();
     return useCallback(
@@ -145,7 +146,7 @@ export function useInterviewErrorMessage(kindLabels?: Partial<Record<BibleKind, 
                     .map((name) => {
                         const pack = packOfName(name);
                         if (!pack) return null;
-                        if (pack.group === 'persona') return t('packPersona', { name: tPersona(`${pack.key}.name`) });
+                        if (pack.group === 'persona') return t('packPersona', { name: personaText(pack.key, 'name') });
                         if (pack.group === 'relations') return t('packRelations');
                         const kind = kindLabels?.[pack.kind];
                         return kind ? t('packCraft', { kind }) : null;
@@ -159,6 +160,6 @@ export function useInterviewErrorMessage(kindLabels?: Partial<Record<BibleKind, 
             if (status === 503) return t('AI_UNAVAILABLE');
             return t('generic');
         },
-        [t, tPersona, tAi, kindLabels, plan],
+        [t, personaText, tAi, kindLabels, plan],
     );
 }

@@ -59,10 +59,11 @@ import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/type
 import { INTERVIEWABLE_KINDS, interviewableKindsFor, isInterviewableKind, mediumOf, type BibleKind } from '@/lib/bible/kinds';
 import { resolveDials } from '@/lib/interview/dial-settings';
 import { QUESTION_GENERATORS, isPanelPersona } from '@/lib/interview/vocabulary';
+import { assertPersonasInMedium } from './interview-personas';
 import { DEFAULT_SESSION_LENGTH, lengthColumns, tokenBudgetFor, type SessionLength } from '@/lib/interview/session-length';
 import { generatorsOn } from '@/lib/interview/dial-settings';
-import { getPacks } from '@/lib/interview/packs';
-import { PacksNotMountableError, packNamesFor, pinForRow, pinsFor } from '@/lib/interview/pack-mount';
+import { GAME_RELATIONS_PACK_NAME, getPacks, RELATIONS_PACK_NAME } from '@/lib/interview/packs';
+import { PacksNotMountableError, packNamesFor, pinForRow, pinsFor, relationPackOptions } from '@/lib/interview/pack-mount';
 import { readElementsUnderCap, requireBook, requireElement } from './bible-common';
 import { assertInterviewable, kindNotInterviewable, resolveBetweenSlot, resolveSceneScope, resolveSelection, SLOT_KIND, type BetweenSlot, type SelectionScope } from './interview-scope';
 import { BibleRelationRepository } from '@/app-layer/repositories/bible.repository';
@@ -146,7 +147,7 @@ function packContextOf(deps: InterviewDeps): PackContext {
 /** The packs a request to start names by itself, before its book is read: of a book's kinds, every one that can be asked about. */
 function packsNamedBy({ scope, kind, personaKeys }: ReturnType<typeof InterviewStartInput.parse>): string[] {
     const kinds = scope === 'BOOK' ? [...INTERVIEWABLE_KINDS] : scope === 'KIND' && kind ? [kind] : [];
-    return packNamesFor(kinds, personaKeys ?? [], { relations: scope === 'BOOK' || scope === 'KIND', scene: scope === 'SCENE' });
+    return packNamesFor(kinds, personaKeys ?? [], { relations: scope === 'BOOK' || scope === 'KIND', gameRelations: scope === 'BOOK' || scope === 'KIND', scene: scope === 'SCENE' });
 }
 
 /**
@@ -172,6 +173,8 @@ export async function startInterview(ctx: WorkspaceRequestContext, bookId: strin
 
     const started = await runInWorkspaceContext(ctx, async (db) => {
         const book = await requireWritableBook(db, ctx, bookId);
+        const medium = mediumOf(book.medium);
+        assertPersonasInMedium(medium, parsed.personaKeys);
         let kinds: BibleKind[];
         let selection: SelectionScope | null = null;
         let slot: BetweenSlot | null = null;
@@ -207,7 +210,8 @@ export async function startInterview(ctx: WorkspaceRequestContext, bookId: strin
             kinds = parsed.scope === 'KIND' ? [parsed.kind!] : [...interviewableKindsFor(mediumOf(book.medium))];
         }
         // A grill on what changed asks at the deepest level, so the stale fields can be challenged (`interview-rounds.ts`).
-        const resolved = resolveDials({ session: parsed.staleFlagId ? { ...parsed, depth: 5 } : parsed, ...(await defaultLayersFor(db, ctx, bookId)) });
+        // 12.5: a voice a default layer holds that this project's medium does not have is dropped, never refused.
+        const resolved = resolveDials({ session: parsed.staleFlagId ? { ...parsed, depth: 5 } : parsed, ...(await defaultLayersFor(db, ctx, bookId)) }, medium);
         // Phase 5.3: a scene session asks about the card's fields only: the frontier is its one generator (the ladder, the
         // relations, the sources and continuity are about the bible).
         const settings = parsed.scope === 'SCENE' ? { ...resolved.settings, generatorsOff: QUESTION_GENERATORS.filter((g) => g !== 'FRONTIER') } : resolved.settings;
@@ -215,11 +219,14 @@ export async function startInterview(ctx: WorkspaceRequestContext, bookId: strin
         // A selection with a relation in it is questioned with the relations pack too (Phase 3.3). Phase 4.4 (D30): so is
         // a KIND or BOOK session with the relations generator on, whose relations between two of its elements are
         // subjects too — when the pack mounts here; when it does not, the session starts without those subjects.
-        let relations = (selection?.relationIds.length ?? 0) > 0;
-        if (!relations && (parsed.scope === 'KIND' || parsed.scope === 'BOOK') && generatorsOn(settings.generatorsOff).has('RELATIONS')) {
-            relations = (await packContext.mounts(['relations'])).get('relations')?.ok === true;
+        // 12.5: each relation pack by the links it questions (a game's own link, the game's pack); a whole game, both when they mount.
+        let relationPacks = relationPackOptions(selection?.links ?? []);
+        if ((parsed.scope === 'KIND' || parsed.scope === 'BOOK') && generatorsOn(settings.generatorsOff).has('RELATIONS')) {
+            const wanted = medium === 'GAME' ? [RELATIONS_PACK_NAME, GAME_RELATIONS_PACK_NAME] : [RELATIONS_PACK_NAME];
+            const mounted = await packContext.mounts(wanted);
+            relationPacks = { relations: mounted.get(RELATIONS_PACK_NAME)?.ok === true, gameRelations: medium === 'GAME' && mounted.get(GAME_RELATIONS_PACK_NAME)?.ok === true };
         }
-        const names = packNamesFor(kinds, settings.personaKeys, { relations, scene: parsed.scope === 'SCENE' });
+        const names = packNamesFor(kinds, settings.personaKeys, { ...relationPacks, scene: parsed.scope === 'SCENE' });
         const pinned = pinsFor(names, await packContext.mounts(names));
         if (!pinned.ok) throw new PacksNotMountableError(pinned.refusals);
         const { depth, detail, personaKeys } = settings;

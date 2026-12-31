@@ -1404,6 +1404,19 @@ src/lib/ai/pricing.ts        → the 1-hour cache write (cacheWrite1h) priced fr
                                name (no tier moves without a record), ZDR_ELIGIBLE false for a model that requires retention
 ```
 
+Phase 12.5, first pull request (a game's craft packs, its relations pack and its four voices; D74, D75) added:
+
+```
+src/lib/interview/packs/game/ → craft/<kind>/ (the eleven, 12 cases each), relations/ (`game-relations`: exactly the four keys of
+                               relationFieldKeysFor('GAME')), personas/<game-*>/ (four voices, each its own situations.json); STRUCTURAL records
+src/lib/interview/packs.ts   → per-pack fixed bullets (a game's: no words a player reads), open-only keys (a non-OPEN example on one is refused),
+                               relationPackNameOf (a link between two game kinds → game-relations, else relations), isGamePackFile
+src/lib/interview/vocabulary.ts, game-personas.ts → GAME_PERSONA_KEYS, personasFor(medium); prisma/migrations/20261231190000_game_personas
+src/app-layer/usecases/interview-personas.ts → assertPersonasInMedium (400 PERSONA_NOT_FOR_MEDIUM); resolveDials(layers, medium) drops the rest
+src/lib/interview/pack-mount.ts → judgedPackNames: a game's packs are judged at start and by the launch once GAME_RELEASED
+src/components/interview/persona-names.ts → usePersonaText: a voice's words from game.personas or interview.personas
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -4868,8 +4881,20 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   answers for a BOOK unless the medium is named. `playerText` is on `shown_name` and `shown_text` alone (D75). NOT FOR
   GAMES YET: the stress test, the gap hunt and a brief naming a game's own entry are refused 409 `NOT_FOR_GAMES_YET`
   before the plan, a price, a charge or a row; 12.10 judges each and takes its refusal away, never sooner. A game kind is
-  also left out of what the question, reconcile and research calls are shown (a story entry's links, the lists of
-  names), until 12.5 and 12.10. A page offers no interview about a kind with no pack (`isInterviewableKind`).
+  also left out of what the reconcile and research calls are shown (a story entry's links, the lists of names), until
+  12.5's second part and 12.10; the question call is shown it since 12.5a, its kinds being interviewable. A page offers
+  no interview about a kind with no pack (`isInterviewableKind`).
+- **A game's packs and voices (Phase 12.5a; D74, D75).** A game's packs live under `packs/game/` and never edit
+  `QUESTION_PROMPT`, `RECONCILE_PROMPT` or the story's packs and sets (`book-unchanged.test.ts`). A link between two of a
+  game's kinds is asked with `game-relations`, anything else with `relations` (`relationPackNameOf`, the one reading).
+  A `playerText` field is OPEN only and never carries a suggestion (strip `PLAYER_TEXT`): a model may ask for the
+  author's words, never offer any (D75). Voices are `personasFor(medium)`; a request or a project's defaults naming the
+  other medium's is 400 `PERSONA_NOT_FOR_MEDIUM`, the workspace's defaults hold a book's alone, and `resolveDials`
+  drops an inherited voice the medium lacks. A game's records are structural until the owner's paid round, so a hosted
+  server refuses its interviews `PACKS_NOT_MOUNTABLE`; `packs:evaluate`'s "all" and the launch's records gate leave
+  them out while games are dark (`isGamePackFile`, `judgedPackNames`). UNTIL RECONCILE IS EVALUATED OVER A GAME'S
+  KINDS, a round about a game's own entry or link ends REFUSED `RECONCILE_NOT_EVALUATED`
+  (`GAME_RECONCILE_NOT_EVALUATED`) with no call; take that away only with its record.
 - **The game maps (Phase 12.6; D74).** Which maps a project has is `mapsForMedium` and nothing else: another medium's map is
   a 404 to read and `MAP_NOT_IN_MEDIUM` to save. All four are free, and none is ordered. WHAT A WAY NEEDS IS THE BIBLE'S,
   NEVER THE MAP'S: an edge's `needs`, `amount` and `broken` are read beside the rows and shown by `showEdges` as a remote

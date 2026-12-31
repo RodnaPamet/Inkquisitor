@@ -39,7 +39,9 @@ import {
     type DialSource,
 } from '@/lib/interview/dial-settings';
 import { isDial } from '@/lib/interview/dials';
-import { QUESTION_GENERATORS } from '@/lib/interview/vocabulary';
+import { QUESTION_GENERATORS, personasFor, type PersonaKey } from '@/lib/interview/vocabulary';
+import { mediumOf, type ProjectMedium } from '@/lib/bible/kinds';
+import { assertPersonasInMedium } from './interview-personas';
 import { requireBook } from './bible-common';
 import { requireWritableBook } from './book-writability';
 
@@ -55,6 +57,11 @@ export interface DefaultsView {
     sources: Record<DialKey, DialSource>;
     /** What the effective dials do: the prompts and budgets they move. */
     effects: DialEffects;
+    /**
+     * 12.5: the voices this layer's project may be questioned by (`personasFor`): a game's for a game, a book's for a book
+     * and for the workspace's own layer, which keeps the book's voices.
+     */
+    personasOffered: PersonaKey[];
 }
 
 const EMPTY_LAYER: DefaultsLayerView = { depth: null, detail: null, personaKeys: null, offerRecommended: null, preferChoice: null, generatorsOff: null };
@@ -87,9 +94,9 @@ function setKeys(layer: DefaultsLayerView): DialKey[] {
     return DIAL_KEYS.filter((k) => layer[k] !== null);
 }
 
-function viewOf(stored: DefaultsLayerView, layers: { book?: DialLayer | null; workspace?: DialLayer | null }): DefaultsView {
-    const { settings, sources } = resolveDials(layers);
-    return { stored, effective: settings, sources, effects: dialEffects(settings) };
+function viewOf(stored: DefaultsLayerView, layers: { book?: DialLayer | null; workspace?: DialLayer | null }, medium: ProjectMedium): DefaultsView {
+    const { settings, sources } = resolveDials(layers, medium);
+    return { stored, effective: settings, sources, effects: dialEffects(settings), personasOffered: [...personasFor(medium)] };
 }
 
 /** The book's and the workspace's layers, for resolving a session's dials, in the caller's transaction. */
@@ -105,7 +112,7 @@ export async function getWorkspaceInterviewDefaults(ctx: WorkspaceRequestContext
     await assertPermission(ctx, 'workspace.shared');
     return runInWorkspaceContext(ctx, async (db) => {
         const stored = layerOf(await InterviewDefaultsRepository.findForWorkspace(db, ctx.workspaceId));
-        return viewOf(stored, { workspace: stored });
+        return viewOf(stored, { workspace: stored }, 'BOOK');
     });
 }
 
@@ -114,6 +121,8 @@ export async function setWorkspaceInterviewDefaults(ctx: WorkspaceRequestContext
     // Phase 7.3 (D46): the workspace's defaults reach every book: a collaborator does not set them.
     await assertPermission(ctx, 'workspace.shared');
     const parsed = InterviewDefaultsInput.parse(input ?? {});
+    // 12.5: the workspace's defaults keep the book's voices; a game's are set on the game itself.
+    assertPersonasInMedium('BOOK', parsed.personaKeys);
     return runInWorkspaceContext(ctx, async (db) => {
         const stored = layerOf(await InterviewDefaultsRepository.upsertForWorkspace(db, ctx.workspaceId, writeOf(parsed)));
         await logEvent(
@@ -121,16 +130,16 @@ export async function setWorkspaceInterviewDefaults(ctx: WorkspaceRequestContext
             { action: 'INTERVIEW_DEFAULTS_UPDATED', entityType: 'WorkspaceInterviewDefaults', entityId: ctx.workspaceId, details: { layer: 'WORKSPACE', set: setKeys(stored) } },
             { db },
         );
-        return viewOf(stored, { workspace: stored });
+        return viewOf(stored, { workspace: stored }, 'BOOK');
     });
 }
 
 export async function getBookInterviewDefaults(ctx: WorkspaceRequestContext, bookId: string): Promise<DefaultsView> {
     await assertPermission(ctx, 'bible.view');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        const book = await requireBook(db, ctx, bookId);
         const layers = await defaultLayersFor(db, ctx, bookId);
-        return viewOf(layers.book, layers);
+        return viewOf(layers.book, layers, mediumOf(book.medium));
     });
 }
 
@@ -138,7 +147,8 @@ export async function setBookInterviewDefaults(ctx: WorkspaceRequestContext, boo
     await assertPermission(ctx, 'bible.edit');
     const parsed = InterviewDefaultsInput.parse(input ?? {});
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireWritableBook(db, ctx, bookId);
+        const medium = mediumOf((await requireWritableBook(db, ctx, bookId)).medium);
+        assertPersonasInMedium(medium, parsed.personaKeys);
         const book = layerOf(await InterviewDefaultsRepository.upsertForBook(db, ctx.workspaceId, bookId, writeOf(parsed)));
         const workspace = layerOf(await InterviewDefaultsRepository.findForWorkspace(db, ctx.workspaceId));
         await logEvent(
@@ -146,6 +156,6 @@ export async function setBookInterviewDefaults(ctx: WorkspaceRequestContext, boo
             { action: 'INTERVIEW_DEFAULTS_UPDATED', entityType: 'BookInterviewDefaults', entityId: bookId, details: { layer: 'BOOK', bookId, set: setKeys(book) } },
             { db },
         );
-        return viewOf(book, { book, workspace });
+        return viewOf(book, { book, workspace }, medium);
     });
 }

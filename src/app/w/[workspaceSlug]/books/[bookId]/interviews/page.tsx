@@ -29,7 +29,7 @@ export default async function InterviewsPage({ params }: { params: Promise<{ wor
                 'billing',
                 'interview.errors',
                 'interview.list',
-                'interview.personas',
+                'game.personas', 'interview.personas',
                 'interview.scope',
                 'interview.status',
                 'interview.stop',

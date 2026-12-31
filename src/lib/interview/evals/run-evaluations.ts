@@ -88,7 +88,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spendPeriod } from '@/lib/ai/call-record';
 import { GenerationStop, type QuestionGenerator } from '../generator';
-import { PACK_RECORD_FILE, type PackRegistry } from '../packs';
+import { isGamePackFile, PACK_RECORD_FILE, type PackRegistry } from '../packs';
 import { checkPackRecord, evalCasesOf, evaluatePack, type CaseGrade, type RecordKind } from '../pack-evaluation';
 import { judgeItemsOfPackRecord, judgeReport, type Judge, type JudgeReport } from '@/lib/evals/judge';
 import { loadCoverageEval, runCoverageEvaluation, type CoverageReport } from './coverage';
@@ -232,10 +232,14 @@ function patternsBeside(args: EvalArgs): string[] {
     return beside.filter(([on]) => on).map(([, name]) => name);
 }
 
-/** The packs a run covers, refusing a name the registry does not hold. */
+/**
+ * The packs a run covers, refusing a name the registry does not hold. "All" is a book's packs, as it always was (12.5a):
+ * a game's sixteen are evaluated only when named (`--packs`), so a run of the book's packs costs what it did, and the
+ * game's round stays the owner's to approve on its own (Q21).
+ */
 export function selectedPacks(registry: PackRegistry, packs: EvalArgs['packs']): string[] {
     const all = Object.keys(registry.files);
-    if (packs === 'all') return all;
+    if (packs === 'all') return all.filter((name) => !isGamePackFile(registry.files[name]));
     const unknown = packs.filter((p) => !all.includes(p));
     if (unknown.length > 0) throw new Error(`no pack named ${unknown.join(', ')}`);
     return packs;

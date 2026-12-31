@@ -28,7 +28,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { GATE_REPORTS } from '../src/lib/evals/record-gate-reports';
 import { getPacks } from '../src/lib/interview/packs';
-import { packMounts } from '../src/lib/interview/pack-mount';
+import { judgedPackNames, packMounts } from '../src/lib/interview/pack-mount';
 import { repoAndRecordStanding, runChecklist } from '../src/lib/launch/checklist';
 import { utcToday } from '../src/lib/launch/dates';
 import { ENV_FORMAT_TEXT, EnvFileFormatError, envPathRefusal, parseEnvText } from '../src/lib/launch/env-file';
@@ -121,7 +121,8 @@ async function main(): Promise<void> {
     const repo = await gatherRepoFacts({
         repoRoot: REPO_ROOT,
         gateReports: GATE_REPORTS,
-        packVerdicts: async (mode) => [...(await packMounts(getPacks(), mode)).entries()].map(([name, v]) => (v.ok ? { name, ok: true } : { name, ok: false, reason: v.reason })),
+        // 12.5a: a game's packs are judged once games are released (`judgedPackNames`).
+        packVerdicts: async (mode) => [...(await packMounts(getPacks(), mode, judgedPackNames(getPacks()))).entries()].map(([name, v]) => (v.ok ? { name, ok: true } : { name, ok: false, reason: v.reason })),
     });
     const { results, ready } = runChecklist({ today, env, repo, record: parsed, repoPathCommitted: repoPathCommittedAt(REPO_ROOT) });
     const lines = reportLines(

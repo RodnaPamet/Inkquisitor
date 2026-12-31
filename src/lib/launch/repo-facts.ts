@@ -122,6 +122,8 @@ export const GAME_REVIEWED_PATHS: readonly string[] = [
     'messages/game/en.json',
     'src/lib/bible/templates/game',
     'src/lib/interview/packs/game',
+    // 12.5: the names of a game's four voices.
+    'src/lib/interview/game-personas.ts',
     'src/lib/game/readiness',
     'src/lib/game/document/headings.ts',
     'src/lib/game/ink/wording.ts',

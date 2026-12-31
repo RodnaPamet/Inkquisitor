@@ -41,7 +41,8 @@ import {
 } from './dials';
 import { ladderDepthFor } from './generators/ladder-depth';
 import { DEFAULT_SESSION_LENGTH, tokenBudgetFor, type SessionLength } from './session-length';
-import { PERSONA_KEYS, QUESTION_GENERATORS, isPersonaKey, isQuestionGenerator, type PersonaKey, type QuestionGeneratorKey, type QuestionKind } from './vocabulary';
+import { PERSONA_KEYS, QUESTION_GENERATORS, isPersonaKey, isQuestionGenerator, personaInMedium, type PersonaKey, type QuestionGeneratorKey, type QuestionKind } from './vocabulary';
+import type { ProjectMedium } from '@/lib/bible/kinds';
 
 /** At most this many personas question one session (design 8.3: one generation call each per round). */
 export const PERSONAS_PER_SESSION_MAX = 3;
@@ -123,8 +124,12 @@ export function isDialValue<K extends DialKey>(key: K, value: unknown): value is
  * Resolve the dials a session runs with: session > book > workspace > code
  * default, dial by dial. A value a layer holds that is not acceptable (a row
  * written before a rule tightened) is passed over, never used. Pure.
+ *
+ * With a `medium` (12.5), a voice a default layer holds that a project of that medium does not have (`personasFor`) is
+ * dropped from it, the rest of the list kept: a workspace's book voices must never stop a game from starting. The
+ * session's own list is the caller's to refuse (400), since the author chose it.
  */
-export function resolveDials(layers: { session?: DialLayer | null; book?: DialLayer | null; workspace?: DialLayer | null }): ResolvedDials {
+export function resolveDials(layers: { session?: DialLayer | null; book?: DialLayer | null; workspace?: DialLayer | null }, medium?: ProjectMedium): ResolvedDials {
     const order: Array<[DialSource, DialLayer | null | undefined]> = [
         ['session', layers.session],
         ['book', layers.book],
@@ -135,8 +140,9 @@ export function resolveDials(layers: { session?: DialLayer | null; book?: DialLa
     for (const key of DIAL_KEYS) {
         sources[key] = 'code';
         for (const [source, layer] of order) {
-            const value = layer?.[key];
+            let value = layer?.[key];
             if (value === undefined || value === null || !isDialValue(key, value)) continue;
+            if (key === 'personaKeys' && medium !== undefined && source !== 'session') value = (value as PersonaKey[]).filter((k) => personaInMedium(medium, k));
             (settings as unknown as Record<DialKey, unknown>)[key] =
                 key === 'personaKeys' ? [...(value as PersonaKey[])] : key === 'generatorsOff' ? QUESTION_GENERATORS.filter((g) => (value as string[]).includes(g)) : value;
             sources[key] = source;

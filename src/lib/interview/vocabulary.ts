@@ -5,6 +5,7 @@
  * (section 1.10). `tests/unit/interview/vocabulary.test.ts` holds each list
  * equal to its enum.
  */
+import type { ProjectMedium } from '@/lib/bible/kinds';
 
 /** Phase 3.3 adds SELECTION ("Grill this" on a map) and BETWEEN ("What happens between these?"). */
 export const INTERVIEW_SCOPES = ['ELEMENT', 'KIND', 'BOOK', 'SELECTION', 'BETWEEN', 'SCENE'] as const;
@@ -95,8 +96,33 @@ export const PERSONA_KEYS = [
     'panel-target-reader',
     'panel-ruthless-editor',
     'panel-genre-specialist',
+    // 12.5 (D74): a game's own four voices, offered to a game alone (`personasFor`).
+    'game-player',
+    'game-systems-designer',
+    'game-producer',
+    'game-playtester',
 ] as const;
 export type PersonaKey = (typeof PERSONA_KEYS)[number];
+
+/** 12.5: the voices that question a game: what it feels like, what feeds what, what can be cut, where it breaks. */
+export const GAME_PERSONA_KEYS = ['game-player', 'game-systems-designer', 'game-producer', 'game-playtester'] as const satisfies readonly PersonaKey[];
+
+export function isGamePersona(key: string): boolean {
+    return (GAME_PERSONA_KEYS as readonly string[]).includes(key);
+}
+
+/**
+ * The voices a project of this medium may be questioned by (12.5): a book exactly the nine it always had (the panel's
+ * through its preset alone), a game its own four with the Socratic voice, which asks about any entry. A key of the other
+ * medium, in a request or a project's defaults, is refused; one inherited from a layer that predates it is dropped.
+ */
+export function personasFor(medium: ProjectMedium): readonly PersonaKey[] {
+    return medium === 'GAME' ? PERSONA_KEYS.filter((k) => k === 'socratic' || isGamePersona(k)) : PERSONA_KEYS.filter((k) => !isGamePersona(k));
+}
+
+export function personaInMedium(medium: ProjectMedium, key: string): boolean {
+    return (personasFor(medium) as readonly string[]).includes(key);
+}
 
 /** The book-level panel (Phase 4.3, D29): Target Reader, Ruthless Editor and Genre Specialist, in that order. */
 export const PANEL_PERSONA_KEYS = ['panel-target-reader', 'panel-ruthless-editor', 'panel-genre-specialist'] as const satisfies readonly PersonaKey[];

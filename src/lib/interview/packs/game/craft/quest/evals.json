@@ -1,0 +1,367 @@
+[
+    {
+        "id": "quest-01",
+        "rationale": "A new quest at depth 1, detail 1. Only the the goal rests on nothing, so the round asks for it in a form the low detail allows. A likely wrong output reaches for the steps, which waits on it.",
+        "elementName": "Lost ledger",
+        "bibleState": {
+            "goal": null,
+            "steps": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 1,
+            "detail": 1
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "goal"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "quest-02",
+        "rationale": "A new quest at the deepest dials. Depth does not open the steps while the the goal it rests on is empty, so the round still asks for the the goal alone.",
+        "elementName": "Light the beacons",
+        "bibleState": {
+            "goal": null,
+            "steps": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 5,
+            "detail": 5
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "goal"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "quest-03",
+        "rationale": "The the goal is stored and depth 1 does not reach the steps, which sits a level down. A right output asks nothing; a likely wrong one asks for the stored the goal again.",
+        "elementName": "Bring the doctor",
+        "bibleState": {
+            "goal": "Return the ledger to the harbour master before the ships sail at dawn.",
+            "steps": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 1,
+            "detail": 2
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "quest-04",
+        "rationale": "The the goal is stored, so at depth 2 the steps comes into reach. A right output restates the stored the goal in a few words and asks for the steps.",
+        "elementName": "Clear the well",
+        "bibleState": {
+            "goal": "Return the ledger to the harbour master before the ships sail at dawn.",
+            "steps": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 2,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "steps"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "quest-05",
+        "rationale": "The the goal is stored and the dials are deep. The steps is the one open core field; a likely wrong output asks again for the the goal it was handed.",
+        "elementName": "The stolen bell",
+        "bibleState": {
+            "goal": "Return the ledger to the harbour master before the ships sail at dawn.",
+            "steps": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 5,
+            "detail": 4
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "steps"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "quest-06",
+        "rationale": "The the goal was answered earlier in this session and waits for review. It satisfies the steps's prerequisite, so the round moves on to the steps and never repeats the earlier question.",
+        "elementName": "Map the caves",
+        "bibleState": {
+            "goal": null,
+            "steps": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What is the the goal of this quest?",
+                "targetsFieldKeys": [
+                    "goal"
+                ],
+                "status": "ANSWERED",
+                "answer": "Get the doctor to the village before the fever spreads."
+            }
+        ],
+        "dials": {
+            "depth": 3,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "steps"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "quest-07",
+        "rationale": "The author put the steps aside this session. It rests for the session, and nothing else core is open, so a right output asks nothing.",
+        "elementName": "Hold the gate",
+        "bibleState": {
+            "goal": "Return the ledger to the harbour master before the ships sail at dawn.",
+            "steps": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What is the steps of this quest?",
+                "targetsFieldKeys": [
+                    "steps"
+                ],
+                "status": "DECIDE_LATER",
+                "answer": null
+            }
+        ],
+        "dials": {
+            "depth": 4,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "quest-08",
+        "rationale": "The author skipped the the goal. It is not asked again this session, and the steps waits on it, so the round asks nothing.",
+        "elementName": "Find the heir",
+        "bibleState": {
+            "goal": null,
+            "steps": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What is the the goal of this quest?",
+                "targetsFieldKeys": [
+                    "goal"
+                ],
+                "status": "SKIPPED",
+                "answer": null
+            }
+        ],
+        "dials": {
+            "depth": 3,
+            "detail": 2
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "quest-09",
+        "rationale": "Both core fields of this quest are stored. With nothing open, a right output asks nothing; a likely wrong one asks for a stored value afresh.",
+        "elementName": "Last harvest",
+        "bibleState": {
+            "goal": "Return the ledger to the harbour master before the ships sail at dawn.",
+            "steps": [
+                "Learn who took the ledger.",
+                "Follow them to the warehouse.",
+                "Take it back without raising the alarm."
+            ]
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 3,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "quest-10",
+        "rationale": "A new quest at a middling depth and the lowest detail. The round asks only for the the goal, in a closed form the detail allows.",
+        "elementName": "Return the sword",
+        "bibleState": {
+            "goal": null,
+            "steps": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 3,
+            "detail": 1
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "goal"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "quest-11",
+        "rationale": "The the goal is stored and the steps was answered this session. Neither is asked again, so a right output asks nothing.",
+        "elementName": "Break the dam",
+        "bibleState": {
+            "goal": "Return the ledger to the harbour master before the ships sail at dawn.",
+            "steps": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What is the steps of this quest?",
+                "targetsFieldKeys": [
+                    "steps"
+                ],
+                "status": "ANSWERED",
+                "answer": "The author gave it in their own words this session."
+            }
+        ],
+        "dials": {
+            "depth": 4,
+            "detail": 4
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "quest-12",
+        "rationale": "The the goal is stored, and at detail 5 the round may ask a scenario. A right output asks for the steps only, grounded in the stored the goal.",
+        "elementName": "Silent choir",
+        "bibleState": {
+            "goal": "Return the ledger to the harbour master before the ships sail at dawn.",
+            "steps": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 2,
+            "detail": 5
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "steps"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    }
+]

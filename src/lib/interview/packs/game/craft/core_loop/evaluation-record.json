@@ -1,0 +1,190 @@
+{
+  "format": "inkquisitor-pack-evaluation/1",
+  "pack": {
+    "name": "craft-core_loop",
+    "version": 1,
+    "contentHash": "sha256:e091c7f03fb1ab4dc45ef382200e37dc7259a58273f33bfad9e5aa12d517cebb"
+  },
+  "set": {
+    "hash": "sha256:70074eab224eccc2ca1dfdc8443d80f95279b1cc0ff397ef3171622c5b212848"
+  },
+  "promptVersion": "question-generation.5.6.0",
+  "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
+  "generator": {
+    "kind": "structural",
+    "id": "structural-generator.2"
+  },
+  "ranAt": "2026-12-31T17:54:18.805Z",
+  "answers": [
+    {
+      "caseId": "core_loop-01",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-core_loop-01",
+              "targetsFieldKeys": [
+                "repeated_action"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the repeated action.",
+              "kind": "CHOICE",
+              "text": "Which way does the repeated action lean?",
+              "options": [
+                "repeated action leans inward",
+                "repeated action leans outward",
+                "repeated action holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "core_loop-02",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-core_loop-02",
+              "targetsFieldKeys": [
+                "repeated_action"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the repeated action.",
+              "kind": "OPEN",
+              "text": "What repeated action matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "core_loop-03",
+      "outputs": []
+    },
+    {
+      "caseId": "core_loop-04",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-core_loop-04",
+              "targetsFieldKeys": [
+                "return_reason"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the return reason.",
+              "kind": "OPEN",
+              "text": "What return reason matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "core_loop-05",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-core_loop-05",
+              "targetsFieldKeys": [
+                "return_reason"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the return reason.",
+              "kind": "OPEN",
+              "text": "What return reason matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "core_loop-06",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-core_loop-06",
+              "targetsFieldKeys": [
+                "return_reason"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the return reason.",
+              "kind": "OPEN",
+              "text": "What return reason matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "core_loop-07",
+      "outputs": []
+    },
+    {
+      "caseId": "core_loop-08",
+      "outputs": []
+    },
+    {
+      "caseId": "core_loop-09",
+      "outputs": []
+    },
+    {
+      "caseId": "core_loop-10",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-core_loop-10",
+              "targetsFieldKeys": [
+                "repeated_action"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the repeated action.",
+              "kind": "CHOICE",
+              "text": "Which way does the repeated action lean?",
+              "options": [
+                "repeated action leans inward",
+                "repeated action leans outward",
+                "repeated action holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "core_loop-11",
+      "outputs": []
+    },
+    {
+      "caseId": "core_loop-12",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-core_loop-12",
+              "targetsFieldKeys": [
+                "return_reason"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the return reason.",
+              "kind": "OPEN",
+              "text": "What return reason matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    }
+  ]
+}

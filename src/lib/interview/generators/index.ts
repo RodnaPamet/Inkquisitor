@@ -199,7 +199,9 @@ function ladderCandidates(input: GeneratorInput): TargetCandidate[] {
     for (const subject of input.subjects) {
         if (subject.pending) continue;
         for (const field of subject.fields) {
-            if (!LADDER_FIELD_TYPES.has(field.type)) continue;
+            // 12.5 (D75): words a player reads are not deepened: a follow-up asks why and what it costs, and such a field
+            // holds only the author's own line, never an answer built on.
+            if (!LADDER_FIELD_TYPES.has(field.type) || (field.type === 'text' && field.playerText === true)) continue;
             const ref: FieldRef = { elementId: subject.elementId, fieldKey: field.key };
             if (!satisfied.has(refKey(ref))) continue;
             const level = levelOf.get(refKey(ref)) ?? 1;

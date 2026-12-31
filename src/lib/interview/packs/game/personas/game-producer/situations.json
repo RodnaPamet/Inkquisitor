@@ -1,0 +1,41 @@
+{
+  "S1": {
+    "kind": "ASSET",
+    "elementName": "Sentry model",
+    "bibleState": {
+      "purpose": "Shows the player from far off where the guards stand.",
+      "asset_type": null
+    },
+    "priorAnswers": [],
+    "dials": {
+      "depth": 2,
+      "detail": 2
+    }
+  },
+  "S2": {
+    "kind": "QUEST",
+    "elementName": "Bring the doctor",
+    "bibleState": {
+      "goal": "Get the doctor to the village before the fever spreads.",
+      "steps": null
+    },
+    "priorAnswers": [],
+    "dials": {
+      "depth": 3,
+      "detail": 4
+    }
+  },
+  "S3": {
+    "kind": "ENCOUNTER",
+    "elementName": "Bridge ambush",
+    "bibleState": {
+      "setup": null,
+      "win_state": null
+    },
+    "priorAnswers": [],
+    "dials": {
+      "depth": 2,
+      "detail": 1
+    }
+  }
+}

@@ -1,0 +1,190 @@
+{
+  "format": "inkquisitor-pack-evaluation/1",
+  "pack": {
+    "name": "craft-encounter",
+    "version": 1,
+    "contentHash": "sha256:79d0099a78368a8f7fff0f45e6325f5b09a9bfd1d235c1b7d049a49980a33b4b"
+  },
+  "set": {
+    "hash": "sha256:3d46dadea13ab5dea65295249ec6a33a1d8187748706cefed35d341a88cfadac"
+  },
+  "promptVersion": "question-generation.5.6.0",
+  "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
+  "generator": {
+    "kind": "structural",
+    "id": "structural-generator.2"
+  },
+  "ranAt": "2026-12-31T17:54:19.926Z",
+  "answers": [
+    {
+      "caseId": "encounter-01",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-encounter-01",
+              "targetsFieldKeys": [
+                "setup"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the setup.",
+              "kind": "CHOICE",
+              "text": "Which way does the setup lean?",
+              "options": [
+                "setup leans inward",
+                "setup leans outward",
+                "setup holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "encounter-02",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-encounter-02",
+              "targetsFieldKeys": [
+                "setup"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the setup.",
+              "kind": "OPEN",
+              "text": "What setup matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "encounter-03",
+      "outputs": []
+    },
+    {
+      "caseId": "encounter-04",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-encounter-04",
+              "targetsFieldKeys": [
+                "win_state"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the win state.",
+              "kind": "OPEN",
+              "text": "What win state matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "encounter-05",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-encounter-05",
+              "targetsFieldKeys": [
+                "win_state"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the win state.",
+              "kind": "OPEN",
+              "text": "What win state matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "encounter-06",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-encounter-06",
+              "targetsFieldKeys": [
+                "win_state"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the win state.",
+              "kind": "OPEN",
+              "text": "What win state matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "encounter-07",
+      "outputs": []
+    },
+    {
+      "caseId": "encounter-08",
+      "outputs": []
+    },
+    {
+      "caseId": "encounter-09",
+      "outputs": []
+    },
+    {
+      "caseId": "encounter-10",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-encounter-10",
+              "targetsFieldKeys": [
+                "setup"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the setup.",
+              "kind": "CHOICE",
+              "text": "Which way does the setup lean?",
+              "options": [
+                "setup leans inward",
+                "setup leans outward",
+                "setup holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "encounter-11",
+      "outputs": []
+    },
+    {
+      "caseId": "encounter-12",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-encounter-12",
+              "targetsFieldKeys": [
+                "win_state"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the win state.",
+              "kind": "OPEN",
+              "text": "What win state matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    }
+  ]
+}

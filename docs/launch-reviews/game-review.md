@@ -44,6 +44,7 @@ of these files are still to be written; the subphase that writes each is named:
 - `messages/game/en.json`: every string a game page shows (made in 12.1, added to by each later subphase with a page);
 - `src/lib/bible/templates/game`: the game kinds, their fields and their relations (12.4, 12.8);
 - `src/lib/interview/packs/game`: the interview guidance and its example questions (12.5, 12.8);
+- `src/lib/interview/game-personas.ts`: the names of a game's four interviewers (12.5);
 - `src/lib/game/readiness`: the labels of a game's own checklist (12.9);
 - `src/lib/game/document/headings.ts`: the headings of the design document (12.9);
 - `src/lib/game/ink/wording.ts`: the words of ours in a script exported as ink source, which are the blanks left to be

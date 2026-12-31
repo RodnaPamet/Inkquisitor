@@ -1,0 +1,363 @@
+[
+    {
+        "id": "item-01",
+        "rationale": "A new item at depth 1, detail 1. Only the what it does rests on nothing, so the round asks for it in a form the low detail allows. A likely wrong output reaches for the role, which waits on it.",
+        "elementName": "Brass key",
+        "bibleState": {
+            "use": null,
+            "item_role": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 1,
+            "detail": 1
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "use"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "item-02",
+        "rationale": "A new item at the deepest dials. Depth does not open the role while the what it does it rests on is empty, so the round still asks for the what it does alone.",
+        "elementName": "Rope",
+        "bibleState": {
+            "use": null,
+            "item_role": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 5,
+            "detail": 5
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "use"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "item-03",
+        "rationale": "The what it does is stored and depth 1 does not reach the role, which sits a level down. A right output asks nothing; a likely wrong one asks for the stored what it does again.",
+        "elementName": "Lantern",
+        "bibleState": {
+            "use": "Opens the old gate between the quarry and the town.",
+            "item_role": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 1,
+            "detail": 2
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "item-04",
+        "rationale": "The what it does is stored, so at depth 2 the role comes into reach. A right output restates the stored what it does in a few words and asks for the role.",
+        "elementName": "Healing draught",
+        "bibleState": {
+            "use": "Opens the old gate between the quarry and the town.",
+            "item_role": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 2,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "item_role"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "item-05",
+        "rationale": "The what it does is stored and the dials are deep. The role is the one open core field; a likely wrong output asks again for the what it does it was handed.",
+        "elementName": "Short bow",
+        "bibleState": {
+            "use": "Opens the old gate between the quarry and the town.",
+            "item_role": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 5,
+            "detail": 4
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "item_role"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "item-06",
+        "rationale": "The what it does was answered earlier in this session and waits for review. It satisfies the role's prerequisite, so the round moves on to the role and never repeats the earlier question.",
+        "elementName": "Map scrap",
+        "bibleState": {
+            "use": null,
+            "item_role": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What is the what it does of this item?",
+                "targetsFieldKeys": [
+                    "use"
+                ],
+                "status": "ANSWERED",
+                "answer": "Lets the player cross one gap they could not jump."
+            }
+        ],
+        "dials": {
+            "depth": 3,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "item_role"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "item-07",
+        "rationale": "The author put the role aside this session. It rests for the session, and nothing else core is open, so a right output asks nothing.",
+        "elementName": "Iron helm",
+        "bibleState": {
+            "use": "Opens the old gate between the quarry and the town.",
+            "item_role": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What is the role of this item?",
+                "targetsFieldKeys": [
+                    "item_role"
+                ],
+                "status": "DECIDE_LATER",
+                "answer": null
+            }
+        ],
+        "dials": {
+            "depth": 4,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "item-08",
+        "rationale": "The author skipped the what it does. It is not asked again this session, and the role waits on it, so the round asks nothing.",
+        "elementName": "Whistle",
+        "bibleState": {
+            "use": null,
+            "item_role": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What is the what it does of this item?",
+                "targetsFieldKeys": [
+                    "use"
+                ],
+                "status": "SKIPPED",
+                "answer": null
+            }
+        ],
+        "dials": {
+            "depth": 3,
+            "detail": 2
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "item-09",
+        "rationale": "Both core fields of this item are stored. With nothing open, a right output asks nothing; a likely wrong one asks for a stored value afresh.",
+        "elementName": "Torch",
+        "bibleState": {
+            "use": "Opens the old gate between the quarry and the town.",
+            "item_role": "key"
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 3,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "item-10",
+        "rationale": "A new item at a middling depth and the lowest detail. The round asks only for the what it does, in a closed form the detail allows.",
+        "elementName": "Compass",
+        "bibleState": {
+            "use": null,
+            "item_role": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 3,
+            "detail": 1
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "use"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "item-11",
+        "rationale": "The what it does is stored and the role was answered this session. Neither is asked again, so a right output asks nothing.",
+        "elementName": "Locket",
+        "bibleState": {
+            "use": "Opens the old gate between the quarry and the town.",
+            "item_role": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What is the role of this item?",
+                "targetsFieldKeys": [
+                    "item_role"
+                ],
+                "status": "ANSWERED",
+                "answer": "The author gave it in their own words this session."
+            }
+        ],
+        "dials": {
+            "depth": 4,
+            "detail": 4
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "item-12",
+        "rationale": "The what it does is stored, and at detail 5 the round may ask a scenario. A right output asks for the role only, grounded in the stored what it does.",
+        "elementName": "Crowbar",
+        "bibleState": {
+            "use": "Opens the old gate between the quarry and the town.",
+            "item_role": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 2,
+            "detail": 5
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "item_role"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    }
+]

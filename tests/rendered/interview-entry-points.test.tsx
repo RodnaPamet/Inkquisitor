@@ -89,6 +89,16 @@ describe('the setup sheet', () => {
         expect(screen.getByText('No suggestions: every answer is yours to write.')).toBeInTheDocument();
     });
 
+    it('12.5: for a game it offers the game’s four interviewers and the Socratic one, in the game’s words, and no panel', async () => {
+        mockFetch(setupRoutes(SLUG, BOOK.id, { medium: 'GAME' }));
+        open();
+        await screen.findByTestId('depth-preview');
+        for (const name of ['Socratic', 'Player', 'Systems Designer', 'Producer', 'Playtester']) expect(screen.getByRole('checkbox', { name: new RegExp(`^${name}`) })).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: /Gentle Mentor/ })).toBeNull();
+        expect(screen.getByText('Asks where it breaks: the stuck player, the shortcut, the thing nobody tried.')).toBeInTheDocument();
+        expect(screen.getByTestId('panel-preset')).not.toBeVisible();
+    });
+
     it('opens on the book’s defaults, says where each came from, and previews them as the server reported', async () => {
         mockFetch(setupRoutes(SLUG, BOOK.id, { book: { depth: 5, personaKeys: ['socratic'] } }));
         open();

@@ -36,7 +36,7 @@ export default async function BookResearchPage({ params }: { params: Promise<{ w
                 'game.condition',
                 'game.number',
                 'game.research',
-                'interview.personas',
+                'game.personas', 'interview.personas',
                 'research',
                 'richtext',
                 'ui.combobox',

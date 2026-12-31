@@ -3,8 +3,11 @@
  *
  *   - each kind is made, filled, linked in every way it declares, versioned, restored, taken out in a bundle and put
  *     back into another game, whose own bundle is the first one byte for byte;
- *   - what this release reads a game kind for and what it does not: the board, search and a share link do; no interview,
- *     no question's context, no research fit and no fact extraction does, since each prompt was judged over a book alone;
+ *   - what this release reads a game kind for and what it does not: the board, search, a share link and (12.5a) the
+ *     interview and its question's context do, with the game's own packs; no reconcile, research fit or fact extraction
+ *     does, since each of those prompts was judged over a book alone;
+ *   - 12.5a: which voices question a game, a whole game's pins, a round about a game's own entry waiting for the game's
+ *     reconcile, and a game pack that does not mount refusing the sessions that need it and no other;
  *   - the stress test, the gap hunt and a brief that names a level are refused for a game (409 `NOT_FOR_GAMES_YET`),
  *     with nothing asked of a model, reserved, charged or written; a book beside it is refused nothing by that name.
  */
@@ -22,9 +25,12 @@ import { addRelation, getRelation } from '@/app-layer/usecases/bible-relations';
 import { searchBook } from '@/app-layer/usecases/book-search';
 import { createBook } from '@/app-layer/usecases/books';
 import { getGapHuntPage, runGapHunt } from '@/app-layer/usecases/gap-hunts';
-import { loadRoundInput } from '@/app-layer/usecases/enrichment-reconcile';
+import { GAME_RECONCILE_NOT_EVALUATED, loadRoundInput } from '@/app-layer/usecases/enrichment-reconcile';
 import { RELATED_MAX } from '@/app-layer/usecases/interview-state';
+import { getBookInterviewDefaults, setBookInterviewDefaults, setWorkspaceInterviewDefaults } from '@/app-layer/usecases/interview-defaults';
 import { startInterview } from '@/app-layer/usecases/interviews';
+import { getPacks } from '@/lib/interview/packs';
+import { seedReconciledRound, stubReconciler } from '../helpers/enrichment';
 import { createChapter, createScene } from '@/app-layer/usecases/manuscript';
 import { updateSceneMeta } from '@/app-layer/usecases/manuscript-scenes';
 import { createResearchBrief, dispatchResearchRun } from '@/app-layer/usecases/research-briefs';
@@ -235,33 +241,38 @@ describe('the demonstration game', () => {
         expect(await refusal(addRelation(ctx, seeded.gameId, { fromElementId: seeded.levelId, toElementId: seeded.beyondId, type: 'leads_to' }))).toEqual({ status: 409, reason: 'RELATION_EXISTS' });
     });
 
-    it('no interview is about a game kind yet, and none shows one to the model as context', async () => {
+    it('a game’s own entries and links are asked about (12.5a), with its packs, and shown to the question call as context', async () => {
         const DEPS = () => ({ generator: fakeGenerator(), embedder: stubQuestionEmbedder });
-        for (const input of [
-            { scope: 'KIND', kind: 'LEVEL' },
-            { scope: 'ELEMENT', elementId: seeded.levelId },
-            { scope: 'SELECTION', elementIds: [seeded.maraId, seeded.itemId] },
-            { scope: 'SELECTION', relationIds: [seeded.doorId] },
-        ]) {
-            expect(await refusal(startInterview(ctx, seeded.gameId, input, DEPS()))).toEqual({ status: 409, reason: 'KIND_NOT_INTERVIEWABLE' });
-        }
-        expect(await prisma.interviewSession.count({ where: { bookId: seeded.gameId } })).toBe(0);
+        const pinned = async (sessionId: string) => ((await prisma.interviewSession.findUniqueOrThrow({ where: { id: sessionId } })).packPins as Array<{ name: string }>).map((p) => p.name);
+        const kind = await startInterview(ctx, seeded.gameId, { scope: 'KIND', kind: 'LEVEL' }, DEPS());
+        expect(await pinned(kind.session.id)).toEqual(expect.arrayContaining(['craft-level', 'game-relations']));
+        const element = await startInterview(ctx, seeded.gameId, { scope: 'ELEMENT', elementId: seeded.levelId }, DEPS());
+        expect(await pinned(element.session.id)).toEqual(['craft-level']);
+        await startInterview(ctx, seeded.gameId, { scope: 'SELECTION', elementIds: [seeded.maraId, seeded.itemId] }, DEPS());
+        // The locked door is a game's own link: the game's relations pack questions it, never the story's.
+        const door = await startInterview(ctx, seeded.gameId, { scope: 'SELECTION', relationIds: [seeded.doorId] }, DEPS());
+        expect(await pinned(door.session.id)).toEqual(['game-relations']);
         await addRelation(ctx, seeded.gameId, { fromElementId: seeded.levelId, toElementId: seeded.maraId, type: 'related_to' });
         const deps = DEPS();
         await startInterview(ctx, seeded.gameId, { scope: 'ELEMENT', elementId: seeded.maraId }, deps);
         const asked = JSON.stringify(deps.generator.calls.map((c) => c.data));
-        // Her link to Oren is her context; her link to the vault is not.
+        // Her link to Oren is her context, and now her link to the vault too.
         expect(asked).toContain('The last ringer');
-        expect(asked).not.toContain('Drowned Vault');
+        expect(asked).toContain('Drowned Vault');
+        // A `related_to` from a level is a story's link: the story's relations pack asks about it.
+        const story = await startInterview(ctx, seeded.gameId, { scope: 'SELECTION', relationIds: [(await prisma.bibleRelation.findFirstOrThrow({ where: { bookId: seeded.gameId, type: 'related_to', fromElementId: seeded.levelId } })).id] }, DEPS());
+        expect(await pinned(story.session.id)).toEqual(['relations']);
     });
 
-    it('a whole-game session asks about the story alone, and reconcile and research are given the names of the story’s entries alone', async () => {
+    it('a whole-game session pins the 16 story packs, the 11 game packs and both relations packs; reconcile and research are given the story’s names alone', async () => {
         const deps = { generator: fakeGenerator(), embedder: stubQuestionEmbedder };
         const view = await startInterview(ctx, seeded.gameId, { scope: 'BOOK', depth: 1, detail: 1 }, deps);
         const stored = await prisma.interviewSession.findUniqueOrThrow({ where: { id: view.session.id }, include: { rounds: true, questions: { select: { element: { select: { kind: true } } } } } });
         expect(stored.questions.length).toBeGreaterThan(0);
-        expect(stored.questions.filter((q) => isGameKind(q.element.kind))).toEqual([]);
-        expect(JSON.stringify(deps.generator.calls.map((c) => c.data))).not.toMatch(/Drowned Vault|Bell Gallery|Bell Key|Deep Breath/);
+        const pins = (stored.packPins as Array<{ name: string }>).map((p) => p.name);
+        expect(pins.filter((n) => n.startsWith('craft-')).sort()).toEqual([...BOOK_KINDS, ...SHIPPED_GAME_KINDS].map((k) => `craft-${k.toLowerCase()}`).sort());
+        expect(pins.filter((n) => !n.startsWith('craft-')).sort()).toEqual(['game-relations', 'relations']);
+        expect(stored.questions.filter((q) => isGameKind(q.element.kind)).length).toBeGreaterThan(0);
 
         const story = ['Mara Quell', 'Oren', 'The flooded chapel'];
         const round = await runInWorkspaceContext(ctx, (db) => loadRoundInput(db, ctx, stored as never, stored.rounds[0] as never));
@@ -272,7 +283,7 @@ describe('the demonstration game', () => {
         expect(read.elements.has(seeded.levelId)).toBe(true);
     });
 
-    it('a setting many levels are set in still shows the question call the character linked to it last', async () => {
+    it('a setting many levels are set in shows the question call its links up to the bound, levels counted as any entry (12.5a)', async () => {
         const { id: gameId } = await createBook(ctx, { title: 'Crowded', medium: 'GAME' });
         const { id: harbour } = await createElement(ctx, gameId, { kind: 'SETTING', name: 'The harbour' });
         for (let n = 1; n <= RELATED_MAX; n++) {
@@ -283,9 +294,10 @@ describe('the demonstration game', () => {
         await addRelation(ctx, gameId, { fromElementId: ringer, toElementId: harbour, type: 'related_to' });
         const deps = { generator: fakeGenerator(), embedder: stubQuestionEmbedder };
         await startInterview(ctx, gameId, { scope: 'ELEMENT', elementId: harbour }, deps);
-        const asked = JSON.stringify(deps.generator.calls.map((c) => c.data));
-        expect(asked).toContain('She keeps the harbour light.');
-        expect(asked).not.toContain('Pier ');
+        // 12.4 left a level out of what the call is shown; a level can be asked about now, so it is shown as any linked entry is.
+        const related = JSON.parse(deps.generator.calls[0].data.find((b) => b.label === 'related-elements')!.text) as Array<{ kind: string }>;
+        expect(related).toHaveLength(RELATED_MAX);
+        expect(related.every((r) => r.kind === 'LEVEL')).toBe(true);
     });
 
     it('a scene whose only link is an item can still be asked about: its own card is the subject', async () => {
@@ -392,5 +404,77 @@ describe('not for games yet', () => {
 
     it('the element list still offers every kind to whoever asks for them all', async () => {
         expect((await listElements(ctx, gameId)).elements.some((e) => e.id === levelId)).toBe(true);
+    });
+});
+
+describe('the game’s packs and voices (12.5a)', () => {
+    let seeded: Awaited<ReturnType<typeof seedGame>>;
+    let bookId: string;
+    beforeAll(async () => {
+        seeded = await seedGame(ctx, 'Voices');
+        bookId = (await createBook(ctx, { title: 'A plain book' })).id;
+        await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Wren' });
+    });
+    afterEach(async () => {
+        await setWorkspaceInterviewDefaults(ctx, {});
+    });
+    const DEPS = () => ({ generator: fakeGenerator(), embedder: stubQuestionEmbedder });
+
+    it('a game is questioned by its four voices and the Socratic one; a book by its own; the other medium’s is a 400, nothing written', async () => {
+        const game = await startInterview(ctx, seeded.gameId, { scope: 'ELEMENT', elementId: seeded.maraId, personaKeys: ['game-playtester', 'socratic'] }, DEPS());
+        expect(game.session.personaKeys).toEqual(['game-playtester', 'socratic']);
+        const count = await prisma.interviewSession.count();
+        expect(await refusal(startInterview(ctx, seeded.gameId, { scope: 'ELEMENT', elementId: seeded.maraId, personaKeys: ['gentle-mentor'] }, DEPS()))).toEqual({ status: 400, reason: 'PERSONA_NOT_FOR_MEDIUM' });
+        expect(await refusal(startInterview(ctx, bookId, { scope: 'BOOK', personaKeys: ['game-producer'] }, DEPS()))).toEqual({ status: 400, reason: 'PERSONA_NOT_FOR_MEDIUM' });
+        expect(await prisma.interviewSession.count()).toBe(count);
+        // A project's own defaults are held to its medium; the workspace's keep the book's voices.
+        expect((await setBookInterviewDefaults(ctx, seeded.gameId, { personaKeys: ['game-player'] })).personasOffered).toEqual(['socratic', 'game-player', 'game-systems-designer', 'game-producer', 'game-playtester']);
+        expect(await refusal(setBookInterviewDefaults(ctx, seeded.gameId, { personaKeys: ['ruthless-editor'] }))).toEqual({ status: 400, reason: 'PERSONA_NOT_FOR_MEDIUM' });
+        expect(await refusal(setBookInterviewDefaults(ctx, bookId, { personaKeys: ['game-player'] }))).toEqual({ status: 400, reason: 'PERSONA_NOT_FOR_MEDIUM' });
+        expect(await refusal(setWorkspaceInterviewDefaults(ctx, { personaKeys: ['game-player'] }))).toEqual({ status: 400, reason: 'PERSONA_NOT_FOR_MEDIUM' });
+        expect((await getBookInterviewDefaults(ctx, bookId)).personasOffered).not.toContain('game-player');
+        await setBookInterviewDefaults(ctx, seeded.gameId, {});
+    });
+
+    it('a workspace whose default voice is a book’s starts a game session without it, and a book session with it', async () => {
+        await setWorkspaceInterviewDefaults(ctx, { personaKeys: ['gentle-mentor', 'socratic'] });
+        const game = await startInterview(ctx, seeded.gameId, { scope: 'ELEMENT', elementId: seeded.maraId }, DEPS());
+        expect(game.session.personaKeys).toEqual(['socratic']);
+        const book = await startInterview(ctx, bookId, { scope: 'BOOK' }, DEPS());
+        expect(book.session.personaKeys).toEqual(['gentle-mentor', 'socratic']);
+    });
+
+    it('a game pack that does not mount refuses a whole-game session by name; a whole-book session starts, and so does a game’s story', async () => {
+        const packs = getPacks();
+        const broken = { ...packs, files: { ...packs.files, 'craft-quest': { ...packs.files['craft-quest'], record: { state: 'absent' as const } } } };
+        const deps = () => ({ ...DEPS(), packs: broken });
+        const count = await prisma.interviewSession.count({ where: { bookId: seeded.gameId } });
+        try {
+            await startInterview(ctx, seeded.gameId, { scope: 'BOOK' }, deps());
+            throw new Error('expected a refusal');
+        } catch (err) {
+            expect(err).toBeInstanceOf(AppError);
+            expect([(err as AppError).status, (err as AppError).details]).toEqual([503, expect.objectContaining({ reason: 'PACKS_NOT_MOUNTABLE', packs: [expect.objectContaining({ name: 'craft-quest' })] })]);
+        }
+        expect(await prisma.interviewSession.count({ where: { bookId: seeded.gameId } })).toBe(count);
+        await startInterview(ctx, bookId, { scope: 'BOOK' }, deps());
+        await startInterview(ctx, seeded.gameId, { scope: 'ELEMENT', elementId: seeded.maraId }, deps());
+    });
+
+    it('a round about a game’s own entry waits for the game’s reconcile: REFUSED RECONCILE_NOT_EVALUATED, nothing sent; a game’s story is reconciled', async () => {
+        const quest = (await createElement(ctx, seeded.gameId, { kind: 'QUEST', name: 'Ring the bell' })).id;
+        const calls = { n: 0 };
+        const { sessionId } = await seedReconciledRound(ctx, seeded.gameId, quest, { reconciler: stubReconciler(calls) });
+        const run = await prisma.reconcileRun.findFirstOrThrow({ where: { sessionId } });
+        expect([run.status, run.outcome, (run.metrics as { refusalReason?: string }).refusalReason]).toEqual(['REFUSED', 'RECONCILE_NOT_EVALUATED', GAME_RECONCILE_NOT_EVALUATED]);
+        expect(calls.n).toBe(0);
+        expect(await prisma.enrichmentProposal.count({ where: { sessionId } })).toBe(0);
+        // Asked again, it waits again: the answers are kept for the game's reconcile.
+        expect(await prisma.answer.count({ where: { question: { sessionId } } })).toBeGreaterThan(0);
+
+        const story = (await createElement(ctx, seeded.gameId, { kind: 'CHARACTER', name: 'The verger' })).id;
+        const other = await seedReconciledRound(ctx, seeded.gameId, story, { reconciler: stubReconciler(calls) });
+        expect((await prisma.reconcileRun.findFirstOrThrow({ where: { sessionId: other.sessionId } })).outcome).not.toBe('RECONCILE_NOT_EVALUATED');
+        expect(calls.n).toBe(1);
     });
 });

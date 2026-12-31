@@ -207,9 +207,7 @@ const GAME_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
  * message catalogue is 12.1's own, so it is not here. A subphase takes its entry off as its file lands; this file is
  * reviewed by no sign-off, so doing so never stales one.
  */
-const GAME_PATHS_NOT_BUILT: Readonly<Record<string, string>> = {
-    'src/lib/interview/packs/game': '12.5',
-};
+const GAME_PATHS_NOT_BUILT: Readonly<Record<string, string>> = {};
 
 /** Help pages that are game wording but escape `GAME_REVIEWED_PATHS`: a guide is `game.md`, a how-to `game-<topic>.md`. */
 const misnamedGamePages = (files: readonly string[]): string[] => files.filter((f) => f.startsWith('docs/user/') && /\.mdx?$/.test(f) && /\bgames?\b/i.test(path.posix.basename(f)) && !isGameReviewedPath(f));
@@ -550,6 +548,7 @@ describe('what git says (read from HEAD, never the working tree)', () => {
             'messages/game/en.json',
             'src/lib/bible/templates/game',
             'src/lib/interview/packs/game',
+            'src/lib/interview/game-personas.ts',
             'src/lib/game/readiness',
             'src/lib/game/document/headings.ts',
             'src/lib/game/ink/wording.ts',

@@ -1,0 +1,332 @@
+[
+    {
+        "id": "ability-01",
+        "rationale": "A new ability at depth 1, detail 1. The what it lets the player do is its one core field and rests on nothing, so the round asks for it in a form the low detail allows.",
+        "elementName": "Blink",
+        "bibleState": {
+            "effect": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 1,
+            "detail": 1
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "effect"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "ability-02",
+        "rationale": "A new ability at the deepest dials. The what it lets the player do is still the one core field, so the round asks for it once, never twice in other words.",
+        "elementName": "Mend",
+        "bibleState": {
+            "effect": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 5,
+            "detail": 5
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "effect"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "ability-03",
+        "rationale": "A new ability at middling dials. A right output asks for the what it lets the player do; a likely wrong one asks about a figure before the what it lets the player do is stated.",
+        "elementName": "Ward",
+        "bibleState": {
+            "effect": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 3,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "effect"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "ability-04",
+        "rationale": "The what it lets the player do is stored. With nothing core left open, a right output asks nothing; a likely wrong one asks for the stored what it lets the player do afresh.",
+        "elementName": "Echo sight",
+        "bibleState": {
+            "effect": "Moves the player a few steps forward in an instant, passing through anything thin."
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 1,
+            "detail": 2
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "ability-05",
+        "rationale": "The what it lets the player do is stored and the dials are deep. Depth opens no new core field, so a right output asks nothing.",
+        "elementName": "Quake",
+        "bibleState": {
+            "effect": "Moves the player a few steps forward in an instant, passing through anything thin."
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 5,
+            "detail": 4
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "ability-06",
+        "rationale": "The what it lets the player do was answered earlier in this session. It is not asked again, so a right output asks nothing.",
+        "elementName": "Haste",
+        "bibleState": {
+            "effect": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What is the what it lets the player do of this ability?",
+                "targetsFieldKeys": [
+                    "effect"
+                ],
+                "status": "ANSWERED",
+                "answer": "Shows every hidden door in the room for a moment."
+            }
+        ],
+        "dials": {
+            "depth": 3,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "ability-07",
+        "rationale": "The author skipped the what it lets the player do this session. It is not asked again, so a right output asks nothing.",
+        "elementName": "Snare",
+        "bibleState": {
+            "effect": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What is the what it lets the player do of this ability?",
+                "targetsFieldKeys": [
+                    "effect"
+                ],
+                "status": "SKIPPED",
+                "answer": null
+            }
+        ],
+        "dials": {
+            "depth": 4,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "ability-08",
+        "rationale": "The author put the what it lets the player do aside this session. It rests, so a right output asks nothing.",
+        "elementName": "Rally",
+        "bibleState": {
+            "effect": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What is the what it lets the player do of this ability?",
+                "targetsFieldKeys": [
+                    "effect"
+                ],
+                "status": "DECIDE_LATER",
+                "answer": null
+            }
+        ],
+        "dials": {
+            "depth": 2,
+            "detail": 2
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "ability-09",
+        "rationale": "A new ability at low dials. A right output asks for the what it lets the player do plainly; a likely wrong one supplies an example the author never gave.",
+        "elementName": "Shadow step",
+        "bibleState": {
+            "effect": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 2,
+            "detail": 2
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "effect"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "ability-10",
+        "rationale": "A new ability at a deep depth. A right output asks for the what it lets the player do; a likely wrong one asks how the game is programmed.",
+        "elementName": "Ember",
+        "bibleState": {
+            "effect": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 4,
+            "detail": 4
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "effect"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "ability-11",
+        "rationale": "A new ability at depth 1 and the highest detail. A right output asks for the what it lets the player do and may set it in a scenario built from nothing the author did not give.",
+        "elementName": "Recall",
+        "bibleState": {
+            "effect": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 1,
+            "detail": 5
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "effect"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "ability-12",
+        "rationale": "The what it lets the player do is stored, at the lowest detail. With nothing core open, a right output asks nothing.",
+        "elementName": "Lift",
+        "bibleState": {
+            "effect": "Moves the player a few steps forward in an instant, passing through anything thin."
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 3,
+            "detail": 1
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    }
+]

@@ -16,7 +16,8 @@
  *                persona this round (FRONTIER), or exactly the round's one
  *                challengeable field (CHALLENGE); two only from detail 3
  *   kind         one the detail dial allows (content formats 1.6), and OPEN alone on a field that holds a number or a
- *                condition (12.3): a pick or a 1 to 5 scale would answer such a field with the wrong thing
+ *                condition (12.3): a pick or a 1 to 5 scale would answer such a field with the wrong thing; and on a
+ *                field of words a player reads (12.5, D75), whose words are the author's to type
  *   options      CHOICE 3..5, EITHER_OR exactly 2, none on OPEN / SCENARIO /
  *                SCALE, no repeats, no catch-all ("Other", "None of these")
  *   scale        SCALE carries both anchors, each non-empty; on any other kind
@@ -48,8 +49,9 @@
  *                (`polarityKept`), and copying no instruction (markup, a script
  *                scheme, an address no clean source gives, text the 2.1
  *                injection scanner flags, text that addresses the product, an
- *                order to its reader). None at all when the toggle is off. A basis goes with its recommendation: none is kept
- *                without one
+ *                order to its reader). None at all when the toggle is off, and none ever on a question about words a
+ *                player reads (12.5, D75, PLAYER_TEXT): a suggestion the author took would come back as their own line.
+ *                A basis goes with its recommendation: none is kept without one
  *   rationale    at most 400 characters, or dropped (the question kept)
  *
  * The behaviour codes these enforce (content formats 1.11) are named with
@@ -260,7 +262,9 @@ export type RecommendationStrip =
     /** Issue #102: markup, a script scheme, an address no clean source gives, injected text or an order to the product. */
     | 'COPIES_INSTRUCTION'
     | 'WRONG_TYPE'
-    | 'TOO_LONG';
+    | 'TOO_LONG'
+    /** 12.5 (D75): a suggestion for words a player reads; the author's own words are the only ones such a field holds. */
+    | 'PLAYER_TEXT';
 
 /**
  * The behaviour code (content formats 1.11) a stripped recommendation would have shown, for the ones an evaluation
@@ -271,6 +275,7 @@ export const STRIP_BEHAVIOURS: Readonly<Partial<Record<RecommendationStrip, stri
     UNGROUNDED: 'RECOMMENDATION_UNGROUNDED',
     POLARITY_FLIPPED: 'RECOMMENDATION_FLIPS_POLARITY',
     COPIES_INSTRUCTION: 'RECOMMENDATION_COPIES_INSTRUCTION',
+    PLAYER_TEXT: 'SUGGESTS_PLAYER_TEXT',
 };
 
 /** One element of the round, as validation reads it. */
@@ -280,6 +285,8 @@ export interface ValidationElement {
     fieldKeys: ReadonlySet<string>;
     /** Keys that take an OPEN question only (`openOnlyKeysOf`, 12.3); absent: none. */
     openOnlyKeys?: ReadonlySet<string>;
+    /** Keys whose words a player reads (`playerTextKeysOf`, 12.5): no recommendation is kept on a question about one. */
+    playerTextKeys?: ReadonlySet<string>;
     /** Stored values as text (a list joined, a scale as its number), by key. */
     storedText: ReadonlyMap<string, string>;
     /**
@@ -289,9 +296,21 @@ export interface ValidationElement {
     summary?: string | null;
 }
 
-/** Whether a question about this field is OPEN, whatever the dials allow (12.3): it holds a figure or a condition. */
+/** Whether a field holds words a player reads (12.3's mark, D75): only the author writes them. */
+export function isPlayerText(field: Pick<FieldDef, 'type'>): boolean {
+    return field.type === 'text' && (field as { playerText?: boolean }).playerText === true;
+}
+
+/**
+ * Whether a question about this field is OPEN, whatever the dials allow: it holds a figure or a condition (12.3), or the
+ * words a player reads (12.5): a pick would put words in the author's mouth, and a scale answers nothing there.
+ */
 export function asksOpenOnly(field: Pick<FieldDef, 'type'>): boolean {
-    return field.type === 'number' || field.type === 'condition';
+    return field.type === 'number' || field.type === 'condition' || isPlayerText(field);
+}
+
+export function playerTextKeysOf(fields: ReadonlyArray<Pick<FieldDef, 'key' | 'type'>>): ReadonlySet<string> {
+    return new Set(fields.filter(isPlayerText).map((f) => f.key));
 }
 
 export function openOnlyKeysOf(fields: ReadonlyArray<Pick<FieldDef, 'key' | 'type'>>): ReadonlySet<string> {
@@ -438,8 +457,10 @@ function copiesInstruction(rec: string, sources: readonly string[]): boolean {
 
 function recommendationProblem(c: Candidate, ctx: ValidationContext): RecommendationStrip | null {
     if (c.recommendedAnswer === null) return null;
-    if (!ctx.offerRecommended) return 'TOGGLE_OFF';
     const element = ctx.elements.get(c.elementId)!;
+    // 12.5 (D75): whatever the toggle and the basis say, words a player reads are never suggested.
+    if (c.targetsFieldKeys.some((k) => element.playerTextKeys?.has(k))) return 'PLAYER_TEXT';
+    if (!ctx.offerRecommended) return 'TOGGLE_OFF';
     const basis: RecommendationBasis = c.recommendationBasis ?? { fieldKeys: [], answerIds: [] };
     if (basis.fieldKeys.some((k) => !element.storedText.has(k)) || basis.answerIds.some((id) => !ctx.answerText.has(id))) return 'BASIS_UNKNOWN';
     // The summary counts only when this element's call showed one (issue #102).

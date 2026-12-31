@@ -1,0 +1,40 @@
+{
+  "S1": {
+    "kind": "ITEM",
+    "elementName": "Rope",
+    "bibleState": {
+      "use": "Lets the player cross one gap they could not jump.",
+      "item_role": null
+    },
+    "priorAnswers": [],
+    "dials": {
+      "depth": 2,
+      "detail": 3
+    }
+  },
+  "S2": {
+    "kind": "ABILITY",
+    "elementName": "Blink",
+    "bibleState": {
+      "effect": null
+    },
+    "priorAnswers": [],
+    "dials": {
+      "depth": 2,
+      "detail": 4
+    }
+  },
+  "S3": {
+    "kind": "ENEMY",
+    "elementName": "Sentry",
+    "bibleState": {
+      "behaviour": "Walks a fixed round and stops to listen at every door.",
+      "counter": null
+    },
+    "priorAnswers": [],
+    "dials": {
+      "depth": 4,
+      "detail": 4
+    }
+  }
+}

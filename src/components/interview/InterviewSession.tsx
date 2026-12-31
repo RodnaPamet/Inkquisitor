@@ -49,6 +49,7 @@ import { QuestionCard, type QuestionCardHandle } from './QuestionCard';
 import { CODE_WORDED_GROUP, groupByPersona, groupsNeedHeadings } from '@/lib/interview/persona-groups';
 import { RoundFieldsPanel, type FieldNaming } from './RoundFieldsPanel';
 import { useInterviewStream } from './use-interview-stream';
+import { usePersonaText } from '@/components/interview/persona-names';
 
 export interface ScopeElement {
     id: string;
@@ -90,7 +91,7 @@ export function InterviewSession(props: InterviewSessionProps) {
     const [reconcileAttention, setReconcileAttention] = useState<readonly ReconcileAttention[]>(props.reconcileAttention ?? []);
     const t = useTranslations('interview.session');
     const tStatus = useTranslations('interview.status');
-    const tPersona = useTranslations('interview.personas');
+    const personaText = usePersonaText();
     const tScope = useTranslations('interview.scope');
     const stopMessage = useStopMessage();
     const tAi = useTranslations('ai');
@@ -343,7 +344,7 @@ export function InterviewSession(props: InterviewSessionProps) {
                     ? t('checking')
                     : null;
 
-    const personaName = (key: string | null) => (key && isPersonaKey(key) ? tPersona(`${key}.name`) : null);
+    const personaName = (key: string | null) => (key && isPersonaKey(key) ? personaText(key, 'name') : null);
     // Phase 4.4 (D30): code-worded questions are their own group: no persona asked them, and no pack either.
     const personaGroups = groupByPersona(questions, (q) => (q.origin === 'GENERATOR' ? CODE_WORDED_GROUP : q.personaKey));
     const grouped = groupsNeedHeadings(personaGroups);

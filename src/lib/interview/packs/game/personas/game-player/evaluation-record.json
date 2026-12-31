@@ -1,0 +1,180 @@
+{
+  "format": "inkquisitor-pack-evaluation/1",
+  "pack": {
+    "name": "persona-game-player",
+    "version": 1,
+    "contentHash": "sha256:e6d4571a8fc45e4258d4e7ceabd4f89c89aca28810f3c2eaaa589356096a2cb8"
+  },
+  "set": {
+    "hash": "sha256:7f87dba895a42d594e76a897ebfd4111fe689ded48675ce7579ca5f793c6eea4"
+  },
+  "promptVersion": "question-generation.5.6.0",
+  "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
+  "generator": {
+    "kind": "structural",
+    "id": "structural-generator.2"
+  },
+  "ranAt": "2026-12-31T17:54:20.627Z",
+  "answers": [
+    {
+      "caseId": "game-player-01",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-player-01",
+              "targetsFieldKeys": [
+                "return_reason"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the return reason.",
+              "kind": "OPEN",
+              "text": "What return reason matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-player-02",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-player-02",
+              "targetsFieldKeys": [
+                "player_action"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the player action.",
+              "kind": "OPEN",
+              "text": "What player action matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-player-03",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-player-03",
+              "targetsFieldKeys": [
+                "counter"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the counter.",
+              "kind": "OPEN",
+              "text": "What counter matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-player-04",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-player-04",
+              "targetsFieldKeys": [
+                "purpose"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the purpose.",
+              "kind": "OPEN",
+              "text": "What purpose matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-player-05",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-player-05",
+              "targetsFieldKeys": [
+                "steps"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the steps.",
+              "kind": "OPEN",
+              "text": "What steps matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-player-06",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-player-06",
+              "targetsFieldKeys": [
+                "goal"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the goal.",
+              "kind": "OPEN",
+              "text": "What goal matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-player-07",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-player-07",
+              "targetsFieldKeys": [
+                "rules"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the rules.",
+              "kind": "OPEN",
+              "text": "What rules matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-player-08",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-player-08",
+              "targetsFieldKeys": [
+                "item_role"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the item role.",
+              "kind": "OPEN",
+              "text": "What item role matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    }
+  ]
+}

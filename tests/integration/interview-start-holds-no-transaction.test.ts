@@ -37,6 +37,8 @@ jest.mock('@/lib/interview/pack-evaluation', () => {
 });
 
 import { prisma } from '@/lib/db';
+import { SHIPPED_GAME_KINDS } from '@/lib/bible/kinds';
+import { craftPackName } from '@/lib/interview/packs';
 import { createElement } from '@/app-layer/usecases/bible-elements';
 import { createBook } from '@/app-layer/usecases/books';
 import { startInterview } from '@/app-layer/usecases/interviews';
@@ -53,6 +55,11 @@ it('the first whole-book session of a process replays each pack once, before its
     const view = await startInterview(ctx, book.id, { scope: 'BOOK', depth: 1, detail: 1, personaKeys: ['socratic'] }, { generator: fakeGenerator(), embedder: null });
     const pinned = view.session.packs!.map((p) => p.name).sort();
     expect(pinned.length).toBeGreaterThan(10);
-    expect(replays.map((r) => r.pack).sort()).toEqual(pinned);
+    // 12.5a: the packs are named before the project is read, so a whole-book start also replays a game's sixteen (a
+    // game's own first session then replays nothing in its transaction); each pack once, and every pinned one.
+    const replayed = replays.map((r) => r.pack);
+    expect(new Set(replayed).size).toBe(replayed.length);
+    expect(pinned.filter((name) => !replayed.includes(name))).toEqual([]);
+    expect(replayed.filter((name) => !pinned.includes(name)).sort()).toEqual([...SHIPPED_GAME_KINDS.map((k) => craftPackName(k)), 'game-relations'].sort());
     expect(replays.filter((r) => r.inTransaction)).toEqual([]);
 }, 60_000);

@@ -40,6 +40,7 @@ import {
     parseGeneratedQuestions,
     questionTextProblem,
     openOnlyKeysOf,
+    playerTextKeysOf,
     questionKindFits,
     validateCandidate,
     type Candidate,
@@ -54,7 +55,7 @@ import { dedupe, dedupeTokens, exactKey, questionContentKey, type AskedQuestion,
 import { refKey, type FieldRef } from './frontier';
 import { isModelRefusal } from '@/lib/model-refusal';
 import { GenerationStop, type GenerationFailureKind, type GenerationResult, type QuestionGenerator } from './generator';
-import type { CraftPack, PackRegistry, RelationsPack } from './packs';
+import { GAME_RELATIONS_PACK_NAME, relationPackNameOf, type CraftPack, type PackRegistry, type RelationsPack } from './packs';
 import type { PendingSubject, RelationSubject, SceneSubject } from './subjects';
 import { candidateKey, type RoundPlan, type WordedTarget } from './plan';
 import { buildGenerationRequest, QUESTION_PROMPT, type PromptAnswer, type PromptElement, type PromptSourceContext } from './prompt';
@@ -93,11 +94,24 @@ export interface RoundElement {
 /** A pack that teaches how to question a subject: a kind's craft pack, the relations pack (Phase 3.3) or the scene pack (Phase 5.3). */
 export type QuestionPack = CraftPack | RelationsPack;
 
-/** The pack a subject is questioned with: the scene pack for a scene's card, the relations pack for a relation, its kind's craft pack otherwise. */
-export function packForSubject(e: Pick<RoundElement, 'kind' | 'relation' | 'scene'>, craft: PackRegistry['craft'], relations: RelationsPack | undefined, scene?: RelationsPack): QuestionPack | undefined {
+/**
+ * The pack a subject is questioned with: the scene pack for a scene's card, a relations pack for a relation (12.5: the
+ * game's for a link a game template declares, `relationPackNameOf`), its kind's craft pack otherwise.
+ */
+export function packForSubject(
+    e: Pick<RoundElement, 'kind' | 'relation' | 'scene'>,
+    craft: PackRegistry['craft'],
+    relations: RelationsPack | undefined,
+    scene?: RelationsPack,
+    gameRelations?: RelationsPack,
+): QuestionPack | undefined {
     if (e.scene) return scene;
-    return e.relation ? relations : craft[e.kind];
+    if (e.relation) return relationPackNameOf(e.relation.fromKind, e.relation.type) === GAME_RELATIONS_PACK_NAME ? gameRelations : relations;
+    return craft[e.kind];
 }
+
+/** The packs a round may teach with (12.5: the game's relations pack beside the story's). */
+export type RoundPacks = Pick<PackRegistry, 'craft' | 'personas'> & { relations?: RelationsPack; scene?: RelationsPack; gameRelations?: RelationsPack };
 
 export interface RoundInput {
     /** The book the generation calls are recorded against (`AiCallLog.bookId`); null in the evaluation. */
@@ -115,7 +129,7 @@ export interface RoundInput {
     asked: readonly AskedQuestion[];
     /** Exact-repeat keys (`exactKey`) already known to the caller; `findExactRepeats` adds the book's own. */
     askedKeys?: ReadonlySet<string>;
-    packs: Pick<PackRegistry, 'craft' | 'personas'> & { relations?: RelationsPack; scene?: RelationsPack };
+    packs: RoundPacks;
     /** Phase 4.0: the retriever's confirmed source facts and passages for the scope, as context only. */
     sourceContext?: PromptSourceContext;
     /** Phase 4.3: the session's earlier rounds compacted (off by default; `compaction.ts`). */
@@ -308,12 +322,13 @@ export function fillGapsFromPack(
     isDuplicate: (q: Candidate, filledSoFar: readonly Candidate[]) => boolean,
     relations?: RelationsPack,
     scene?: RelationsPack,
+    gameRelations?: RelationsPack,
 ): { filled: Candidate[]; noQuestion: FieldRef[] } {
     const filled: Candidate[] = [];
     const noQuestion: FieldRef[] = [];
     for (const gap of gaps) {
         const element = elements.get(gap.elementId);
-        const pack = element ? packForSubject(element, craft, relations, scene) : undefined;
+        const pack = element ? packForSubject(element, craft, relations, scene, gameRelations) : undefined;
         // A field that holds a figure or a condition takes the pack's OPEN example (12.3), as `validateCandidate` holds the model to.
         const openOnly = element !== undefined && openOnlyKeysOf(element.fields).has(gap.fieldKey);
         const example = pack?.examples.find((e) => {
@@ -450,7 +465,7 @@ export async function produceRound(input: RoundInput, deps: RoundDeps): Promise<
     const elements = new Map(input.elements.map((e) => [e.elementId, e] as const));
     const validationElements = new Map<string, ValidationElement>(
         // The summary goes with its own element only, exactly as the call shows it (issue #102).
-        input.elements.map((e) => [e.elementId, { elementId: e.elementId, fieldKeys: new Set(e.fields.map((f) => f.key)), openOnlyKeys: openOnlyKeysOf(e.fields), storedText: e.storedText, summary: e.summary ?? null }]),
+        input.elements.map((e) => [e.elementId, { elementId: e.elementId, fieldKeys: new Set(e.fields.map((f) => f.key)), openOnlyKeys: openOnlyKeysOf(e.fields), playerTextKeys: playerTextKeysOf(e.fields), storedText: e.storedText, summary: e.summary ?? null }]),
     );
     const assignments = new Map(input.plan.targets.map((t) => [refKey(t), t.personaKey] as const));
     const vctx: ValidationContext = {
@@ -493,7 +508,7 @@ export async function produceRound(input: RoundInput, deps: RoundDeps): Promise<
         }));
         // The packs the call's subjects are questioned with, once each, in subject order (Phase 3.3: a relation's is the relations pack).
         const craftPacks = [...new Map(inPlay.flatMap((e) => {
-            const pack = packForSubject(e, input.packs.craft, input.packs.relations, input.packs.scene);
+            const pack = packForSubject(e, input.packs.craft, input.packs.relations, input.packs.scene, input.packs.gameRelations);
             return pack ? [[pack.name, pack] as const] : [];
         })).values()];
         const request = buildGenerationRequest({
@@ -617,7 +632,7 @@ export async function produceRound(input: RoundInput, deps: RoundDeps): Promise<
     if (deps.findExactRepeats) {
         const fallbackProbes = input.plan.targets.flatMap((t) => {
             const element = elements.get(t.elementId);
-            const pack = element ? packForSubject(element, input.packs.craft, input.packs.relations, input.packs.scene) : undefined;
+            const pack = element ? packForSubject(element, input.packs.craft, input.packs.relations, input.packs.scene, input.packs.gameRelations) : undefined;
             const openOnly = element !== undefined && openOnlyKeysOf(element.fields).has(t.fieldKey);
             return (pack?.examples ?? []).filter((e) => e.keys.length === 1 && e.keys[0] === t.fieldKey && questionKindFits(e.kind, input.dials.detail, openOnly)).map((e) => asCandidate(t, e));
         });
@@ -677,6 +692,7 @@ export async function produceRound(input: RoundInput, deps: RoundDeps): Promise<
         },
         input.packs.relations,
         input.packs.scene,
+        input.packs.gameRelations,
     );
     metrics.packFallbacks = filled.length;
     metrics.noQuestion = noQuestion.map((r) => ({ elementId: r.elementId, fieldKey: r.fieldKey }));

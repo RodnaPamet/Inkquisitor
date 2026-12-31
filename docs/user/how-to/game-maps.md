@@ -54,9 +54,10 @@ says so.
 **Sharing** can make a link to one of these maps, as to a map of the story. The link shows the cards and the links between
 them, and not what a way needs, unless you tick **Include relation notes**.
 
-## What does not work yet
+## Asking about what is on a map
 
-**Grill this** waits on these four maps: a game's own entries cannot be asked about yet, and the button says so. On the
-three maps of the story it works as in a book.
+**Grill this** works on these four maps as on the story's three: choose cards or lines and the interview asks about them.
+A line between two of the game's own entries is asked about with questions made for a game: why the link matters, how
+much passes along it, how likely it is and what the player must have for it to open.
 
 More: [Planning a game](../game.md), [Story maps](../story-maps.md).

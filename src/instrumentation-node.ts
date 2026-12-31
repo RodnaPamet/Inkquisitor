@@ -55,7 +55,8 @@ async function loadServices() {
     return {
         runEncryptionSentinel: sentinel.runEncryptionSentinel,
         loadQuestionPacks: packs.getPacks,
-        packMountReport: async () => mountReport(await mount.packMounts(packs.getPacks(), mount.packRecordModeOfEnvironment(process.env))),
+        // 12.5a: a game's packs are reported once games are released (`judgedPackNames`).
+        packMountReport: async () => mountReport(await mount.packMounts(packs.getPacks(), mount.packRecordModeOfEnvironment(process.env), mount.judgedPackNames(packs.getPacks()))),
         /** Every model feature's D11 gate (2.5's reconcile first; all of them since 4.H-a, #63), read the packs' way. */
         recordGateReports: () => recordGates.recordGateReports(mount.packRecordModeOfEnvironment(process.env)),
         initTelemetry: telemetry.initTelemetry,

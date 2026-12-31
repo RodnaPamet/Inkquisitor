@@ -51,6 +51,8 @@ export interface SelectionScope {
     relationIds: string[];
     /** The kinds of the elements selected (their craft packs). */
     kinds: BibleKind[];
+    /** 12.5: each relation's declaring end and type, so the session pins the pack each is questioned with. */
+    links: Array<{ fromKind: BibleKind; type: string }>;
 }
 
 /** 409: a kind this version has no craft pack for is never asked about (12.2). */
@@ -87,6 +89,11 @@ export async function resolveSelection(db: PrismaTx, ctx: WorkspaceRequestContex
         throw new ValidationError('That selection holds more relations than one interview can ask about.', { reason: 'SCOPE_TOO_LARGE', max: SELECTION_RELATIONS_MAX });
     }
     // Element order: the order `listByIds` reads them in (kind, then name), so a session's subjects are stable.
-    return { elementIds: elements.map((e) => e.id), relationIds, kinds: [...new Set(elements.map((e) => e.kind as BibleKind))] };
+    const kindOf = new Map(elements.map((e) => [e.id, e.kind as BibleKind] as const));
+    const links = [
+        ...relations.map((r) => ({ fromKind: r.from.kind as BibleKind, type: r.type })),
+        ...between.flatMap((r) => (kindOf.has(r.fromElementId) ? [{ fromKind: kindOf.get(r.fromElementId)!, type: r.type }] : [])),
+    ];
+    return { elementIds: elements.map((e) => e.id), relationIds, kinds: [...new Set(elements.map((e) => e.kind as BibleKind))], links };
 }
 

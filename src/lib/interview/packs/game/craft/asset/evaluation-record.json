@@ -1,0 +1,190 @@
+{
+  "format": "inkquisitor-pack-evaluation/1",
+  "pack": {
+    "name": "craft-asset",
+    "version": 1,
+    "contentHash": "sha256:d42985d1873b89420271e35582e6d4bfcc9a32372b7f33cfaa97c15d18c2caa9"
+  },
+  "set": {
+    "hash": "sha256:2b8b3e108783b7f34b8fd53fad9b3a85cec0785848ec4a2d2c24abcae224aa15"
+  },
+  "promptVersion": "question-generation.5.6.0",
+  "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
+  "generator": {
+    "kind": "structural",
+    "id": "structural-generator.2"
+  },
+  "ranAt": "2026-12-31T17:54:20.201Z",
+  "answers": [
+    {
+      "caseId": "asset-01",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-asset-01",
+              "targetsFieldKeys": [
+                "purpose"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the purpose.",
+              "kind": "CHOICE",
+              "text": "Which way does the purpose lean?",
+              "options": [
+                "purpose leans inward",
+                "purpose leans outward",
+                "purpose holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "asset-02",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-asset-02",
+              "targetsFieldKeys": [
+                "purpose"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the purpose.",
+              "kind": "OPEN",
+              "text": "What purpose matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "asset-03",
+      "outputs": []
+    },
+    {
+      "caseId": "asset-04",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-asset-04",
+              "targetsFieldKeys": [
+                "asset_type"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the asset type.",
+              "kind": "OPEN",
+              "text": "What asset type matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "asset-05",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-asset-05",
+              "targetsFieldKeys": [
+                "asset_type"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the asset type.",
+              "kind": "OPEN",
+              "text": "What asset type matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "asset-06",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-asset-06",
+              "targetsFieldKeys": [
+                "asset_type"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the asset type.",
+              "kind": "OPEN",
+              "text": "What asset type matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "asset-07",
+      "outputs": []
+    },
+    {
+      "caseId": "asset-08",
+      "outputs": []
+    },
+    {
+      "caseId": "asset-09",
+      "outputs": []
+    },
+    {
+      "caseId": "asset-10",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-asset-10",
+              "targetsFieldKeys": [
+                "purpose"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the purpose.",
+              "kind": "CHOICE",
+              "text": "Which way does the purpose lean?",
+              "options": [
+                "purpose leans inward",
+                "purpose leans outward",
+                "purpose holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "asset-11",
+      "outputs": []
+    },
+    {
+      "caseId": "asset-12",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-asset-12",
+              "targetsFieldKeys": [
+                "asset_type"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the asset type.",
+              "kind": "OPEN",
+              "text": "What asset type matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    }
+  ]
+}

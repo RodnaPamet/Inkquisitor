@@ -58,7 +58,7 @@ export default async function InterviewPage({ params }: { params: Promise<{ work
                 'interview.errors',
                 'interview.kinds',
                 'interview.panel',
-                'interview.personas',
+                'game.personas', 'interview.personas',
                 'interview.scope',
                 'interview.session',
                 'interview.status',

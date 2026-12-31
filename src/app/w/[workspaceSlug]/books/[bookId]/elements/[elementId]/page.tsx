@@ -60,7 +60,7 @@ export default async function BibleElementPage({ params }: { params: Promise<{ w
                 'game.maps.kinds',
                 'game.maps.preview',
                 'game.number',
-                'interview.personas',
+                'game.personas', 'interview.personas',
                 'interview.setup',
                 'manuscript.beatScenes',
                 'richtext',

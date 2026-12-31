@@ -38,7 +38,7 @@ import { reconcileGate } from '@/lib/enrichment/record-gate';
 import { researchGate } from '@/lib/research/record-gate';
 import { gapRankGate } from '@/lib/gap-hunt/record-gate';
 import { getPacks } from '@/lib/interview/packs';
-import { packMounts } from '@/lib/interview/pack-mount';
+import { judgedPackNames, packMounts } from '@/lib/interview/pack-mount';
 
 const ROOT = path.join(__dirname, '../../..');
 
@@ -182,7 +182,8 @@ describe('an override of the balanced or the fast tier (D76): every gate on that
         }
     });
     const packs = getPacks();
-    const packNames = Object.keys(packs.files);
+    // A book's packs (12.5a): a game's carry structural records until the owner's paid round, so they mount on no model.
+    const packNames = judgedPackNames(packs, false);
 
     it('the balanced tier: the packs, reconcile, research, the gap ranking, a material and the reading of a work', async () => {
         const mountedBefore = await packMounts(packs, 'model', packNames);

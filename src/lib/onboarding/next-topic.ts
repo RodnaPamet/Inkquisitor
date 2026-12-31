@@ -18,7 +18,7 @@ import type { FieldDef } from '@/lib/bible/template-schema';
 import { dependentsOf } from '@/lib/gap-hunt/candidates';
 
 export interface NextTopicInput {
-    /** The project's medium (12.1): the kinds asked about, in their order. A kind with no craft pack is never suggested, since no session could be started on it (12.4). */
+    /** The project's medium (12.1): the kinds asked about, in their order. A kind with no craft pack is never suggested, since no session could be started on it (12.4); since 12.5a every shipped game kind has one. */
     readonly medium: ProjectMedium;
     /** Elements per kind. */
     readonly counts: ReadonlyMap<BibleKind, number>;

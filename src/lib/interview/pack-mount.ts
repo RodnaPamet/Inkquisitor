@@ -64,9 +64,10 @@
  * PACK_CHANGED (`problem: PACK_NOT_PINNED`) on every round asked of it; its
  * history stays readable and the author starts a new session.
  */
-import { craftPackName, personaPackName, RELATIONS_PACK_NAME, SCENE_PACK_NAME, type PackFile, type PackRegistry } from './packs';
+import { craftPackName, GAME_RELATIONS_PACK_NAME, isGamePackFile, personaPackName, relationPackNameOf, RELATIONS_PACK_NAME, SCENE_PACK_NAME, type PackFile, type PackRegistry } from './packs';
 import { checkPackRecord, questionPromptHash, type RecordKind, type RecordRefusal } from './pack-evaluation';
 import type { BibleKind } from '@/lib/bible/kinds';
+import { GAME_RELEASED } from '@/lib/game/release';
 import { createHash } from 'node:crypto';
 import { processSharedMap } from '@/lib/process-shared-cache';
 import { ServiceUnavailableError } from '@/lib/errors/types';
@@ -171,11 +172,31 @@ export async function packMounts(registry: PackRegistry, mode: PackRecordMode, n
 /**
  * The packs a session over these kinds with these personas mounts, by name:
  * the craft pack of each kind in scope (in kind order, as given), the
- * relations pack when a relation is in scope (Phase 3.3), and each persona's
- * pack (in the session's order).
+ * relations pack when a relation is in scope (Phase 3.3; 12.5: the game's
+ * relations pack beside it when a link a game template declares is), and each
+ * persona's pack (in the session's order).
  */
-export function packNamesFor(kinds: readonly BibleKind[], personas: readonly PersonaKey[], options: { relations?: boolean; scene?: boolean } = {}): string[] {
-    return [...kinds.map(craftPackName), ...(options.relations ? [RELATIONS_PACK_NAME] : []), ...(options.scene ? [SCENE_PACK_NAME] : []), ...personas.map(personaPackName)];
+export function packNamesFor(kinds: readonly BibleKind[], personas: readonly PersonaKey[], options: PackNameOptions = {}): string[] {
+    return [
+        ...kinds.map(craftPackName),
+        ...(options.relations ? [RELATIONS_PACK_NAME] : []),
+        ...(options.gameRelations ? [GAME_RELATIONS_PACK_NAME] : []),
+        ...(options.scene ? [SCENE_PACK_NAME] : []),
+        ...personas.map(personaPackName),
+    ];
+}
+
+export interface PackNameOptions {
+    relations?: boolean;
+    /** 12.5: a link a game template declares is in scope. */
+    gameRelations?: boolean;
+    scene?: boolean;
+}
+
+/** Which relations packs these links are questioned with (12.5, `relationPackNameOf`), as `packNamesFor`'s options. */
+export function relationPackOptions(links: ReadonlyArray<{ fromKind: BibleKind; type: string }>): Pick<PackNameOptions, 'relations' | 'gameRelations'> {
+    const names = new Set(links.map((l) => relationPackNameOf(l.fromKind, l.type)));
+    return { relations: names.has(RELATIONS_PACK_NAME), gameRelations: names.has(GAME_RELATIONS_PACK_NAME) };
 }
 
 export interface PackRefusal {
@@ -189,6 +210,18 @@ export interface PackRefusal {
  * where the deployment asks for a model's). 503 `PACKS_NOT_MOUNTABLE`, naming
  * each pack and its reason; never a session started on unevaluated text.
  */
+/**
+ * The packs a deployment is judged on, at its start (the mount report) and by the launch's records gate (12.5a): a
+ * book's, always; a game's only once games are released (`GAME_RELEASED`). A game's packs carry structural records
+ * until the owner's paid round lands a model's, and while games are dark no server but a test server makes a game, so
+ * they warn of nothing and hold no launch back. A session that pins one is still refused by name.
+ */
+export function judgedPackNames(registry: Pick<PackRegistry, 'files'>, gameReleased: boolean = GAME_RELEASED): string[] {
+    return Object.values(registry.files)
+        .filter((f) => gameReleased || !isGamePackFile(f))
+        .map((f) => f.name);
+}
+
 export class PacksNotMountableError extends ServiceUnavailableError {
     constructor(packs: readonly PackRefusal[]) {
         super('Interviews are not available right now: a question pack cannot be mounted.', { reason: 'PACKS_NOT_MOUNTABLE', packs });

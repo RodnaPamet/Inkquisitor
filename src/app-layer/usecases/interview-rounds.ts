@@ -54,7 +54,7 @@ import type { FrontierResult } from '@/lib/interview/frontier';
 import { GenerationStop, type QuestionGenerator } from '@/lib/interview/generator';
 import { defaultQuestionGenerator, modelBudgetSignals } from '@/lib/interview/model-seam';
 import { getPacks, type PackRegistry } from '@/lib/interview/packs';
-import { PacksNotMountableError, packNamesFor, parsePackPins, pinMismatch, type MountVerdict, type PackRecordMode } from '@/lib/interview/pack-mount';
+import { PacksNotMountableError, packNamesFor, parsePackPins, pinMismatch, relationPackOptions, type MountVerdict, type PackRecordMode } from '@/lib/interview/pack-mount';
 import { generatorsOn, nextRoundTokens } from '@/lib/interview/dial-settings';
 import { CHALLENGES_PER_SESSION, candidateKey, planRound, type RoundPlan, type WordedTarget } from '@/lib/interview/plan';
 import { DETAIL, roundCapFor } from '@/lib/interview/dials';
@@ -337,6 +337,7 @@ export function questionsAsked(state: Pick<InterviewState, 'questions'>): number
 export function planFromInputs(session: SessionRow, state: InterviewState, inputs: GeneratorInput, planQuestions: PlanQuestions | null = null): PlannedRound {
     const frontier = inputs.frontier;
     // 12.3: a figure or a condition is not challenged: a challenge quotes the author's own words back, and neither holds any.
+    // 12.5 (D75): nor are words a player reads, whose one test is the author's, line by line.
     const openOnly = new Map(state.elements.map((e) => [e.elementId, openOnlyKeysOf(e.fields)] as const));
     const challengeable = challengeableOf(frontier, session.depth).filter((r) => !openOnly.get(r.elementId)?.has(r.fieldKey));
     // Phase 4.2 (D28): a grill on what changed challenges the stale entry's fields first, one a round, each once.
@@ -639,7 +640,9 @@ async function withQueryContext(ctx: WorkspaceRequestContext, session: SessionRo
 export function packNamesForState(state: Pick<InterviewState, 'elements'>, personaKeys: readonly PersonaKey[]): string[] {
     // Phase 5.3: a scene's card is questioned with the scene pack alone (its carrier's kind names no craft pack here).
     const kinds = [...new Set(state.elements.filter((e) => !e.relation && !e.scene).map((e) => e.kind))];
-    return packNamesFor(kinds, personaKeys, { relations: state.elements.some((e) => e.relation), scene: state.elements.some((e) => e.scene) });
+    // 12.5: each relation by the pack its link is questioned with (a game's own link, the game's relations pack).
+    const links = state.elements.flatMap((e) => (e.relation ? [{ fromKind: e.relation.fromKind, type: e.relation.type }] : []));
+    return packNamesFor(kinds, personaKeys, { ...relationPackOptions(links), scene: state.elements.some((e) => e.scene) });
 }
 
 /** The questions whose ANSWERED answers settled `q`'s prerequisites in this session (derived; display and audit). */

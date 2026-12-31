@@ -338,12 +338,19 @@ for (const m of MAPS) {
         await saved(page);
         await expectNoAxeViolations(page, `${m.title}, the list`);
 
-        // Asking waits, reachable and in words; pressing it opens nothing.
+        // Asking is reachable by keyboard and opens the interview's setup (12.5a: a game's entries have their packs), which
+        // offers a game's voices and no book's; its Cancel closes it.
         const ask = list.getByTestId('map-list-question').first();
         await tabTo(page, ask, { back: true });
         await page.keyboard.press('Enter');
-        await expect(page.getByTestId('interview-setup')).toHaveCount(0);
-        await expect(list).toContainText('These entries cannot be asked about yet.');
+        const setup = page.getByRole('dialog').filter({ has: page.getByTestId('interview-setup') });
+        await expect(setup).toBeVisible();
+        await expect(setup.getByRole('checkbox', { name: /^Playtester/ })).toBeVisible();
+        await expect(setup.getByRole('checkbox', { name: /^Gentle Mentor/ })).toHaveCount(0);
+        await tabTo(page, setup.getByRole('button', { name: 'Cancel' }));
+        await page.keyboard.press('Enter');
+        await expect(setup).toBeHidden();
+        await expect(list).not.toContainText('cannot be asked about');
 
         // Open an entry; Escape closes it.
         await tabTo(page, list.getByRole('button', { name: `Open ${m.a[1]}` }), { back: true });

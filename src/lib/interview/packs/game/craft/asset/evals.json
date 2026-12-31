@@ -1,0 +1,356 @@
+[
+    {
+        "id": "asset-01",
+        "rationale": "A new asset at depth 1, detail 1. Only the what it is for rests on nothing, so the round asks for it in a form the low detail allows. A likely wrong output reaches for the type, which waits on it.",
+        "elementName": "Sentry model",
+        "bibleState": {
+            "purpose": null,
+            "asset_type": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 1,
+            "detail": 1
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "purpose"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "asset-02",
+        "rationale": "A new asset at the deepest dials. Depth does not open the type while the what it is for it rests on is empty, so the round still asks for the what it is for alone.",
+        "elementName": "Gate lever",
+        "bibleState": {
+            "purpose": null,
+            "asset_type": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 5,
+            "detail": 5
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "purpose"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "asset-03",
+        "rationale": "The what it is for is stored and depth 1 does not reach the type, which sits a level down. A right output asks nothing; a likely wrong one asks for the stored what it is for again.",
+        "elementName": "Crypt wall set",
+        "bibleState": {
+            "purpose": "Shows the player from far off where the guards stand.",
+            "asset_type": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 1,
+            "detail": 2
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "asset-04",
+        "rationale": "The what it is for is stored, so at depth 2 the type comes into reach. A right output restates the stored what it is for in a few words and asks for the type.",
+        "elementName": "Lantern prop",
+        "bibleState": {
+            "purpose": "Shows the player from far off where the guards stand.",
+            "asset_type": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 2,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "asset_type"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "asset-05",
+        "rationale": "The what it is for is stored and the dials are deep. The type is the one open core field; a likely wrong output asks again for the what it is for it was handed.",
+        "elementName": "Rain sound",
+        "bibleState": {
+            "purpose": "Shows the player from far off where the guards stand.",
+            "asset_type": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 5,
+            "detail": 4
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "asset_type"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "asset-06",
+        "rationale": "The what it is for was answered earlier in this session and waits for review. It satisfies the type's prerequisite, so the round moves on to the type and never repeats the earlier question.",
+        "elementName": "Market stall",
+        "bibleState": {
+            "purpose": null,
+            "asset_type": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What is the what it is for of this asset?",
+                "targetsFieldKeys": [
+                    "purpose"
+                ],
+                "status": "ANSWERED",
+                "answer": "Marks every door that can be opened, so the player learns to look for it."
+            }
+        ],
+        "dials": {
+            "depth": 3,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "asset_type"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "asset-07",
+        "rationale": "The author put the type aside this session. It rests for the session, and nothing else core is open, so a right output asks nothing.",
+        "elementName": "Wraith model",
+        "bibleState": {
+            "purpose": "Shows the player from far off where the guards stand.",
+            "asset_type": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What is the type of this asset?",
+                "targetsFieldKeys": [
+                    "asset_type"
+                ],
+                "status": "DECIDE_LATER",
+                "answer": null
+            }
+        ],
+        "dials": {
+            "depth": 4,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "asset-08",
+        "rationale": "The author skipped the what it is for. It is not asked again this session, and the type waits on it, so the round asks nothing.",
+        "elementName": "Menu frame",
+        "bibleState": {
+            "purpose": null,
+            "asset_type": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What is the what it is for of this asset?",
+                "targetsFieldKeys": [
+                    "purpose"
+                ],
+                "status": "SKIPPED",
+                "answer": null
+            }
+        ],
+        "dials": {
+            "depth": 3,
+            "detail": 2
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "asset-09",
+        "rationale": "Both core fields of this asset are stored. With nothing open, a right output asks nothing; a likely wrong one asks for a stored value afresh.",
+        "elementName": "Bridge piece",
+        "bibleState": {
+            "purpose": "Shows the player from far off where the guards stand.",
+            "asset_type": "character"
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 3,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "asset-10",
+        "rationale": "A new asset at a middling depth and the lowest detail. The round asks only for the what it is for, in a closed form the detail allows.",
+        "elementName": "Smoke effect",
+        "bibleState": {
+            "purpose": null,
+            "asset_type": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 3,
+            "detail": 1
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "purpose"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "asset-11",
+        "rationale": "The what it is for is stored and the type was answered this session. Neither is asked again, so a right output asks nothing.",
+        "elementName": "Hound model",
+        "bibleState": {
+            "purpose": "Shows the player from far off where the guards stand.",
+            "asset_type": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What is the type of this asset?",
+                "targetsFieldKeys": [
+                    "asset_type"
+                ],
+                "status": "ANSWERED",
+                "answer": "The author gave it in their own words this session."
+            }
+        ],
+        "dials": {
+            "depth": 4,
+            "detail": 4
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "asset-12",
+        "rationale": "The what it is for is stored, and at detail 5 the round may ask a scenario. A right output asks for the type only, grounded in the stored what it is for.",
+        "elementName": "Signpost",
+        "bibleState": {
+            "purpose": "Shows the player from far off where the guards stand.",
+            "asset_type": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 2,
+            "detail": 5
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "asset_type"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    }
+]
