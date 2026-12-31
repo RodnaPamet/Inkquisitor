@@ -33,7 +33,7 @@ const RECORDED: Readonly<Record<string, string>> = {
     // D103, D104: the irregular verb fold, read by grounding and by the polarity check; with D105's polarityFlippedByFold
     // beside them, its newly-grounded rule (groundedOnlyThroughFold, held to polarityKept and to the sentence-level rule)
     // and the per-word rule both functions apply (re-recorded in place: grounding-1 was never released).
-    'grounding-1': 'sha256:4218f81cbcf07e8e33e75e26543e9387829765a2982960c47421b184187b5f45',
+    'grounding-1': 'sha256:a435473f8a2457afd360ba40387e4886d263bc45f76b3e4b8d88f033c9538456',
 };
 
 function rulesHash(): string {

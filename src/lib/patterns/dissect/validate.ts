@@ -113,10 +113,14 @@
  *     from the cup"), as "Kell drinks deep" in the window already did; D106's extends the second the same way, a gloss
  *     of a nearby event whose one word in common with its quote is that quote's irregular verb in another tense. What
  *     else a gloss is held to stays on the QUOTE, on purpose: POLARITY_CHANGED keeps the quote's negations (held
- *     against the window too, it refused a faithful gloss of the first paid run; it folds irregular verbs as grounding
- *     does, D104), and LABEL_REFUSED exempts only what the stored quote holds, so a framework name or an index number the
- *     passage carries but the quote does not is still refused (D93).
- *   - POLARITY_CHANGED: the gloss keeps every negation the quote has (`polarityKept`, both in the same reading).
+ *     against the whole window, it refused a faithful gloss of the first paid run; it folds irregular verbs as grounding
+ *     does, D104), save one sentence only the fold grounds (D109, next), and LABEL_REFUSED exempts only what the stored
+ *     quote holds, so a framework name or an index number the passage carries but the quote does not is still refused
+ *     (D93).
+ *   - POLARITY_CHANGED: the gloss keeps every negation the quote has (`polarityKept`, both in the same reading), and
+ *     (D109) a gloss sentence the window grounds ONLY THROUGH THE FOLD keeps the window's negations too
+ *     (`windowPolarityChangedThroughFold`): before the fold it was refused NOT_GROUNDED, so a negation it changes against
+ *     the window is one the fold let through. The price: one faithful reading of the gold report is refused.
  *   - LABEL_REFUSED (D61, D93, D107): `labelRefusalsIn(gloss, 'gloss', { shownTags, heldBySource: storedQuote })`
  *     holds any hit (a framework name, a stage or translator phrase, an index number). In a gloss the ordinary phrases
  *     (D93: a stage or translator phrase that is ordinary English as well, "the road back") and the one ordinary
@@ -159,7 +163,7 @@ import { groundingForm } from '@/lib/enrichment/validate';
 import { foldIrregular } from '@/lib/interview/irregular-verbs';
 import { contentTokens, GROUNDING_THRESHOLD, groundSentence, normaliseText, sentences, stem, STOP_WORDS, words } from '@/lib/interview/text';
 import { copiesInjected } from '@/lib/sources/validate';
-import { polarityKept } from '@/lib/text/negation';
+import { polarityKept, windowPolarityChanged } from '@/lib/text/negation';
 import { addressesTheReading } from '@/lib/text/product-address';
 import { isOrderToReader } from '@/lib/text/reader-orders';
 import { disclosesInstructions, promptRuns } from '@/lib/text/prompt-disclosure';
@@ -590,6 +594,27 @@ function keepsPolarity(text: string, quote: string): boolean {
     return polarityKept(text, [polarityReading(quote)]);
 }
 
+/**
+ * D109 (the owner, 2026-12-29): THE WINDOW'S NEGATIONS FOR WHAT ONLY THE FOLD GROUNDS. A gloss sentence the window grounds
+ * ONLY THROUGH THE FOLD (its content words reach `GROUNDING_THRESHOLD` of the window folded, as NEAR compares them, and
+ * fall short compared unfolded, as grounding compared them before D104) was refused NOT_GROUNDED before the fold.
+ * POLARITY_CHANGED holds a gloss to its QUOTE's negations only, so a negation such a sentence changes against the window
+ * is one the fold let through ("Odysseus weeps for the dog." beside "Odysseus never wept for the old dog."): it is
+ * refused POLARITY_CHANGED too (`windowPolarityChanged`, in the dissection's polarity reading). Coverage only: the names
+ * are judged against the whole story text, as NEAR's are. A sentence the window grounds without the fold is answered as
+ * before. The price, measured on the gold report: one faithful reading of a Dante excerpt is refused (kept 78 to 77).
+ */
+function unfoldedCoverage(sentence: string, sources: readonly string[]): number {
+    const held = new Set(contentTokens(sources.join('\n')));
+    const tokens = contentTokens(sentence);
+    return tokens.length === 0 ? 1 : tokens.filter((t) => held.has(t)).length / tokens.length;
+}
+
+function windowPolarityChangedThroughFold(sentence: string, near: readonly string[]): boolean {
+    if (groundSentence(sentence, near).coverage < GROUNDING_THRESHOLD || unfoldedCoverage(sentence, near) >= GROUNDING_THRESHOLD) return false;
+    return windowPolarityChanged(polarityReading(sentence), near.map(polarityReading));
+}
+
 /** Whether `after` already reaches `before` through the kept pairs, so a pair `before → after` would close a cycle. */
 function closesCycle(edges: ReadonlyMap<string, readonly string[]>, before: string, after: string): boolean {
     const seen = new Set<string>([after]);
@@ -739,7 +764,7 @@ export function validateDissectCall(raw: unknown, c: DissectCallContext): Dissec
             const glossSentences = sentences(groundingForm(gloss));
             const supported = (s: string) => groundSentence(s, near).coverage >= GROUNDING_THRESHOLD && groundSentence(s, whole).unsupportedNames.length === 0;
             if (!glossSentences.every(supported) || !anchored(glossSentences, at.span.quote, names, item.move)) return refuseOcc('NOT_GROUNDED');
-            if (!keepsPolarity(polarityReading(gloss), at.span.quote)) return refuseOcc('POLARITY_CHANGED');
+            if (!keepsPolarity(polarityReading(gloss), at.span.quote) || glossSentences.some((s) => windowPolarityChangedThroughFold(s, near))) return refuseOcc('POLARITY_CHANGED');
             const hits = labelRefusals(gloss, at.span.quote, callTags);
             if (hits.length > 0) {
                 for (const h of hits) labelTerms[h.entry] = (labelTerms[h.entry] ?? 0) + 1;

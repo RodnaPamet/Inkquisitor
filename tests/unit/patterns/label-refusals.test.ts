@@ -183,6 +183,25 @@ describe('C. a model’s text naming a framework is refused exactly when the sca
         }
     });
 
+    it('D110: Bartle ends where its word ends, in every place, so a gloss may write a pear', () => {
+        const BARTLE = 'Bartle’s player types';
+        // A lowercase gloss about a pear, a scrivener or a fair is kept whole: Bartle is no ordinary word (D107), so it
+        // would count in a gloss however written, and these words were refused as the surname before D110.
+        for (const t of ['he eats a ripe bartlett pear', 'bartleby will not copy the letter', 'they meet at the bartlemas fair']) {
+            expect([t, refusals(t, 'gloss')]).toEqual([t, []]);
+            for (const place of LABEL_FIELDS) expect([t, place, entries(t, place)]).toEqual([t, place, []]);
+        }
+        // The name, its possessive under each apostrophe or none, and "Bartle types" are still refused everywhere.
+        for (const t of ["Bartle's player types", 'Bartle’s player types', 'Bartleʼs player types', 'Bartle`s player types', 'Bartles player types', "bartle's taxonomy", 'the Bartle types']) {
+            for (const place of LABEL_FIELDS) expect([t, place, entries(t, place)]).toEqual([t, place, [BARTLE]]);
+        }
+        // What matches is the surname alone, the possessive read ahead of it: a quote naming Bartle still leaves a gloss's
+        // "Bartle's" alone (one match, one key), as it did before D110.
+        const quoted: LabelRefusalOptions = { shownTags: new Set(), heldBySource: 'Bartle draws his sword' };
+        expect(entries("Bartle's sword is drawn", 'gloss', quoted)).toEqual([]);
+        expect(entries("Bartle's sword is drawn", 'gloss')).toEqual([BARTLE]);
+    });
+
     it('an invisible character or a direction control does not hide a name or a phrase', () => {
         expect(entries('Story\u200EGrid', 'label')).toContain('Story Grid');
         expect(entries('call\u202Eto adventure', 'label')).toContain('stage.call-to-adventure');

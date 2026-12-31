@@ -15,7 +15,10 @@
  * home" passes); TV Tropes only as the site's plural name ("a TV trope" passes); and Truby's steps only beside his name
  * or in his book's own phrases (the 22 story steps or building blocks, a 22-step story, "22 steps to becoming"), so
  * "climbed 22 steps to the door" passes. The Seven-Point entry stays broad on purpose: "seven-point" is the method's
- * whole name, so a seven-point scale is refused and is worded otherwise.
+ * whole name, so a seven-point scale is refused and is worded otherwise. Bartle, a surname whose letters begin other
+ * words, ends where its word ends (D110, owner decision 2026-12-29): "Bartle", "Bartle’s" (any apostrophe), "Bartles"
+ * (the possessive without its apostrophe) and "Bartle types" are refused, and Bartlett (the pear and the surname),
+ * Bartleby and Bartlemas pass; the possessive is read ahead of the match, so what matches is "bartle" as before.
  *
  * A FILE IS READ AS ITS READER SEES IT (`frameworkNamesInFile`), never as written alone: a JSON file's strings once
  * parsed; a TypeScript file's string and template literals once cooked, each chain of literals joined with `+` as the
@@ -84,7 +87,7 @@ export const FRAMEWORK_NAMES: readonly FrameworkName[] = [
     { name: 'Machinations', why: 'Joris Dormans’s diagrams for game economies, and the commercial tool sold under the name. The plural alone: one machination passes.', pattern: /\bmachinations\b/u },
     { name: 'Octalysis', why: 'Yu-kai Chou’s gamification framework, sold as a book, courses and certificates under the name.', pattern: /\boctalysis/u },
     { name: 'A Book of Lenses', why: 'Jesse Schell’s design book and the deck of cards sold with it, whose numbered lenses are its own.', pattern: new RegExp(`\\b(?:book|deck)${SEP}of${SEP}lenses\\b`, 'u') },
-    { name: 'Bartle’s player types', why: 'Richard Bartle’s four kinds of player, taught and tested for under his name; the four labels listed together are the same set.', pattern: new RegExp(`\\b(?:bartle|${BARTLE_LABEL}(?:${LIST}${BARTLE_LABEL}){3}\\b)`, 'u') },
+    { name: 'Bartle’s player types', why: 'Richard Bartle’s four kinds of player, taught and tested for under his name; the four labels listed together are the same set.', pattern: new RegExp(`\\b(?:bartle(?=(?:${APOS}s)?(?![a-z]))|${BARTLE_LABEL}(?:${LIST}${BARTLE_LABEL}){3}\\b)`, 'u') },
     { name: 'Quantic Foundry', why: 'The company whose Gamer Motivation Profile sorts players by its own named motivations.', pattern: new RegExp(`\\b(?:quantic${SEP}foundry|gamer${SEP}motivation${SEP}(?:profile|model)\\b)`, 'u') },
     { name: 'Ludii', why: 'A general game system and the language of named game parts it describes games in.', pattern: /\bludii\b/u },
 ];

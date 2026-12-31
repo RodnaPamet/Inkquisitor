@@ -705,6 +705,33 @@ describe('D104: an irregular verb’s past in the passage grounds a present-tens
     });
 });
 
+describe('D109: a gloss sentence only the fold grounds keeps the window’s negations too', () => {
+    const resist = (text: string, gloss: string) =>
+        validateDissectCall(answer({ occurrences: [{ tag: 'O1', move: 'RESIST', slots: [{ slot: 'resister', entity: 'E1' }], quote: 'Odysseus shook his head at the song', gloss }] }), ctxOf(text)).refusals
+            .occurrences;
+    const negatedWindow = 'Odysseus shook his head at the song and sailed on.\nOdysseus never wept for the old dog.';
+    const plainWindow = 'Odysseus shook his head at the song and sailed on.\nOdysseus wept for the old dog.';
+    const onlyFold = 'Odysseus shakes his head and weeps for the dog.';
+
+    it('the gloss is grounded only through the fold: 3 of its 5 content words unfolded, all 5 folded', () => {
+        expect(contentTokens(onlyFold)).toEqual(['odysseus', 'shake', 'head', 'weep', 'dog']);
+        expect(contentTokens(negatedWindow).filter((t) => contentTokens(onlyFold).includes(t))).toEqual(['odysseus', 'head', 'odysseus', 'dog']);
+    });
+
+    it('a negation it drops from the window, outside the quote, is POLARITY_CHANGED (before the fold: NOT_GROUNDED)', () => {
+        expect(resist(negatedWindow, onlyFold)).toEqual({ POLARITY_CHANGED: 1 });
+    });
+
+    it('the same gloss against a window that holds no such negation is kept', () => {
+        expect(resist(plainWindow, onlyFold)).toEqual({});
+    });
+
+    it('a gloss sentence the window grounds without the fold is answered as before: held to its quote alone', () => {
+        // Every content word of it is in the window as written, so D109 does not ask it, and the quote holds no negation.
+        expect(resist(negatedWindow, 'Odysseus shook his head at the song and wept for the dog.')).toEqual({});
+    });
+});
+
 describe('D106: the anchor folds irregular verbs as grounding does', () => {
     const PENELOPE: readonly ShownEntity[] = [{ tag: 'E1', key: 'k.penelope', kind: 'CHARACTER', name: 'Penelope', aliases: [], narrator: false }];
     const text = 'Penelope wept by the loom for her son, and the suitors feasted in the hall.';

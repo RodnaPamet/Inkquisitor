@@ -1,31 +1,34 @@
 /**
  * D105 (the owner, 2026-12-29): WHERE GROUNDING IS ASKED WITHOUT A POLARITY CHECK, THE FOLD LETS NO NEW FLIPPED
- * NEGATION THROUGH, AND CHANGES NOTHING ELSE FOR REGULAR VERBS. Two validators ask grounding alone: an interview
- * recommendation resting on stored values and answers (issue #102 keeps the strict checks for the summary basis) and a
- * bible fact's thread title. Before the fold (D104) a present-tense sentence over a past-tense irregular verb lost that
- * verb and usually fell under the 70 %, so "Mara forgives Tomas." was refused UNGROUNDED against "Mara never forgave
- * Tomas."; the fold grounds it, and without this check the dropped "never" would now be kept. `polarityFlippedByFold`
- * refuses, sentence by sentence:
+ * NEGATION THROUGH, AND CHANGES NOTHING ELSE FOR REGULAR VERBS; and D108 (the owner, 2026-12-29, "never worse than
+ * before"), which settles how far. Two validators ask grounding alone: an interview recommendation resting on stored
+ * values and answers (issue #102 keeps the strict checks for the summary basis) and a bible fact's thread title. Before
+ * the fold (D104) a present-tense sentence over a past-tense irregular verb lost that verb and usually fell under the
+ * 70 %, so "Mara forgives Tomas." was refused UNGROUNDED against "Mara never forgave Tomas."; the fold grounds it, and
+ * without this check the dropped "never" would now be kept. `polarityFlippedByFold` refuses, sentence by sentence:
  *
- *   - a sentence grounded ONLY through the fold (`groundedOnlyThroughFold`), held to the whole of `polarityKept`, so a
- *     flip on ANOTHER word is refused too ("Kiri finds the key." from "Kiri found no key.": refused UNGROUNDED at
- *     7b001929, at two of three words; kept by the fold's first fix, which judged only the verb), and to the sentence
- *     rule beside it, which reads each source sentence whole, so a negation a comma or a "but" cuts from its verb is
- *     refused too (the last describe blocks, with the price it pays and the gaps it leaves);
- *   - any other sentence, on the words met through the fold alone: against every source clause holding such a word
- *     (the per-word rule, which also binds `polarityKept`: a fold-met word whose negating clause loses the best-match
- *     contest was never judged) and against the best-matching clause.
+ *   - a sentence grounded ONLY through the fold (`groundedOnlyThroughFold`), held to the whole of `polarityKept`: the
+ *     best-match rule read before the fold and read folded, so a flip on ANOTHER word is refused too ("Kiri finds the
+ *     key." from "Kiri found no key."), and D108's strict hold, the per-word rule (a word met through the fold flipped
+ *     against every source clause holding it) and the sentence rule (a word held only by source sentences negated the
+ *     other way, each read whole), so a negation a comma or a "but" cuts from its verb is refused too (the last describe
+ *     blocks, with the price it pays and the residual it leaves);
+ *   - any other sentence, on the words met through the fold alone, against the best-matching clause; D108 took the
+ *     per-word rule away here, so a fold-met flip in a source clause that loses the best-match contest is kept, as before
+ *     the fold.
  *
  * A regular verb's flip ("Mara walks home." from "Mara never walked home.") was kept before the fold and is kept after
- * it, and so is an irregular verb flipped in the same form, which grounding met before the fold too; the best-match
- * rule's old limit for a regular word in a losing clause stays, by either function. A double negation reads as negated:
- * its faithful paraphrase, newly grounded through the fold, is refused as before the fold it was refused as ungrounded.
+ * it, and so is an irregular verb flipped in the same form, which grounding met before the fold too. A double negation
+ * reads as negated: its faithful paraphrase, newly grounded through the fold, is refused as before the fold it was
+ * refused as ungrounded. D108's own table, both validator families and its properties are
+ * `./polarity-never-worse.test.ts`.
  */
 import { validateCandidate, type Candidate, type ValidationContext } from '@/lib/interview/candidates';
 import { refKey } from '@/lib/interview/frontier';
 import { contentTokens, groundedOnlyThroughFold, groundSentence } from '@/lib/interview/text';
 import { validateBibleThreads } from '@/lib/facts/validate';
 import { polarityFlippedByFold, polarityKept } from '@/lib/text/negation';
+import { foldedBestMatchKept, polarityKeptBeforeFold } from './polarity-before-fold';
 
 /** [sentence, source]: a negation dropped or added on an irregular verb, the two forms met only through the fold. */
 const FLIPPED_THROUGH_FOLD: ReadonlyArray<readonly [string, string]> = [
@@ -247,9 +250,10 @@ describe('a sentence grounded only through the fold is held to the whole polarit
     });
 });
 
-describe('a word met through the fold is judged against every source clause holding it, not only the best match', () => {
+describe('in a sentence only the fold grounds, a word met through the fold is judged against every source clause holding it (D108’s strict hold)', () => {
     // The best match is the clause sharing the most words ("told Ilse and Tomas", four), and agrees; the clause that
-    // flips forgive ("never forgave Tomas", three) loses that contest, so the best-match rule alone never judged it.
+    // flips forgive ("never forgave Tomas", three) loses that contest, so the best-match rule alone never judged it. The
+    // sentence is grounded only through the fold (three of five words unfolded), so the per-word rule is asked.
     const SENTENCE = 'Mara forgives Tomas and tells Ilse.';
     const TWO_SOURCES = ['Mara never forgave Tomas.', 'Mara told Ilse and Tomas.'];
     const TWO_CLAUSES = ['Mara never forgave Tomas, but Mara told Ilse and Tomas.'];
@@ -257,32 +261,38 @@ describe('a word met through the fold is judged against every source clause hold
     it('polarityKept: refused against two sources, and against one source of two clauses', () => {
         expect(polarityKept(SENTENCE, TWO_SOURCES)).toBe(false);
         expect(polarityKept(SENTENCE, TWO_CLAUSES)).toBe(false);
+        expect(groundedOnlyThroughFold(SENTENCE, TWO_SOURCES)).toBe(true);
         // One clause holding the word on the sentence's side is enough.
         expect(polarityKept(SENTENCE, [...TWO_SOURCES, 'Later Mara forgave Tomas.'])).toBe(true);
-        // In polarityKept the rule reads evidence and prior together: a prior clause agreeing keeps the word.
+        // With a prior holding "forgives", the sentence is grounded without the fold (four of five words, against
+        // evidence and prior together): the strict hold is not asked, and the best-match rule, both readings, keeps it.
+        expect(groundedOnlyThroughFold(SENTENCE, [...TWO_SOURCES, 'Mara forgives her brother Tomas.'])).toBe(false);
         expect(polarityKept(SENTENCE, TWO_SOURCES, ['Mara forgives her brother Tomas.'])).toBe(true);
     });
 
-    it('polarityFlippedByFold: refused against both, where the sentence was grounded before the fold too (the per-word rule alone)', () => {
-        // Longer, so three-quarters of its words are met unfolded: it is not grounded only through the fold, and its best
-        // match ("told Ilse about the harbour fire and Tomas", seven words) agrees on the one fold-met word it shares.
+    it('D108: a sentence grounded WITHOUT the fold is not asked the per-word rule: the flip in the losing clause is kept, as at 7b001929', () => {
+        // Longer, so three-quarters of its words are met unfolded: it was grounded before the fold, and 7b001929's check
+        // kept it (its best match, "told Ilse about the harbour fire and Tomas", agrees). "A flip hidden in a source
+        // clause that loses the best-match contest passes, exactly as it did before the fold." D105's per-word rule
+        // refused it here, through both functions; D108 took that away for every sentence the fold does not alone ground.
         const sentence = 'Mara forgives Tomas and tells Ilse about the harbour fire.';
         const twoSources = ['Mara never forgave Tomas.', 'Mara told Ilse about the harbour fire and Tomas.'];
         const twoClauses = ['Mara never forgave Tomas, but Mara told Ilse about the harbour fire and Tomas.'];
         for (const sources of [twoSources, twoClauses]) {
             expect(unfoldedCoverage(sentence, sources)).toBeCloseTo(0.75, 10);
             expect(groundedOnlyThroughFold(sentence, sources)).toBe(false);
-            expect(polarityFlippedByFold(sentence, sources)).toBe(true);
-            expect(polarityKept(sentence, sources)).toBe(false);
+            expect(polarityKeptBeforeFold(sentence, sources)).toBe(true);
+            expect(polarityFlippedByFold(sentence, sources)).toBe(false);
+            expect(polarityKept(sentence, sources)).toBe(true);
         }
-        // The shorter sentence, grounded only through the fold, is refused too (by the whole polarity check).
+        // The shorter sentence, grounded only through the fold, is refused (by the strict hold).
         expect(polarityFlippedByFold(SENTENCE, TWO_SOURCES)).toBe(true);
         expect(polarityFlippedByFold(SENTENCE, TWO_CLAUSES)).toBe(true);
     });
 
     it('the best-match rule is kept beside it: a fold-met flip against the best match is refused though another clause agrees', () => {
-        // forgive is held by both sources; the second ("forgives Ilse", the same form) agrees, so the per-word rule keeps
-        // the word, but the best match ("never forgave Tomas", three words) flips it.
+        // forgive is held by both sources; the second ("forgives Ilse", the same form) agrees, but the best match ("never
+        // forgave Tomas", three words) flips it. Grounded without the fold, so the best match alone decides.
         expect(polarityFlippedByFold('Mara forgives Tomas.', ['Mara never forgave Tomas.', 'Mara forgives Ilse.'])).toBe(true);
         expect(groundedOnlyThroughFold('Mara forgives Tomas.', ['Mara never forgave Tomas.', 'Mara forgives Ilse.'])).toBe(false);
     });
@@ -330,8 +340,10 @@ describe('a sentence grounded only through the fold is held to the sentence-leve
         // Before the fold: under the 70 %, so refused UNGROUNDED. With it: grounded, and only through it.
         expect(unfoldedCoverage(sentence, sources)).toBeLessThan(0.7);
         expect(groundedOnlyThroughFold(sentence, sources)).toBe(true);
-        // The clause rule alone keeps it (this is the gap the sentence rule closes): polarityKept, unchanged, agrees.
-        expect(polarityKept(sentence, sources)).toBe(true);
+        // The best-match rule read folded keeps it (the gap the sentence rule closes); since D108 polarityKept asks the
+        // strict hold of a sentence only the fold grounds, so it refuses it too, and so does every validator calling it.
+        expect(foldedBestMatchKept(sentence, sources)).toBe(true);
+        expect(polarityKept(sentence, sources)).toBe(false);
         expect(polarityFlippedByFold(sentence, sources)).toBe(true);
         // The twin keeps its sources' polarity and is grounded: kept.
         expect(groundSentence(twin, twinSources).supported).toBe(true);
@@ -357,13 +369,16 @@ describe('a sentence grounded only through the fold is held to the sentence-leve
         // 7b001929 refused it as ungrounded (two of three words, "took" not met as "take"): nothing kept before is lost.
         expect(unfoldedCoverage('Kiri takes the oar.', sources)).toBeCloseTo(2 / 3, 10);
         expect(groundedOnlyThroughFold('Kiri takes the oar.', sources)).toBe(true);
-        // True of the source, but its source sentence reads negated whole: the sentence rule refuses it.
-        expect(polarityKept('Kiri takes the oar.', sources)).toBe(true);
+        // True of the source, but its source sentence reads negated whole: the sentence rule refuses it, in polarityKept
+        // too since D108 (the best-match rule, folded, keeps it).
+        expect(foldedBestMatchKept('Kiri takes the oar.', sources)).toBe(true);
+        expect(polarityKept('Kiri takes the oar.', sources)).toBe(false);
         expect(polarityFlippedByFold('Kiri takes the oar.', sources)).toBe(true);
     });
 
     it('a sentence grounded without the fold is never asked the sentence rule (the regular-verb answer is unchanged)', () => {
-        // Grounded at 3 of 4 words without the fold, so 7b001929 kept it, and so does this (negation.ts's header, gap 2).
+        // Grounded at 3 of 4 words without the fold, so 7b001929 kept it, and so does this (negation.ts's header, the
+        // comma-cut negation in a sentence grounded without the fold).
         expect(groundedOnlyThroughFold('Mara forgives Tomas for the fire.', ['Mara never, after all, forgave Tomas for the fire.'])).toBe(false);
         expect(polarityFlippedByFold('Mara forgives Tomas for the fire.', ['Mara never, after all, forgave Tomas for the fire.'])).toBe(false);
         expect(polarityFlippedByFold('Mara walks home.', ['Mara never, after all, walked home.'])).toBe(false);
@@ -421,22 +436,26 @@ describe('a sentence grounded only through the fold is held to the sentence-leve
 });
 
 /**
- * THE KNOWN GAPS (negation.ts's header, "What the rules still let through"), pinned at their current answer: a change
- * that closes one fails here, and the header is then rewritten with it. Nothing here is a behaviour to keep.
+ * WHAT THE RULES STILL LET THROUGH (negation.ts's header), pinned at their current answer: a change that closes one fails
+ * here, and the header is then rewritten with it. Nothing here is a behaviour to keep, but the first is D108's accepted
+ * residual.
  */
 describe('the gaps negation.ts names, as they stand', () => {
-    it('gap 1: each word of the sentence also held by a source sentence of its polarity, the clause contest tied (refused UNGROUNDED at 7b001929, kept now)', () => {
+    it('D108’s accepted residual: grounded only through the fold, a holder of every word agrees and the clause contest ties (refused UNGROUNDED at 7b001929, kept now by both functions)', () => {
         const sources = ['Kiri took the oar to the boat.', 'Kiri never took the boat.'];
         expect(unfoldedCoverage('Kiri takes the boat.', sources)).toBeCloseTo(2 / 3, 10);
         expect(groundedOnlyThroughFold('Kiri takes the boat.', sources)).toBe(true);
+        expect(polarityKept('Kiri takes the boat.', sources)).toBe(true);
         expect(polarityFlippedByFold('Kiri takes the boat.', sources)).toBe(false);
     });
 
-    it('gap 4: a validator asking polarityKept itself is held to the clause rule, which the fold loosened for a tied contest', () => {
+    it('closed by D108: a validator asking polarityKept is held to the check before the fold and to the strict hold, so the tied contest no longer keeps "Kiri takes and thanks."', () => {
         const sources = ['Kiri took the boat.', 'Kiri never thanked Ilse.'];
         // Unfolded, "took" is not "take": the clause holding "thank" is the one best match, and refuses (as 7b001929 did).
-        // Folded, the two clauses tie and one agrees: kept. polarityFlippedByFold's sentence rule refuses it.
-        expect(polarityKept('Kiri takes and thanks.', sources)).toBe(true);
+        // Folded, the two clauses tie and one agrees; the check before the fold still refuses, and so does the strict hold.
+        expect(polarityKeptBeforeFold('Kiri takes and thanks.', sources)).toBe(false);
+        expect(foldedBestMatchKept('Kiri takes and thanks.', sources)).toBe(true);
+        expect(polarityKept('Kiri takes and thanks.', sources)).toBe(false);
         expect(polarityFlippedByFold('Kiri takes and thanks.', sources)).toBe(true);
     });
 });

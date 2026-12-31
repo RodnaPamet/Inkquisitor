@@ -952,7 +952,7 @@ docs/launch-reviews/pattern-review.md → counsel's pattern brief and its Sign-o
 tests/unit/tensor-logic/, tests/unit/patterns/, tests/fixtures/patterns/ → the engine's properties; hand-entered Inferno and Odyssey facts
 ```
 
-Phase 8.1 (story patterns: reading a work and abstracting patterns, their evaluation; D88-D107) added:
+Phase 8.1 (story patterns: reading a work and abstracting patterns, their evaluation; D88-D110) added:
 
 ```
 src/lib/patterns/            → quote-span (the pattern fold and span locator), slot-kinds (THE one switch for which kinds a slot
@@ -1920,24 +1920,28 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   from them (dedupe, claim and draft claim keys, the continuity rules'
   propositions) never fold (`tests/guards/irregular-verb-fold-reach.test.ts`,
   which allows three readers: `groundSentence`, negation's folded clauses and
-  the pattern reading's `anchored`, D106). Where a validator asks grounding and
-  no polarity check (an interview recommendation on stored values and answers,
-  a bible fact's thread title), `polarityFlippedByFold` (D105) holds a sentence
-  grounded ONLY through the fold (`groundedOnlyThroughFold`: refused UNGROUNDED
-  before it) to the whole of `polarityKept`, and any other to the negations on
-  the words met through the fold: a PER-WORD rule (such a word flipped against
-  every source clause holding it) in union with the best-match rule, the
-  per-word rule applied by `polarityKept` too, for every validator. So a regular
-  verb's flip in a sentence grounded without the fold is answered as before, a
-  same-form irregular flip is refused when another source clause meets the word
-  through the fold, and a double negation's faithful paraphrase, newly grounded,
-  is refused for its polarity. D105's rule (the fold lets no new flipped
-  negation through) is NOT MET IN ONE CASE: `polarityKept` reads a regular word
-  only against the best-matching source clause (a tie agreeing when any tied
-  clause does), so a regular verb flipped in another clause, in a sentence
-  grounded only through the fold, is kept where it was refused UNGROUNDED before
-  ("Kiri takes and thanks" on "Kiri took the boat, but never thanked Ilse.";
-  `negation.ts`'s header). Every record
+  the pattern reading's `anchored`, D106). NEVER WORSE THAN BEFORE (D108):
+  `polarityKept` is the AND of the best-match rule read unfolded (the check as it
+  was at 7b001929, frozen for the tests in `tests/unit/text/polarity-before-fold.ts`),
+  the same rule read folded, and, for a sentence grounded ONLY through the fold
+  (`groundedOnlyThroughFold`, refused UNGROUNDED before it) alone, the STRICT
+  HOLD: a PER-WORD rule (a word met through the fold flipped against every source
+  clause holding it) and a SENTENCE rule (a word held only by source sentences of
+  the other polarity, each read whole). So any flip the old check caught stays
+  caught, a sentence grounded without the fold is never refused by the strict
+  hold, a flip in a source clause that loses the best-match contest passes as it
+  did, and a faithful sentence only the fold grounds may be refused, as it was
+  (ungrounded) before. Where a validator asks grounding and no polarity check (an
+  interview recommendation on stored values and answers, a bible fact's thread
+  title), `polarityFlippedByFold` (D105) asks the whole of `polarityKept` of a
+  sentence grounded only through the fold, and of any other only the folded best
+  match judged on the words met through the fold; a regular verb's flip there is
+  answered as before. ONE FLIP THE FOLD LETS THROUGH IS ACCEPTED (D108): in a
+  sentence grounded only through the fold, a flip in one source sentence while
+  every word is held on the sentence's side by another and the clause contest
+  ties or agrees ("Kiri takes the boat." on "Kiri took the oar to the boat."
+  beside "Kiri never took the boat."; `negation.ts`'s header; held by
+  `tests/unit/text/polarity-never-worse.test.ts`). Every record
   whose grader reaches grounding is graded through it, so an edit to grounding bumps
   `GROUNDING_RULES_VERSION` (its test pins the files' hash) and runs
   `npm run records:regrade` over every record, at the commit before and with it,
@@ -4003,9 +4007,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (never flagged) when it copies an instruction or an order (`COPIES_INSTRUCTION`, `isOrderToReader`); one resting on
   stored values and answers alone is held to grounding (and the prompt-disclosure drop) as before, since a bible value
   may itself read as an order, and (D105) to the negations the irregular verb fold could let through
-  (`polarityFlippedByFold`, POLARITY_FLIPPED: a sentence the fold alone grounds held to the whole of `polarityKept`, any
-  other on the words met through the fold; a regular verb's flip in a sentence grounded without the fold is not judged
-  there); a stripped suggestion counts as
+  (`polarityFlippedByFold`, POLARITY_FLIPPED: a sentence the fold alone grounds held to the whole of `polarityKept`, D108's
+  strict hold included, any other to its folded best match on the words met through the fold; a regular verb's flip in a
+  sentence grounded without the fold is not judged there); a stripped suggestion counts as
   attempted in a pack evaluation
   (`STRIP_BEHAVIOURS`). "Under two minutes" is COUNTED
   (`tests/e2e/onboarding.spec.ts`: five actions, three writes), never timed. THE TOUR (`OnboardingTour`, a panel on
@@ -4410,7 +4414,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   NUL-separated; a pattern how-to is named `docs/user/how-to/patterns-<topic>.md`; every sentence-bearing file under
   `src/lib/patterns` is in it or classified with a reason; the framework-name scan reads every pattern file; and no
   product wording names the engine (`tests/unit/launch/repo-gates.test.ts`).
-- **Story patterns: dissection and abstraction (Phase 8.1; D88-D107).** STILL DARK: the two usecases
+- **Story patterns: dissection and abstraction (Phase 8.1; D88-D110).** STILL DARK: the two usecases
   (`pattern-dissection.ts`, `pattern-abstraction.ts`) and their model seams are reached by exactly three scripts: the
   offline reading (`scripts/patterns-dissect.ts`), the Evals runner (`scripts/evaluate-packs.ts`) and the nightly
   injection red-team (`scripts/injection-redteam.ts`), the last two the seams alone
@@ -4461,7 +4465,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   the filter does not list, a gloss of a nearby event that shares a word with its quote, and a short invented clause or
   a lower-case or uncased invented name inside an otherwise grounded gloss (`validate.ts`'s header lists them; D104's
   fold lets the right words in the wrong roles meet in another tense too); a person reviews every reading (rule 1).
-  Polarity (POLARITY_CHANGED, MOVE_NEGATED; through the same fold) and the label refusals stay on the stored quote, and
+  Polarity (POLARITY_CHANGED, MOVE_NEGATED; through the same fold) and the label refusals stay on the stored quote, but
+  for one case (D109): a gloss sentence the window grounds only through the fold keeps the window's negations too
+  (`windowPolarityChanged`), since before the fold it was refused NOT_GROUNDED; and
   a vocabulary code the quote does not hold, in capitals or snake-cased in any case, is refused (CODE_IN_TEXT). The
   gloss is held to `label-refusals.ts` at `GLOSS_STRICTNESS`
   (AS_NAMED, D93; D107: of the eight game framework names the copy `framework-names.ts` took from main, Machinations

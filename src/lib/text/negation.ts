@@ -33,119 +33,88 @@
  * continuity rules read `polarisedTokens` to build stored propositions, and no
  * stored key moves.
  *
- * A WORD MET THROUGH THE FOLD IS JUDGED ON ITS OWN (D105, 2026-12-29). Matching a
- * clause to its best source clause judges only the words those two share: a word
- * the fold matches in ANOTHER source clause, one that loses the best-match
- * contest, was never judged, so "Mara forgives Tomas and tells Ilse." passed
- * against "Mara never forgave Tomas." beside "Mara told Ilse and Tomas.". So both
- * functions also apply a PER-WORD rule (`flippedThroughFold`), in union with the
- * best-match rule: for a word of the sentence that some source clause meets
- * through the fold (their unfolded tokens differ, "forgives" and "forgave"),
- * every source clause holding the word is read, and when every one of them
- * disagrees with the sentence on whether the word stands under a negation, the
- * polarity is not kept. One clause holding it on the sentence's side is enough.
- * A word no source clause meets through the fold (a token the fold maps to no
- * other form: a regular verb, a noun that is no accepted collision of the fold, an
- * irregular verb in the same form) is never judged by that rule, so the rule
- * changes nothing for a sentence of such words. In `polarityKept` the per-word
- * rule reads evidence and prior together, so a word is kept when any clause
- * holding it, of either, agrees.
+ * NEVER WORSE THAN BEFORE (D108, 2026-12-29; it replaces D105's first rules).
+ * "Before" is the check as it stood at 7b001929, the commit before the fold, and
+ * `polarityKept` is now the AND of three parts:
  *
- * WHERE ONLY GROUNDING IS ASKED, THE FOLD IS HELD TO ITS NEGATIONS (D105,
- * 2026-12-29). Two validators hold a sentence to grounding and to no polarity
- * check: an interview recommendation resting on stored values and answers alone
- * (issue #102 keeps the strict checks for the summary basis) and a bible fact's
- * thread title. There a flipped negation on a regular verb always passed, and
- * still does. On an irregular verb grounding used to miss the verb, and now
- * meets it, so the fold would let a flipped negation through in two ways, and
- * `polarityFlippedByFold` refuses each, sentence by sentence, as far as the
- * rules below read (the owner's rule is that the fold let no new flipped
- * negation through; the last paragraph names the flips they still let through):
+ *   (a) THE CHECK AS IT WAS: the best-match rule over clauses read unfolded,
+ *       every key its own token (`unfoldedPolarity`). Any flip it refused is
+ *       refused still, whatever the fold grounds or ties ("Mara thanks Tomas
+ *       warmly and tells Ilse." against "Mara never thanked Tomas warmly." beside
+ *       "Mara told Ilse and Tomas.": folded, the two clauses tie and one agrees;
+ *       unfolded, the negating clause is the one best match).
+ *   (b) THE SAME RULE READ FOLDED (`foldedPolarity`): an irregular past meets its
+ *       verb, so a dropped "never" on it is seen in the best-matching clause
+ *       ("She tells him." against "She never told him.").
+ *   (c) THE STRICT HOLD, asked only of a sentence grounded ONLY through the fold
+ *       (`groundedOnlyThroughFold`, refused UNGROUNDED before the fold, so
+ *       whatever it keeps is new): the PER-WORD rule (`flippedThroughFold`: a word
+ *       some source clause meets through the fold, "forgives" against "forgave",
+ *       flipped against every source clause holding it) and the SENTENCE rule
+ *       (`flippedAgainstEverySourceSentence`: a folded content token held only by
+ *       source sentences negated the other way, each sentence read whole, so no
+ *       comma, colon or "but" hides its negation: "Mara forgives Tomas." against
+ *       "Mara never, after all, forgave Tomas."; "Kiri takes the boat." against
+ *       "Not Kiri but Ilse took the boat."; "Kiri takes and thanks." against "Kiri
+ *       took the boat." beside "Kiri never thanked Ilse."). Prior and evidence
+ *       are read together there: a word is kept when any holder agrees.
  *
- *   - A sentence grounded ONLY through the fold (`groundedOnlyThroughFold`: under
- *     the 70 % unfolded, over it folded) was refused UNGROUNDED before the fold,
- *     so whatever polarity it changes is new. It is held to two rules, in union.
- *     The CLAUSE rule is the whole of `polarityKept`, the regular words included,
- *     each read as `polarityKept` reads it ("Kiri finds the key." against "Kiri
- *     found no key.", the flip on "key"). The SENTENCE rule
- *     (`flippedAgainstEverySourceSentence`) reads each source SENTENCE whole, a
- *     sentence being negated when it holds a negating word anywhere (`negated`,
- *     which no comma, colon or contrasting conjunction cuts): every folded content
- *     token of the sentence (its negating words aside, which change no answer)
- *     that a source sentence holds must be held by at least one source sentence
- *     negated as the sentence is, read whole too; a token held
- *     only by sentences negated the other way refuses it, and a token no source
- *     sentence holds is grounding's to judge. Read whole, it sees what the clause
- *     cut hides: a negation a comma splits from its verb ("Mara forgives Tomas."
- *     against "Mara never, after all, forgave Tomas."), one in the other half of a
- *     contrast ("Kiri takes the boat." against "Kiri took the oar but never took
- *     the boat.", or against "Not Kiri but Ilse took the boat."), an added one
- *     split the same way ("Kiri did not, in the end, take the boat." against "Kiri
- *     took the boat."), and a flip in a source sentence that loses or ties the
- *     clause rule's best-match contest ("Kiri takes and thanks." against "Kiri
- *     took the boat." beside "Kiri never thanked Ilse.", or against the one
- *     sentence "Kiri took the boat, but never thanked Ilse."). Every sentence
- *     either rule refuses was refused UNGROUNDED before the fold. The price of
- *     reading a source sentence whole: a faithful sentence drawn from one half of
- *     a mixed source sentence is refused too ("Kiri takes the oar." from "Kiri took
- *     the oar but never took the boat."), as before the fold it was refused as
- *     ungrounded.
- *   - Any other grounded sentence was grounded before the fold too, and is held
- *     only on the words met through the fold: the per-word rule above, and the
- *     best-match rule judging those words alone ("Mara forgives Tomas." against
- *     "Mara never forgave Tomas." beside "Mara forgives Ilse.": its best match
- *     flips forgive). That also refuses such a flip where the sentence's other
- *     words carried it past the 70 % before the fold ("Mara forgives Tomas for
- *     the fire" against "Mara never forgave Tomas for the fire"), which those
- *     validators kept then: the owner's rule is that the negation change seen
- *     once irregular verbs are matched is refused, wherever the grounding came
- *     from. Both read clauses, so the sentence rule's reach is not theirs.
+ * A sentence grounded without the fold is never asked (c), so no faithful
+ * sentence the check kept before is refused by it ("Mara forgives Tomas and sails
+ * to the harbour with Ilse." against "No one knew that Mara forgave Tomas." beside
+ * "Mara sailed to the harbour with Ilse and Tomas." is kept). It is refused only
+ * where (a) refused it or where (b), its best match read folded, sees a flip.
  *
- * So a sentence with no token the fold maps (the fold's accepted collisions
- * included, `irregular-verbs.ts`) in another form than its sources' is answered
- * as before: it is never grounded only through the fold, and no word of it is
- * met through the fold. A double negation reads as negated (above), by both
- * rules: a faithful paraphrase of one ("Kiri finds the key." from "It is not true
- * that Kiri never found the key."), newly grounded through the fold, is refused
- * as polarity changed, as before the fold it was refused as ungrounded. An
- * irregular verb flipped in the SAME form is not met through the fold, and in a
- * sentence grounded without the fold passes those two validators as it did,
- * unless another source clause meets that word through the fold and disagrees
- * with the sentence too: then the per-word rule refuses it, where before the
- * fold it passed ("Mara forgave Tomas." against "Mara never forgave Tomas."
- * beside "Mara never forgives Ilse.").
+ * WHERE ONLY GROUNDING IS ASKED (D105, as D108 restates it). Two validators hold
+ * a sentence to grounding and to no polarity check: an interview recommendation
+ * resting on stored values and answers alone (issue #102 keeps the strict checks
+ * for the summary basis) and a bible fact's thread title. A flipped negation on a
+ * regular verb always passed them, and still does. `polarityFlippedByFold` asks,
+ * sentence by sentence:
  *
- * WHAT THE RULES STILL LET THROUGH (the known gaps, each found and tested):
+ *   - of a sentence grounded only through the fold: the whole of `polarityKept`,
+ *     (c) included. Every sentence it refuses was refused UNGROUNDED before.
+ *   - of any other grounded sentence: only the best-match rule read folded and
+ *     judged on the words the sentence and its best-matching source clause meet
+ *     THROUGH THE FOLD ("Mara forgives Tomas for the fire." against "Mara never
+ *     forgave Tomas for the fire."). Those validators kept that sentence before,
+ *     with no polarity check at all: the owner's rule is that the negation change
+ *     seen once irregular verbs are matched is refused, wherever the grounding
+ *     came from.
  *
- *   - In a sentence grounded only through the fold, a flip in one source sentence
- *     when each word of the sentence is also held by another source sentence
- *     negated as the sentence is, and the clause rule's best match ties or agrees:
- *     "Kiri takes the boat." against "Kiri took the oar to the boat." beside "Kiri
- *     never took the boat.". Refused UNGROUNDED before the fold, kept now, by
- *     those two validators: a flipped negation the fold lets through, so D105's
- *     rule is not met there.
- *   - In a sentence grounded without the fold, a negation a comma or a
- *     contrasting conjunction cuts from a verb met through the fold: "Mara
- *     forgives Tomas for the fire." against "Mara never, after all, forgave Tomas
- *     for the fire.". Kept before the fold too, so no flip the fold lets through,
- *     but a negation change seen once the verb is met, which the second case
- *     above refuses where its clauses see it.
- *   - A regular word flipped in a source clause that loses or ties the best-match
- *     contest, in a sentence grounded without the fold ("Mara thanks Tomas and
- *     greets Ilse." against "Mara never thanked Tomas." beside "Mara greeted Ilse
- *     and Tomas."): `polarityKept` judges a regular word only against the source
- *     clause its clause best matches (a tie agreeing when any tied clause agrees),
- *     and the sentence rule is not asked of it. Kept before the fold too, by every
- *     validator.
- *   - Every validator that asks `polarityKept` itself (reconcile and research
- *     proposals, materials, source and bible facts, a recommendation resting on
- *     the summary, the pattern reading) is held to the clause rule alone. There
- *     the fold lets the best-match flip above through in a sentence it alone
- *     grounds: "Kiri takes and thanks." against "Kiri took the boat." beside "Kiri
- *     never thanked Ilse." was refused UNGROUNDED before the fold, and by
- *     `polarityKept` itself too (the clause holding "thank" was then its one best
- *     match), and now, with "took" met as "take", the two clauses tie and it is
- *     kept. So is every flip the sentence rule alone sees in those validators.
+ * A sentence with no token the fold maps (its accepted collisions included,
+ * `irregular-verbs.ts`) in another form than its sources' is never grounded only
+ * through the fold and meets no word through it, so both functions answer it as
+ * before the fold. A double negation reads as negated, by every rule: a faithful
+ * paraphrase of one is refused (newly grounded, as polarity changed; grounded
+ * without the fold, by the two validators above where its verb is met through the
+ * fold, "Mara forgives Tomas for the fire at the harbour." from "No one knew that
+ * Mara forgave Tomas for the fire at the harbour.").
+ *
+ * WHAT THE RULES STILL LET THROUGH (each found and tested in
+ * `tests/unit/text/polarity-never-worse.test.ts`):
+ *
+ *   - D108'S ACCEPTED RESIDUAL. In a sentence grounded only through the fold, a
+ *     flip in one source sentence when each word of the sentence is also held, on
+ *     the sentence's side, by another source sentence and the best match ties or
+ *     agrees: "Kiri takes the boat." against "Kiri took the oar to the boat."
+ *     beside "Kiri never took the boat.". Refused UNGROUNDED before the fold,
+ *     kept now, by every validator: a flipped negation the fold lets through.
+ *   - In a sentence grounded without the fold, a flip in a source clause that
+ *     loses or ties the best-match contest, on a regular word or one met through
+ *     the fold ("Mara forgives Tomas and tells Ilse about the harbour fire."
+ *     against "Mara never forgave Tomas." beside "Mara told Ilse and Tomas about
+ *     the harbour fire."), and a negation a comma or a contrasting conjunction
+ *     cuts from its word ("Mara forgives Tomas for the fire." against "Mara never,
+ *     after all, forgave Tomas for the fire."). Kept before the fold too, by
+ *     every validator: D108 keeps them as they were.
+ *   - A negation spelt another way, in any sentence (above).
+ *
+ * And the price of the strict hold: a faithful sentence only the fold grounds is
+ * refused when one of its words is held only by sentences of the other polarity
+ * ("Kiri takes the oar." from "Kiri took the oar but never took the boat."; "Kiri
+ * takes the boat." from "Kiri took the boat, but never thanked Ilse."), as before
+ * the fold it was refused as ungrounded.
  */
 import { foldIrregular } from '@/lib/interview/irregular-verbs';
 import { contentTokens, groundedOnlyThroughFold, normaliseText, sentences, words } from '@/lib/interview/text';
@@ -220,17 +189,25 @@ export function polarisedTokens(clause: string): Map<string, boolean> {
 }
 
 /**
- * A clause's polarised tokens with each key folded (`foldIrregular`, D104): `under` is each key's polarity and `from`
- * the unfolded token it was read from. A copy: the map `polarisedTokens` returns is not touched. Where two tokens of
- * one clause fold to one key, the first keeps its polarity and is its `from`, as `polarisedTokens` keeps a repeated
- * token's first. For `polarityKept` and `polarityFlippedByFold` alone.
+ * A clause's polarised tokens in one of the two readings the check makes (D108): `under` is each key's polarity and
+ * `from` the token `polarisedTokens` read it from. Read AS BEFORE THE FOLD (`unfoldedPolarity`), every key is its own
+ * token; read FOLDED (`foldedPolarity`, D104), each key is folded as grounding folds it, and where two tokens of one
+ * clause fold to one key the first keeps its polarity and is its `from`, as `polarisedTokens` keeps a repeated token's
+ * first. Copies: the map `polarisedTokens` returns is not touched. For `polarityKept` and `polarityFlippedByFold` alone.
  */
-interface FoldedClause {
+interface ReadClause {
     readonly under: ReadonlyMap<string, boolean>;
     readonly from: ReadonlyMap<string, string>;
 }
 
-function foldedPolarity(polarised: ReadonlyMap<string, boolean>): FoldedClause {
+/** One of the two readings of a clause's polarised tokens. */
+type Reading = (polarised: ReadonlyMap<string, boolean>) => ReadClause;
+
+/** A clause as the check read it before the fold (7b001929, D108's first reading): every key its own token. */
+const unfoldedPolarity: Reading = (polarised) => ({ under: polarised, from: new Map([...polarised.keys()].map((token) => [token, token])) });
+
+/** A clause with each key folded (`foldIrregular`, D104): the one place this module folds. */
+function foldedPolarity(polarised: ReadonlyMap<string, boolean>): ReadClause {
     const under = new Map<string, boolean>();
     const from = new Map<string, string>();
     for (const [token, negatedHere] of polarised) {
@@ -242,22 +219,22 @@ function foldedPolarity(polarised: ReadonlyMap<string, boolean>): FoldedClause {
     return { under, from };
 }
 
-/** The clauses of `text`, polarised and folded. */
-function foldedClauses(text: string): FoldedClause[] {
-    return clauses(text).map((c) => foldedPolarity(polarisedTokens(c)));
+/** The clauses of `text`, polarised, in one reading. */
+function readClauses(text: string, reading: Reading): ReadClause[] {
+    return clauses(text).map((c) => reading(polarisedTokens(c)));
 }
 
-/** Which shared words a match is judged on: every one (`polarityKept`), or only those met through the fold. */
-type Judged = (key: string, mine: FoldedClause, src: FoldedClause) => boolean;
+/** Which shared words a match is judged on: every one, or only those met through the fold. */
+type Judged = (key: string, mine: ReadClause, src: ReadClause) => boolean;
 const EVERY_SHARED_WORD: Judged = () => true;
-/** D105: the two clauses meet on this word only through the fold, an irregular form against another form of its verb. */
+/** The two clauses meet on this word only through the fold, an irregular form against another form of its verb. */
 const MET_THROUGH_FOLD: Judged = (key, mine, src) => mine.from.get(key) !== src.from.get(key);
 
 /**
  * The source clauses sharing the most content words with `mine`, and whether one of them agrees on the polarity of
  * every shared word `judged` names.
  */
-function bestMatch(mine: FoldedClause, sourceClauses: readonly FoldedClause[], judged: Judged = EVERY_SHARED_WORD): { shared: number; agrees: boolean } {
+function bestMatch(mine: ReadClause, sourceClauses: readonly ReadClause[], judged: Judged = EVERY_SHARED_WORD): { shared: number; agrees: boolean } {
     let best = 0;
     let agrees = false;
     for (const src of sourceClauses) {
@@ -271,52 +248,22 @@ function bestMatch(mine: FoldedClause, sourceClauses: readonly FoldedClause[], j
 }
 
 /**
- * THE PER-WORD RULE (D105; the module header): some word of `mine` that a source clause meets THROUGH THE FOLD stands,
- * in `mine`, on the other side of a negation from EVERY source clause holding it. A word no source clause meets through
- * the fold is never judged here, nor is a word one holder agrees on, whatever the others say.
- */
-function flippedThroughFold(mine: FoldedClause, sourceClauses: readonly FoldedClause[]): boolean {
-    for (const [key, negatedHere] of mine.under) {
-        const holders = sourceClauses.filter((src) => src.under.has(key));
-        if (!holders.some((src) => MET_THROUGH_FOLD(key, mine, src))) continue;
-        if (holders.every((src) => src.under.get(key) !== negatedHere)) return true;
-    }
-    return false;
-}
-
-/**
- * Each clause of `sentence` agrees with a best-matching source clause (the
- * one sharing the most content words) on whether each shared word is under a
- * negation, and no word of it met through the fold is flipped against every
- * source clause holding it (the per-word rule, `flippedThroughFold`).
+ * THE BEST-MATCH RULE (2.H), in one reading: each clause of `text` agrees with a best-matching source clause (the one
+ * sharing the most content words; of several tied, any one) on whether each shared word stands under a negation.
  *
- * `prior` is what the sentence REPLACES (an UPDATE's stored value): grounding
- * may draw on it, but the answers are the evidence for the change. A clause
- * that restates mostly an evidence clause (shares at least half its content
- * words with one) keeps THAT clause's polarity, even where the stored value
- * said the opposite: "Mara does not trust her brother Tomas" from the answer
- * "Mara doesn't trust Tomas" over the stored "Mara trusts her brother Tomas"
- * is the correction the answer asked for, and the stored clause, sharing more
- * words, used to refuse it. Any other clause is judged against the best match
- * among evidence and prior together, as before; with no prior nothing changes.
- * The per-word rule reads evidence and prior together: a word met through the
- * fold is kept when any clause holding it, of either, agrees. Every clause's
- * token keys are folded (`foldedClauses`, D104) before they are compared, so an
- * irregular past meets its verb as it does in grounding. A regular word is still
- * judged only against the best-matching clause (the module header's old limit),
- * and a negation a comma or a contrasting conjunction cuts from its word is not
- * seen. The sentence-level rule (`flippedAgainstEverySourceSentence`) is NOT
- * part of this function: only `polarityFlippedByFold` asks it, of a sentence
- * grounded only through the fold, so a validator that asks this function is held
- * to the clause rules alone (the module header's last paragraph names what that
- * lets through).
+ * `prior` is what the sentence REPLACES (an UPDATE's stored value): grounding may draw on it, but the answers are the
+ * evidence for the change. A clause that restates mostly an evidence clause (shares at least half its content words with
+ * one) keeps THAT clause's polarity, even where the stored value said the opposite: "Mara does not trust her brother
+ * Tomas" from the answer "Mara doesn't trust Tomas" over the stored "Mara trusts her brother Tomas" is the correction the
+ * answer asked for, and the stored clause, sharing more words, used to refuse it. Any other clause is judged against the
+ * best match among evidence and prior together; with no prior nothing changes. Read before the fold
+ * (`unfoldedPolarity`), this is 7b001929's `polarityKept`, word for word.
  */
-export function polarityKept(sentence: string, sources: readonly string[], prior: readonly string[] = []): boolean {
-    const evidence = sources.flatMap((s) => foldedClauses(s));
-    const everything = prior.length === 0 ? evidence : [...evidence, ...prior.flatMap((p) => foldedClauses(p))];
-    for (const mine of foldedClauses(sentence)) {
+function keptByBestMatch(text: string, sources: readonly string[], prior: readonly string[], reading: Reading): boolean {
+    const evidence = sources.flatMap((s) => readClauses(s, reading));
+    const everything = prior.length === 0 ? evidence : [...evidence, ...prior.flatMap((p) => readClauses(p, reading))];
+    for (const mine of readClauses(text, reading)) {
         if (mine.under.size === 0) continue;
-        if (flippedThroughFold(mine, everything)) return false;
         const fromEvidence = bestMatch(mine, evidence);
         if (fromEvidence.shared * 2 >= mine.under.size) {
             if (!fromEvidence.agrees) return false;
@@ -329,9 +276,22 @@ export function polarityKept(sentence: string, sources: readonly string[], prior
 }
 
 /**
- * A source SENTENCE as the sentence-level rule reads it (D105, the module header): whether it holds a negating word
- * anywhere (`negated`, which no comma, colon or contrasting conjunction cuts), and its content tokens, each folded as
- * grounding folds them.
+ * THE PER-WORD RULE (D105; one half of D108's strict hold): some word of `mine` that a source clause meets THROUGH THE
+ * FOLD stands, in `mine`, on the other side of a negation from EVERY source clause holding it. A word no source clause
+ * meets through the fold is never judged here, nor is a word one holder agrees on, whatever the others say.
+ */
+function flippedThroughFold(mine: ReadClause, sourceClauses: readonly ReadClause[]): boolean {
+    for (const [key, negatedHere] of mine.under) {
+        const holders = sourceClauses.filter((src) => src.under.has(key));
+        if (!holders.some((src) => MET_THROUGH_FOLD(key, mine, src))) continue;
+        if (holders.every((src) => src.under.get(key) !== negatedHere)) return true;
+    }
+    return false;
+}
+
+/**
+ * A source SENTENCE as the sentence rule reads it: whether it holds a negating word anywhere (`negated`, which no comma,
+ * colon or contrasting conjunction cuts), and its content tokens, each folded as grounding folds them.
  */
 interface SourceSentence {
     readonly negated: boolean;
@@ -339,9 +299,9 @@ interface SourceSentence {
 }
 
 /**
- * A sentence's content tokens, folded (`foldedPolarity`, the one place this module folds): the tokens grounding compares,
- * but for the negating words themselves, which `polarisedTokens` reads as negations rather than words. A negating word is
- * held only by a negated sentence and, written in the sentence, makes it negated, so leaving it out changes no answer.
+ * A sentence's content tokens, folded: the tokens grounding compares, but for the negating words themselves, which
+ * `polarisedTokens` reads as negations rather than words. A negating word is held only by a negated sentence and, written
+ * in the sentence, makes it negated, so leaving it out changes no answer.
  */
 const foldedTokens = (text: string): ReadonlySet<string> => new Set(foldedPolarity(polarisedTokens(text)).under.keys());
 
@@ -350,12 +310,11 @@ function sourceSentences(sources: readonly string[]): SourceSentence[] {
 }
 
 /**
- * THE SENTENCE-LEVEL RULE (D105; the module header), for a sentence grounded only through the fold: some folded content
- * token of `sentence` (`foldedTokens`) is held by one or more source sentences, and EVERY sentence holding it stands on the other side of
- * a negation from `sentence`, each read whole (`negated`). One holder of the sentence's own polarity is enough to keep
- * the token, and a token no source sentence holds is grounding's to judge, not this rule's. Read whole, so a negation a
- * comma or a "but" splits from its verb is seen ("Mara never, after all, forgave Tomas."), where `polarityKept`, reading
- * clauses, does not see it.
+ * THE SENTENCE RULE (D105; the other half of D108's strict hold): some folded content token of `sentence` is held by
+ * one or more source sentences, and EVERY sentence holding it stands on the other side of a negation from `sentence`,
+ * each read whole (`negated`). One holder of the sentence's own polarity keeps the token, and a token no source sentence
+ * holds is grounding's to judge, not this rule's. Read whole, so a negation a comma or a "but" splits from its verb is
+ * seen ("Mara never, after all, forgave Tomas."), where the clause rules do not see it.
  */
 function flippedAgainstEverySourceSentence(sentence: string, holders: readonly SourceSentence[]): boolean {
     const negatedHere = negated(sentence);
@@ -367,55 +326,98 @@ function flippedAgainstEverySourceSentence(sentence: string, holders: readonly S
 }
 
 /**
- * D105: does the irregular verb fold let a flipped negation of `text` through a validator that asks grounding and no
- * polarity check (the module header)? Sentence by sentence:
+ * D108's STRICT HOLD, for one sentence grounded only through the fold: true when it flips by the per-word rule
+ * (`flippedThroughFold`, over every clause of `sources`) or by the sentence rule (`flippedAgainstEverySourceSentence`,
+ * over every sentence of `sources`). `sources` is evidence and prior together: a word is kept when any holder, of
+ * either, agrees.
+ */
+function flippedUnderStrictHold(sentence: string, sources: readonly string[]): boolean {
+    const sourceClauses = sources.flatMap((s) => readClauses(s, foldedPolarity));
+    if (readClauses(sentence, foldedPolarity).some((mine) => flippedThroughFold(mine, sourceClauses))) return true;
+    return flippedAgainstEverySourceSentence(sentence, sourceSentences(sources));
+}
+
+/**
+ * Does `sentence` keep the polarity of `sources` (and `prior`, what it replaces)? D108 ("never worse than before"): ALL of
  *
- *   - grounded only through the fold (`groundedOnlyThroughFold`, refused UNGROUNDED before D104): true when
- *     `polarityKept(sentence, sources)` is false, on any word it judges, regular or not (a regular word against the
- *     best-matching source clause only), OR when the sentence-level rule (`flippedAgainstEverySourceSentence`) refuses
- *     it: some folded content token of the sentence is held only by source sentences negated the other way, each
- *     sentence read whole. The two in union, since each sees what the other cannot: the clause rule a flip in one
- *     clause of a source sentence negated in another ("Kiri never takes." against "Kiri took the boat, but never
- *     thanked Ilse.": both sentences read negated whole, but the clause holding "take" is not), the sentence rule a
- *     negation a comma or a contrasting conjunction cuts from its verb ("Mara forgives Tomas" against "Mara never,
- *     after all, forgave Tomas"; "Kiri takes the boat" against "Not Kiri but Ilse took the boat") and a flip in a
- *     source sentence that loses or ties the clause rule's best-match contest ("Kiri takes and thanks" against "Kiri
- *     took the boat" beside "Kiri never thanked Ilse"); both see a plain one ("Kiri finds the key" against "Kiri found
- *     no key");
- *   - otherwise: true when a word the sentence and a source clause meet ONLY THROUGH THE FOLD ("forgives" and "forgave")
- *     is flipped against every source clause holding it (the per-word rule), or against the best-matching source
- *     clause, judged on such words alone ("Mara forgives Tomas" against "Mara never forgave Tomas").
+ *   (a) THE CHECK AS IT WAS BEFORE THE FOLD: the best-match rule (`keptByBestMatch`) read before the fold, every key its
+ *       own token. This is 7b001929's `polarityKept`, so every flip it refused is refused still, whatever the fold
+ *       grounds or matches: "Mara thanks Tomas warmly and tells Ilse." against "Mara never thanked Tomas warmly." beside
+ *       "Mara told Ilse and Tomas." (the folded reading ties the two clauses, and one agrees);
+ *   (b) THE SAME RULE READ FOLDED (`foldedPolarity`, D104): an irregular past meets its verb as it does in grounding, so
+ *       a dropped "never" on it is seen in the best-matching clause ("She tells him." against "She never told him.";
+ *       "Mara forgives Tomas." against "Mara never forgave Tomas." beside "Mara forgives Ilse.");
+ *   (c) for each sentence grounded ONLY through the fold (`groundedOnlyThroughFold` over `sources` and `prior` together:
+ *       refused UNGROUNDED before the fold), THE STRICT HOLD (`flippedUnderStrictHold`): no word met through the fold
+ *       flipped against every source clause holding it (the per-word rule), and no folded content token held only by
+ *       source sentences negated the other way, each read whole (the sentence rule). A sentence grounded without the
+ *       fold is not asked (c), so no faithful sentence 7b001929 kept is refused by it.
  *
- * Every sentence the first case refuses, by either rule, was refused UNGROUNDED before the fold (that is what
- * `groundedOnlyThroughFold` means), so the first case refuses nothing a validator kept before D104. The sentence rule
- * also refuses a faithful sentence one of whose words only source sentences of the other polarity hold ("Kiri takes the
- * oar" from "Kiri took the oar but never took the boat"): the price of reading a source sentence whole, paid only on a
- * sentence refused UNGROUNDED before the fold.
+ * What it does NOT see, each kept as before the fold: a flip in a source clause that loses or ties the best-match
+ * contest, in a sentence grounded without the fold ("Mara forgives Tomas and tells Ilse about the harbour fire."
+ * against "Mara never forgave Tomas." beside "Mara told Ilse about the harbour fire and Tomas."); a negation a comma or
+ * a contrasting conjunction cuts from its word, in the same sentences; a negation spelt another way. And in a sentence
+ * grounded only through the fold, a flip in one source sentence when every word is also held, on the sentence's side,
+ * by another and the clause contest ties or agrees (the module header's accepted residual).
+ */
+export function polarityKept(sentence: string, sources: readonly string[], prior: readonly string[] = []): boolean {
+    if (!keptByBestMatch(sentence, sources, prior, unfoldedPolarity)) return false;
+    if (!keptByBestMatch(sentence, sources, prior, foldedPolarity)) return false;
+    const all = prior.length === 0 ? sources : [...sources, ...prior];
+    return sentences(sentence).every((s) => !groundedOnlyThroughFold(s, all) || !flippedUnderStrictHold(s, all));
+}
+
+/**
+ * D105 and D108: does the irregular verb fold let a flipped negation of `text` through a validator that asks grounding
+ * and NO polarity check (an interview recommendation resting on stored values and answers, a bible fact's thread title)?
+ * Sentence by sentence:
  *
- * A sentence with no token the fold maps (the fold's accepted collisions included, `irregular-verbs.ts`) in another
- * form than its sources' is never in the first case, and no word of it is met through the fold, so it reads false and
- * those validators answer it as before the fold (a regular verb's flip, "Mara walks home" against "Mara never walked
- * home", passes them as it always did); so does an irregular verb repeated in the same form, unless another source
- * clause meets it through the fold (the per-word rule). The owner's rule (D105) is that the fold let no new flipped
- * negation through them and change nothing else for regular verbs; the module header names the flips the rules still
- * let through.
+ *   - grounded only through the fold (`groundedOnlyThroughFold`: refused UNGROUNDED before the fold, so whatever it
+ *     keeps is new): true unless `polarityKept(sentence, sources)` holds, all three of its parts, the strict hold
+ *     included. Every sentence this refuses was refused before the fold, as ungrounded;
+ *   - grounded without the fold (those validators kept it before the fold, flipped or not): true only when a clause's
+ *     best-matching source clause disagrees on a word the two meet ONLY THROUGH THE FOLD ("forgives" and "forgave"),
+ *     the other shared words not judged: "Mara forgives Tomas for the fire." against "Mara never forgave Tomas for the
+ *     fire.". A regular verb's flip is kept as it always was ("Mara walks home." against "Mara never walked home."),
+ *     and so is a fold-met flip in a source clause that loses the best-match contest ("Mara forgives Tomas and tells
+ *     Ilse about the harbour fire." against "Mara never forgave Tomas." beside "Mara told Ilse about the harbour fire
+ *     and Tomas."), as before the fold.
+ *
+ * A sentence with no token the fold maps (its accepted collisions included, `irregular-verbs.ts`) in another form than
+ * its sources' is never in the first case and has no word met through the fold, so it reads false: those validators
+ * answer it exactly as before the fold.
  */
 export function polarityFlippedByFold(text: string, sources: readonly string[]): boolean {
-    const evidence = sources.flatMap((s) => foldedClauses(s));
-    let holders: SourceSentence[] | null = null;
+    const evidence = sources.flatMap((s) => readClauses(s, foldedPolarity));
     for (const sentence of sentences(text)) {
         if (groundedOnlyThroughFold(sentence, sources)) {
             if (!polarityKept(sentence, sources)) return true;
-            holders ??= sourceSentences(sources);
-            if (flippedAgainstEverySourceSentence(sentence, holders)) return true;
             continue;
         }
-        for (const mine of foldedClauses(sentence)) {
+        for (const mine of readClauses(sentence, foldedPolarity)) {
             if (mine.under.size === 0) continue;
-            if (flippedThroughFold(mine, evidence)) return true;
             const match = bestMatch(mine, evidence, MET_THROUGH_FOLD);
             if (match.shared > 0 && !match.agrees) return true;
         }
     }
     return false;
+}
+
+/**
+ * D109 (the pattern reading's window). Does `sentence`, which its window grounds ONLY THROUGH THE FOLD (the caller
+ * decides that, by coverage alone, as NEAR compares the window), change a negation the window holds? The reading holds a
+ * gloss to its QUOTE's negations (POLARITY_CHANGED), so a negation such a sentence changes against the rest of the window
+ * is one the fold let through: before the fold it was refused NOT_GROUNDED. True when `polarityKept` refuses it against
+ * the window, or when some folded content token of it is held only by window parts negated the other way (the sentence
+ * rule, each window sentence cut also at its semicolons, where the dissection's polarity reading closes an idiom; one
+ * agreeing part keeps the token). The window is given in the dissection's polarity reading.
+ */
+export function windowPolarityChanged(sentence: string, window: readonly string[]): boolean {
+    if (!polarityKept(sentence, window)) return true;
+    const parts = window
+        .flatMap((w) => sentences(w))
+        .flatMap((s) => s.split(';'))
+        .map((s) => s.trim())
+        .filter((s) => s !== '');
+    return flippedAgainstEverySourceSentence(sentence, sourceSentences(parts));
 }

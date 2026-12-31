@@ -85,7 +85,7 @@ export const PATTERN_FRAMEWORK_NAMES: readonly PatternFrameworkName[] = [
     { name: 'Machinations', pattern: /\bmachinations\b/u, ordinary: true },
     { name: 'Octalysis', pattern: /\boctalysis/u },
     { name: 'A Book of Lenses', pattern: new RegExp(`\\b(?:book|deck)${SEP}of${SEP}lenses\\b`, 'u') },
-    { name: 'Bartle’s player types', pattern: new RegExp(`\\b(?:bartle|${BARTLE_LABEL}(?:${LIST}${BARTLE_LABEL}){3}\\b)`, 'u') },
+    { name: 'Bartle’s player types', pattern: new RegExp(`\\b(?:bartle(?=(?:${APOS}s)?(?![a-z]))|${BARTLE_LABEL}(?:${LIST}${BARTLE_LABEL}){3}\\b)`, 'u') },
     { name: 'Quantic Foundry', pattern: new RegExp(`\\b(?:quantic${SEP}foundry|gamer${SEP}motivation${SEP}(?:profile|model)\\b)`, 'u') },
     { name: 'Ludii', pattern: /\bludii\b/u },
 ];
