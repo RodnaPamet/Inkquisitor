@@ -1,6 +1,6 @@
 # Phase 12 — The game bible
 
-*Status: 12.1, 12.2, 12.3 and 12.4 are built (2026-12-29), 12.6 and 12.7 too (2026-12-30); the rest is planned. Part of [the game and desktop roadmap](../ROADMAP.md); where the two disagree that file wins, and `docs/ROADMAP.md`'s decisions win over both.*
+*Status: 12.1, 12.2, 12.3 and 12.4 are built (2026-12-29), 12.6 and 12.7 too (2026-12-30), and 12.9 (2026-12-31); the rest is planned. Part of [the game and desktop roadmap](../ROADMAP.md); where the two disagree that file wins, and `docs/ROADMAP.md`'s decisions win over both.*
 
 **Goal.** A person can start a game project, fill its bible with levels, items, enemies, quests and rules beside its characters and places, and be interviewed about all of it. They can see whether the design hangs together. They can export it as one checked file that engines read, as a design document, and as dialogue source.
 
@@ -533,6 +533,8 @@ TESTS
 ### 12.9 Readiness, the design document, dialogue source, and the spec frozen (D74, D75, D77)
 
 *Needs: 12.6, 12.7 · Two pull requests: (a) readiness, milestones, the design document and the copy of a novel, (b) ink and the freeze · Reads: narrative-game-tools §2, §10, §11, game-spec-and-bridge-contract §1.1.*
+
+*[Built 2026-12-31: #255, #261]*
 
 ```text
 Give a game its own checklist, print its bible as a design document, export its script as `.ink` source, and freeze the spec at version 1. No model is called.

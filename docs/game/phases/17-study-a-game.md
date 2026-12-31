@@ -1,6 +1,6 @@
 # Phase 17 — Study a game
 
-*Status: planned, nothing built. Part of [the game and desktop roadmap](../ROADMAP.md); where the two disagree that file wins, and `docs/ROADMAP.md`'s decisions win over both.*
+*Status: 17.1 is built (2026-12-30) and 17.2 (2026-12-31); the rest is planned. Part of [the game and desktop roadmap](../ROADMAP.md); where the two disagree that file wins, and `docs/ROADMAP.md`'s decisions win over both.*
 
 **Goal.** An author plays a game, or opens a build of their own, and ends with short concept cards in their own words: what the player wants, what the rule is, why it works. The cards become questions about the author's own game. Nothing of the studied game crosses into the project.
 
@@ -35,6 +35,8 @@
 ### 17.1 Vocabulary, evidence, rights, and the two rooms (D81, D82)
 
 *Needs: 10.3, 12.4; 11.6 for one line, if it has landed · Two pull requests: vocabulary, input shape and evidence kinds; then rights, tables, the wall and its tests · Reads: re-rights-lanes-settlement.md, game-dissection.md section 6*
+
+*[Built 2026-12-30: #249, #253]*
 
 ```text
 Build the ground for studying a game: our own vocabulary of game moves, a table that says which act is allowed on which game, and a walled set of tables for evidence. No page, no model call, no tool. The wall and its tests land here, before the first evidence row can exist.
@@ -115,6 +117,8 @@ TESTS:
 ### 17.2 The play interview (D81, D75)
 
 *Needs: 17.1 · Not Paid: code words the questions, so no pack and no prompt is needed · Reads: game-dissection.md sections 5 and 6*
+
+*[Built 2026-12-31: #256]*
 
 ```text
 Build the study pages and the play interview: the author plays, the product asks what happened, what it cost, what it gave and what they felt, and the answers become evidence the author can point at. No model is called here. No file of a game is opened. Nothing reaches the bible.

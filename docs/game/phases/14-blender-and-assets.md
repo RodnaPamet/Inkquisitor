@@ -1,6 +1,6 @@
 # Phase 14 — Blender and assets
 
-*Status: 14.1, 14.2 and 14.3 are built (2026-12-29), 14.4 and 14.5 too (2026-12-30). 14.4 left what its prompt names for later (several collision shapes for one model, baking, skeletons and motion, KTX2, retopology). Neither of its FBX presets was opened in Unity or Unreal, so the manifest and the page say UNCONFIRMED until 15.4 and 16.4 look. The page offers neither `material.assign_maps` nor an export of an approved version. No engine record for Blender is in the repository yet, so a build in a real Blender is refused until one lands. The rest is planned. Part of [the game and desktop roadmap](../ROADMAP.md); where the two disagree that file wins, and `docs/ROADMAP.md`'s decisions win over both.*
+*Status: 14.1, 14.2 and 14.3 are built (2026-12-29), 14.4, 14.5 and 14.6 too (2026-12-30). 14.4 left what its prompt names for later (several collision shapes for one model, baking, skeletons and motion, KTX2, retopology). Neither of its FBX presets was opened in Unity or Unreal, so the manifest and the page say UNCONFIRMED until 15.4 and 16.4 look. The page offers neither `material.assign_maps` nor an export of an approved version. No engine record for Blender is in the repository yet, so a build in a real Blender is refused until one lands. The rest is planned. Part of [the game and desktop roadmap](../ROADMAP.md); where the two disagree that file wins, and `docs/ROADMAP.md`'s decisions win over both.*
 
 **Goal.** The author can turn a level in the bible into a grey level in Blender, bring in a model, have it checked and prepared, look at it in the app, and approve one exact version for an engine.
 
@@ -295,6 +295,8 @@ TESTS:
 
 *Needs: 14.1; 11.5 for the file dialog, if it has landed · Reads: `docs/game/research/asset-generation.md` sections 5 and 8, `docs/game/research/asset-pipeline.md` section 10.*
 
+*[Built 2026-12-30: #251]*
+
 ```text
 Let the author bring in models, surfaces and skies: from a file, from a whole folder, or from one free library, with the origin and the licence of each on record. Nothing is generated and nothing is fetched because a model or a file asked for it.
 
@@ -305,7 +307,7 @@ FROM A FOLDER: a list first, nothing copied: at most 500 files (our own limit), 
 
 FROM A LIBRARY. One: Poly Haven, whose textures, skies and models are CC0. `src/lib/game/asset/library/{index,polyhaven}.ts`, called by the tool host and by the picture route, the only two doors.
 FIRST TASK: read its API terms and its API as they are today. The report says: free, no key, commercial use allowed; each call must carry a User-Agent that names the software; a visible credit is asked for where its live content is shown. Record what you read, with the date, in the module's header. If the terms no longer fit, ship the folder import alone.
-- The User-Agent names the product and nothing about the author. The search word goes to them: say so beside the box.
+- The User-Agent names the product and nothing about the author. The library's API has no search by a word, so its list is fetched and searched on this computer and the search word never leaves it: say so beside the box (owner, 2026-12-30; this sentence first said the word goes to them).
 - Off until the author turns it on (Settings, "Tools"). It is a NETWORK effect: its hosts as constants (read them from the API's own answers in the first task; the report names none), HTTPS, no redirect to another host, a deadline, a byte limit, the file's own hash checked when the API gives one.
 - Names from an outside API are hostile: our own file name, by hash. Their text is shown as plain text and never goes to a model.
 - The page shows "From Poly Haven, CC0" on every result. Each file brought in gets origin LIBRARY (`assetAskSchema` takes IMPORTED and EDITED alone: widen it), its page's address, the date, the hash and the licence row.
