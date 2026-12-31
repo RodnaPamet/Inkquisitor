@@ -33,6 +33,12 @@ import { compactionGate } from '@/lib/interview/compaction-gate';
 import { questionOrderGate } from '@/lib/interview/question-order/record-gate';
 import { materialGate } from '@/lib/materials/record-gate';
 import { patternAbstractGate } from '@/lib/patterns/abstract/record-gate';
+import { patternDissectGate } from '@/lib/patterns/dissect/record-gate';
+import { reconcileGate } from '@/lib/enrichment/record-gate';
+import { researchGate } from '@/lib/research/record-gate';
+import { gapRankGate } from '@/lib/gap-hunt/record-gate';
+import { getPacks } from '@/lib/interview/packs';
+import { packMounts } from '@/lib/interview/pack-mount';
 
 const ROOT = path.join(__dirname, '../../..');
 
@@ -164,5 +170,44 @@ describe('an AI_MODEL_* override to another model (D76)', () => {
         const before = vouchKey(vouchedModelsNow(MODEL_TIERS));
         process.env.AI_MODEL_DEEP = 'claude-opus-5-6';
         expect(vouchKey(vouchedModelsNow(MODEL_TIERS))).not.toBe(before);
+    });
+});
+
+describe('an override of the balanced or the fast tier (D76): every gate on that tier refuses, and only those', () => {
+    const saved = { b: process.env.AI_MODEL_BALANCED, f: process.env.AI_MODEL_FAST };
+    afterEach(() => {
+        for (const [name, value] of [['AI_MODEL_BALANCED', saved.b], ['AI_MODEL_FAST', saved.f]] as const) {
+            if (value === undefined) delete process.env[name];
+            else process.env[name] = value;
+        }
+    });
+    const packs = getPacks();
+    const packNames = Object.keys(packs.files);
+
+    it('the balanced tier: the packs, reconcile, research, the gap ranking, a material and the reading of a work', async () => {
+        const mountedBefore = await packMounts(packs, 'model', packNames);
+        expect([...mountedBefore.values()].every((v) => v.ok)).toBe(true);
+        process.env.AI_MODEL_BALANCED = 'claude-sonnet-5-6';
+        const mounts = await packMounts(packs, 'model', packNames);
+        expect(packNames.length).toBeGreaterThan(0);
+        for (const name of packNames) expect(mounts.get(name)).toMatchObject({ ok: false, reason: 'RECORD_FOR_ANOTHER_MODEL' });
+        for (const v of [await reconcileGate('model'), await researchGate('model'), gapRankGate('model'), materialGate('LOGLINE', 'model'), patternDissectGate('model')]) {
+            expect(v).toMatchObject({ mounted: false, reason: 'RECORD_FOR_ANOTHER_MODEL' });
+        }
+        // The fast and deep features are untouched.
+        for (const v of [extractionGate('model'), compactionGate('model'), stressTestGate('model'), continuityGate('model'), materialGate('SYNOPSIS', 'model')]) {
+            expect(v).toEqual({ mounted: true, recordKind: 'model' });
+        }
+        delete process.env.AI_MODEL_BALANCED;
+        expect([...(await packMounts(packs, 'model', packNames)).values()].every((v) => v.ok)).toBe(true);
+    });
+
+    it('the fast tier: source facts, bible facts, the draft reading, the rounds summary and the tie-break', async () => {
+        process.env.AI_MODEL_FAST = 'claude-haiku-4-5';
+        for (const v of [extractionGate('model'), bibleFactGate('model'), draftReadGate('model'), compactionGate('model'), questionOrderGate('model')]) {
+            expect(v).toMatchObject({ mounted: false, reason: 'RECORD_FOR_ANOTHER_MODEL' });
+        }
+        expect(await reconcileGate('model')).toEqual({ mounted: true, recordKind: 'model' });
+        expect(stressTestGate('model')).toEqual({ mounted: true, recordKind: 'model' });
     });
 });

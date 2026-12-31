@@ -330,3 +330,11 @@ describe('jsonSchemaFor', () => {
         expect(schema.required).toEqual(['b', 'c', 'lead', 'others', 'limit']);
     });
 });
+
+describe('classifySdkError: the stream that goes silent (SDK 1.25.0, Phase 10.4)', () => {
+    it('a stream ended by the SDK’s idle limit is a connection failure, never an abort or an answer', async () => {
+        const { APIConnectionTimeoutError } = await import('@anthropic-ai/sdk');
+        const err = new APIConnectionTimeoutError({ message: 'Received no data from the stream for 300s (streamIdleTimeout)' });
+        expect(classifySdkError(err)).toEqual({ kind: 'connection' });
+    });
+});

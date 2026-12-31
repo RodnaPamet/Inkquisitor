@@ -92,6 +92,13 @@ it('reserves each request’s worst case — every sampling iteration, every rem
     expect(worst).toBeGreaterThan(3 * WEB_SEARCH_MICRO_USD_PER_REQUEST);
 });
 
+it('records the provider each request went to (Phase 10.4, D76)', async () => {
+    const { ledger, promise } = run([{ kind: 'events', events: gatherEvents({ query: 'falconry training', pages: [PAGE] }) }]);
+    await promise;
+    expect(ledger.records).toHaveLength(1);
+    expect(ledger.records[0]).toMatchObject({ provider: 'anthropic', outputMode: 'server_tools' });
+});
+
 it('a `schema_enforcement_failed` turn is discarded: nothing read or returned, no continuation, its tokens charged (10.4)', async () => {
     const { api, ledger, promise } = run([
         { kind: 'events', events: gatherEvents({ query: 'falconry training', pages: [PAGE], stop: 'schema_enforcement_failed' }) },

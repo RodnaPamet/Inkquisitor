@@ -5,7 +5,9 @@
  */
 import { randomBytes } from 'node:crypto';
 import { prisma } from '@/lib/db';
-import { MODEL_ID_MAX_LENGTH } from '@/lib/ai/model-id';
+import { MODEL_ID_MAX_LENGTH, MODEL_ID_PATTERN_SOURCE } from '@/lib/ai/model-id';
+import type { AiCallRecord } from '@/lib/ai/call-record';
+import { workspaceAiLedger } from '@/app-layer/usecases/model-calls';
 import { seedAiCall } from '../helpers/ai-calls';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
@@ -45,6 +47,40 @@ it('a call made through the product’s own path records its provider', async ()
     expect(row).toEqual({ provider: 'anthropic', model: 'claude-haiku-5-5' });
 });
 
+it('the ledger writes the record\u2019s own provider, never the column\u2019s default', async () => {
+    // The column defaults to the hosted provider, so only a record naming another shows that the write carries it.
+    const callId = id();
+    const record: AiCallRecord = {
+        id: callId,
+        bookId: null,
+        requestedById: null,
+        purpose: 'test.provider-write',
+        promptId: 'test.provider-write',
+        promptVersion: '1',
+        tier: 'fast',
+        provider: 'local-runtime' as AiCallRecord['provider'],
+        model: 'qwen3:8b',
+        outputMode: 'json_schema',
+        attempts: 1,
+        inputTokens: 10,
+        outputTokens: 5,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        costMicroUsd: 0,
+        costEstimated: false,
+        worstCaseMicroUsd: 0,
+        durationMs: 1,
+        outcome: 'OK',
+        errorCode: null,
+        guardReviewRequired: false,
+        guardRuleIds: [],
+        startedAt: new Date(),
+    };
+    await workspaceAiLedger(workspaceCtx(account)).settle(record);
+    const row = await prisma.aiCallLog.findUniqueOrThrow({ where: { id: callId }, select: { provider: true, model: true } });
+    expect(row).toEqual({ provider: 'local-runtime', model: 'qwen3:8b' });
+});
+
 it('a row written without a provider (the release before) reads the hosted provider', async () => {
     const rowId = await insertRow({});
     const row = await prisma.aiCallLog.findUniqueOrThrow({ where: { id: rowId }, select: { provider: true } });
@@ -63,6 +99,15 @@ it('the model CHECK takes the widened shape and its length, and refuses what the
     for (const bad of ['a'.repeat(MODEL_ID_MAX_LENGTH + 1), 'claude..x', 'Claude', 'a b', "a'b", 'a/b/c']) {
         await expect(insertRow({ model: bad })).rejects.toThrow(/AiCallLog_model_shape/);
     }
+});
+
+it('the model CHECK in the database spells the constant and its bound', async () => {
+    const rows = await prisma.$queryRaw<Array<{ def: string }>>`
+        SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
+        WHERE conrelid = '"AiCallLog"'::regclass AND conname = 'AiCallLog_model_shape'`;
+    expect(rows).toHaveLength(1);
+    expect(rows[0].def).toContain(`'${MODEL_ID_PATTERN_SOURCE}'`);
+    expect(rows[0].def).toMatch(new RegExp(`char_length\\(model\\) <= ${MODEL_ID_MAX_LENGTH}\\b`));
 });
 
 it('both CHECKs are validated, not left NOT VALID', async () => {

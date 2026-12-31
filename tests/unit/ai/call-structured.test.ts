@@ -92,6 +92,12 @@ describe('the happy path', () => {
         expect(ledger.held.size).toBe(0);
     });
 
+    it('records the provider the call went to, the one its tier resolved to (Phase 10.4, D76)', async () => {
+        const { ledger, promise } = run([{ kind: 'text', text: GOOD }]);
+        await promise;
+        expect(ledger.records[0]).toMatchObject({ provider: 'anthropic', model: 'claude-sonnet-5-5', tier: 'balanced' });
+    });
+
     it('charges a write the provider reports as 1-hour at the 1-hour rate (Phase 10.4)', async () => {
         const usage = {
             input_tokens: 1_000,
