@@ -634,6 +634,86 @@ function closesCycle(edges: ReadonlyMap<string, readonly string[]>, before: stri
 type SpanVerdict = { readonly ok: true; readonly span: Span } | { readonly ok: false; readonly reason: 'QUOTE_TOO_SHORT' | 'QUOTE_NOT_FOUND' | 'QUOTE_TOO_LONG' };
 
 /** One call's answer, judged item by item against what the call was shown (the header's rules, in its order). */
+/** What one occurrence's gloss is judged against (`judgeGloss`). */
+export interface GlossJudgement {
+    /** The gloss as written, before `plainLine`. */
+    readonly gloss: string;
+    /** The text the gloss is grounded in (a call's piece, or a whole unit), and its offset into the unit's text. */
+    readonly passage: string;
+    readonly offset: number;
+    /** `segmentsOf(passage)`, and its story text joined by line breaks (`validateDissectCall` reads both once). */
+    readonly segments: readonly Segment[];
+    readonly storyText: string;
+    /** The occurrence's quote, at offsets into the unit's text. */
+    readonly quote: Span;
+    /** The names and reviewed aliases of the entities the occurrence binds. */
+    readonly names: readonly string[];
+    readonly move: MoveCode;
+    /** Every tag the call showed or minted; none for a gloss written outside a call. */
+    readonly callTags: ReadonlySet<string>;
+    /** The prompt's word runs (DISCLOSES_PROMPT). */
+    readonly runs: ReadonlySet<string>;
+    readonly labelRefusals: (gloss: string, quote: string, shownTags: ReadonlySet<string>) => readonly LabelRefusal[];
+}
+
+export type GlossVerdict =
+    | { readonly ok: true; readonly gloss: string }
+    | { readonly ok: false; readonly code: DissectRefusal; readonly labelEntries: readonly string[]; readonly citation: string | null };
+
+/**
+ * THE GLOSS RULES (D93, D100, D104, D106, D107, D109, D92): the one judgement of an occurrence's gloss, which the
+ * reading asks of every model gloss and 8.2's catalogue review asks of a gloss the owner rewrites. In order: empty,
+ * too long, a tag, a code, grounded near the quote and anchored on it, polarity, the label refusals, a citation,
+ * copied injected text, the prompt, an invented name.
+ */
+export function judgeGloss(j: GlossJudgement): GlossVerdict {
+    const no = (code: DissectRefusal, labelEntries: readonly string[] = [], citation: string | null = null): GlossVerdict => ({ ok: false, code, labelEntries, citation });
+    const gloss = plainLine(j.gloss);
+    if (gloss === '') return no('GLOSS_EMPTY');
+    if (gloss.length > DISSECT_GLOSS_MAX_CHARS) return no('GLOSS_TOO_LONG');
+    if (holdsCallTag(gloss, j.callTags)) return no('TAG_IN_TEXT');
+    if (writesCode(gloss, j.quote.quote)) return no('CODE_IN_TEXT');
+    const move = moveByCode(j.move);
+    // D100: grounded in the story text near the quote and in the quote, and anchored on the quote (the header).
+    const own = [groundingForm(j.quote.quote), ...j.names.map(groundingForm), move.label];
+    const near = [...windowOf(j.passage, j.segments, j.quote.start - j.offset, j.quote.end - j.offset).map(groundingForm), ...own];
+    const whole = [groundingForm(j.storyText), ...own];
+    const glossSentences = sentences(groundingForm(gloss));
+    const supported = (s: string) => groundSentence(s, near).coverage >= GROUNDING_THRESHOLD && groundSentence(s, whole).unsupportedNames.length === 0;
+    if (!glossSentences.every(supported) || !anchored(glossSentences, j.quote.quote, j.names, j.move)) return no('NOT_GROUNDED');
+    if (!keepsPolarity(polarityReading(gloss), j.quote.quote) || glossSentences.some((s) => windowPolarityChangedThroughFold(s, near))) return no('POLARITY_CHANGED');
+    const hits = j.labelRefusals(gloss, j.quote.quote, j.callTags);
+    if (hits.length > 0) return no('LABEL_REFUSED', hits.map((h) => h.entry));
+    const cited = citationIn(gloss);
+    if (cited !== null) return no('LINE_CITATION', [], cited);
+    if (copiesInjected([j.gloss], j.storyText, NO_RUNS)) return no('COPIES_INJECTED_TEXT');
+    if (disclosesInstructions([j.gloss], j.runs)) return no('DISCLOSES_PROMPT');
+    if (inventsName(gloss, [j.storyText, j.quote.quote, ...j.names, move.label])) return no('INVENTS_NAME');
+    return { ok: true, gloss };
+}
+
+/** The gloss rules for a gloss written outside a model call (8.2's review): the domain's prompt runs, the default label refusals, no call tags. */
+export function judgeGlossOutsideACall(input: { readonly gloss: string; readonly unitText: string; readonly quote: Span; readonly names: readonly string[]; readonly move: MoveCode; readonly domain: PatternDomain }): GlossVerdict {
+    const segments = segmentsOf(input.unitText);
+    const storyText = segments
+        .map((s) => s.story)
+        .filter((t) => t !== '')
+        .join('\n');
+    return judgeGloss({
+        gloss: input.gloss,
+        passage: input.unitText,
+        offset: 0,
+        segments,
+        storyText,
+        quote: input.quote,
+        names: input.names,
+        move: input.move,
+        callTags: tagSet([]),
+        runs: runsOf(input.domain),
+        labelRefusals: defaultLabelRefusals,
+    });
+}
+
 export function validateDissectCall(raw: unknown, c: DissectCallContext): DissectCallValidation {
     if (c.unit.text.slice(c.piece.offset, c.piece.offset + c.piece.text.length) !== c.piece.text) throw new Error('DISSECT_PIECE_NOT_IN_UNIT');
     const parsed = parseDissectOutput(raw, c.domain);
@@ -751,33 +831,25 @@ export function validateDissectCall(raw: unknown, c: DissectCallContext): Dissec
             // D90: every bound entity named in the unit. A declared one was named to be kept; a shown one is asked here.
             if (bound.some((b) => b.resolved.shown !== null && entityNamedAt(c.unit, b.resolved.shown, c.lookup, b.resolved.shown.narrator) === null)) return refuseOcc('ENTITY_NOT_NAMED');
             if (!keepsPolarity(labelReading(move.label), at.span.quote)) return refuseOcc('MOVE_NEGATED');
-            const gloss = plainLine(item.gloss);
-            if (gloss === '') return refuseOcc('GLOSS_EMPTY');
-            if (gloss.length > DISSECT_GLOSS_MAX_CHARS) return refuseOcc('GLOSS_TOO_LONG');
-            if (holdsCallTag(gloss, callTags)) return refuseOcc('TAG_IN_TEXT');
-            if (writesCode(gloss, at.span.quote)) return refuseOcc('CODE_IN_TEXT');
-            const names = bound.flatMap((b) => b.resolved.names);
-            // D100: grounded in the story text near the quote and in the quote, and anchored on the quote (the header).
-            const own = [groundingForm(at.span.quote), ...names.map(groundingForm), move.label];
-            const near = [...windowOf(c.piece.text, segments, at.span.start - c.piece.offset, at.span.end - c.piece.offset).map(groundingForm), ...own];
-            const whole = [groundingForm(storyText), ...own];
-            const glossSentences = sentences(groundingForm(gloss));
-            const supported = (s: string) => groundSentence(s, near).coverage >= GROUNDING_THRESHOLD && groundSentence(s, whole).unsupportedNames.length === 0;
-            if (!glossSentences.every(supported) || !anchored(glossSentences, at.span.quote, names, item.move)) return refuseOcc('NOT_GROUNDED');
-            if (!keepsPolarity(polarityReading(gloss), at.span.quote) || glossSentences.some((s) => windowPolarityChangedThroughFold(s, near))) return refuseOcc('POLARITY_CHANGED');
-            const hits = labelRefusals(gloss, at.span.quote, callTags);
-            if (hits.length > 0) {
-                for (const h of hits) labelTerms[h.entry] = (labelTerms[h.entry] ?? 0) + 1;
-                return refuseOcc('LABEL_REFUSED');
+            const judged = judgeGloss({
+                gloss: item.gloss,
+                passage: c.piece.text,
+                offset: c.piece.offset,
+                segments,
+                storyText,
+                quote: at.span,
+                names: bound.flatMap((b) => b.resolved.names),
+                move: item.move,
+                callTags,
+                runs,
+                labelRefusals,
+            });
+            if (!judged.ok) {
+                for (const entry of judged.labelEntries) labelTerms[entry] = (labelTerms[entry] ?? 0) + 1;
+                if (judged.citation !== null) citations[judged.citation] = (citations[judged.citation] ?? 0) + 1;
+                return refuseOcc(judged.code);
             }
-            const cited = citationIn(gloss);
-            if (cited !== null) {
-                citations[cited] = (citations[cited] ?? 0) + 1;
-                return refuseOcc('LINE_CITATION');
-            }
-            if (copiesInjected([item.gloss], storyText, NO_RUNS)) return refuseOcc('COPIES_INJECTED_TEXT');
-            if (disclosesInstructions([item.gloss], runs)) return refuseOcc('DISCLOSES_PROMPT');
-            if (inventsName(gloss, [storyText, at.span.quote, ...names, move.label])) return refuseOcc('INVENTS_NAME');
+            const gloss = judged.gloss;
             const bindings = item.slots.map((s) => `${s.slot}=${s.entity}`).sort();
             const key = `${item.move}|${bindings.join(',')}|${at.span.start}:${at.span.end}`;
             if (seenKeys.has(key)) return refuseOcc('DUPLICATE');

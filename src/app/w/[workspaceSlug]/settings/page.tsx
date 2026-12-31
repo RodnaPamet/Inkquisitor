@@ -17,6 +17,7 @@ import { listMySessions } from '@/app-layer/usecases/sessions';
 import { listRestorableWorkspaces } from '@/app-layer/usecases/workspace-deletion';
 import { proseReviewEnabled } from '@/app-layer/usecases/prose-usefulness-review';
 import { isOperatorContext } from '@/app-layer/usecases/operations';
+import { patternCatalogueReviewOffered } from '@/app-layer/usecases/pattern-catalogue-review';
 import { toolsAreOffered } from '@/app-layer/usecases/agent-run-common';
 import { studiesOffered } from '@/lib/game/studies-offered';
 import { APP_ROUTES } from '@/lib/app-routes';
@@ -47,6 +48,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ works
     const tBilling = await getTranslations('billing');
     const tCollab = await getTranslations('collaboration.settings');
     const tOps = await getTranslations('operations');
+    const tCatalogue = await getTranslations('patterns.review');
     const tTools = await getTranslations('game.tools');
     const tStudy = await getTranslations('game.study');
     const { workspaceSlug } = await params;
@@ -102,6 +104,14 @@ export default async function SettingsPage({ params }: { params: Promise<{ works
                             {tReview('link')}
                         </Link>
                         <p className="text-sm text-content-muted">{tReview('linkHelp')}</p>
+                    </Card>
+                ) : null}
+                {patternCatalogueReviewOffered(workspace) ? (
+                    <Card className="space-y-tight p-4" data-testid="pattern-catalogue-review-link">
+                        <Link href={APP_ROUTES.patternCatalogueReview(workspace.workspaceSlug)} className="text-sm font-medium text-content-brand hover:underline" id="settings-pattern-catalogue-review">
+                            {tCatalogue('link')}
+                        </Link>
+                        <p className="text-sm text-content-muted">{tCatalogue('linkHelp')}</p>
                     </Card>
                 ) : null}
                 {isOperatorContext(workspace) ? (

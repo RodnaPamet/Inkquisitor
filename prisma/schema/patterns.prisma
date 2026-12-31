@@ -1,0 +1,42 @@
+// ─────────────────────────────────────────────────────────────────
+//  Story patterns: the owner's review of a catalogue reading
+//  (Phase 8.2; D54, D62, D111).
+//
+//  The catalogue is the product's own data, read from two public-domain
+//  works and committed. A reading proposes occurrences; the owner accepts,
+//  corrects or rejects each on an operator-only page, and the verdicts are
+//  exported as `review.json` and committed. These rows are where a verdict
+//  waits until it is exported: never a word of the workspace's books.
+//
+//  WORKSPACE-SCOPED (FORCE RLS, `workspace_isolation` / `superuser_bypass`),
+//  purged with the workspace by cascade. Keyed on the occurrence's CONTENT
+//  HASH (`src/lib/patterns/catalogue/review.ts`), so a later reading that keeps
+//  an occurrence's key and changes its content reads as unreviewed.
+// ─────────────────────────────────────────────────────────────────
+
+/// One verdict on one occurrence of a catalogue reading (8.2). A correction names its code and bindings, and the
+/// owner's rewritten gloss (encrypted, sanitised and judged by the reading's own gloss rules) or none.
+model PatternCatalogueReview {
+  id            String   @id @default(cuid())
+  workspaceId   String
+  /// `commedia` | `odyssey` (CHECK).
+  work          String
+  /// `sha256:<hex>` of the occurrence's content (CHECK).
+  contentHash   String
+  /// The occurrence's key in the reading (`<unit>:o<n>`).
+  occurrenceKey String
+  /// ACCEPT | CORRECT | REJECT (CHECK).
+  verdict       String
+  /// CORRECT only (CHECK): the corrected move code and its bindings, slot → entity key.
+  correctedMove String?
+  correctedArgs Json?
+  /// CORRECT only (CHECK): the owner's rewritten gloss; null drops it. Encrypted (the manifest).
+  correctedGloss String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, work, contentHash])
+  @@index([workspaceId])
+}

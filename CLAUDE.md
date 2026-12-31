@@ -982,6 +982,18 @@ src/lib/interview/irregular-verbs.ts → the irregular verb fold (an original ta
 scripts/regrade-records.ts    → npm run records:regrade: every committed record graded again in production's mode, read-only
 ```
 
+Phase 8.2b, part 1 (the owner's review of a catalogue reading; D54, D111) added:
+
+```
+src/lib/patterns/catalogue/  → review (the candidate parse, THE content hash a verdict is keyed on, a correction's rule, the citation,
+                               review.json), review-view (client-safe), candidate-file (the committed reading and texts, bounded, hashed)
+src/lib/patterns/dissect/validate.ts → judgeGloss (THE gloss rules, extracted), judgeGlossOutsideACall (a gloss the owner rewrites)
+prisma/schema/patterns.prisma → PatternCatalogueReview (RLS; the corrected gloss encrypted); …/20261231170000_pattern_catalogue_review
+src/app-layer/usecases/pattern-catalogue-review.ts, repositories/pattern-catalogue-review.repository.ts
+src/app/api/w/[workspaceSlug]/pattern-catalogue-review/** ; src/app/w/[workspaceSlug]/settings/pattern-catalogue-review →
+                               src/components/settings/PatternCatalogueReviewPanel; messages/patterns/en.json (under `patterns`)
+```
+
 Phase 10.0 (the documents the game and desktop work waits on; D68–D87; no product code) added:
 
 ```
@@ -4826,6 +4838,23 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   names the two steps "Works read for story patterns" and "Story patterns suggested from a reading", no engine and no
   framework; they sit outside `PATTERN_REVIEWED_PATHS`, so the pattern sign-off does not bind them, as the brief says
   (`repo-gates.test.ts` holds both), until by D97 they move into `messages/patterns/en.json` when 8.2 creates it.
+- **The catalogue review (Phase 8.2, part 1; D54, D111).** A catalogue work's committed reading
+  (`src/lib/patterns/catalogue/works/<work>/candidate.json`) is reviewed by the OWNER on Settings → Catalogue review
+  before anything mounts: `workspace.manage`, then `PATTERN_CATALOGUE_REVIEW` (on outside production unless set; in
+  production only `on`, and the launch-day gate `pattern-catalogue-review-off` fails then) AND the PATTERNS switch, then
+  the operator's workspace (`isOperatorContext`); every miss is the same 404. A candidate is read strictly
+  (`parseCatalogueCandidate`): a real model's Evals run (`catalogueCandidateRefusal`), of this work, its occurrences
+  matching its own dissection, every quote at its offsets in the committed text (each held to `texts.json`), else a named
+  refusal and nothing shown. A VERDICT IS KEYED ON THE OCCURRENCE'S CONTENT HASH (`occurrenceContentHash`: code,
+  bindings, unit, offsets, quote, gloss; never the key), so a later reading that changes an occurrence reads it as
+  unreviewed and its old verdict as stale, never exported. ACCEPT, REJECT or CORRECT (`correctionProblem`: the move's
+  slots, required ones bound, kinds the slot takes); a correction's gloss is dropped or rewritten, a rewritten one judged
+  by THE READING'S OWN GLOSS RULES (`judgeGloss`, extracted from `validateDissectCall`, which calls it; never a second
+  grounder) over the whole unit, sanitised, encrypted (`PatternCatalogueReview.correctedGloss`, the manifest). The table
+  is workspace-scoped, FORCE RLS, CHECKed, purged by cascade, LEFT OUT of the full export (`catalogueReview`). Audit rows
+  (`PATTERN_CATALOGUE_VERDICT_SET`) carry the work, key, hash and verdict, never a gloss. The export is `review.json`
+  (`reviewFileOf`: the candidate's hash, `reviewedBy` the owner constant), committed by pull request. The page reads one
+  unit at a time; it has no DAST seed (it answers the scan's author 404) and is EXEMPT in the help-site test.
 - **A project is a book or a game (Phase 12.1; D74).** BUILT DARK, and BOOKS DID NOT CHANGE:
   `tests/unit/medium/book-unchanged.test.ts` compares every prompt's hash, a golden bundle's bytes, the bible PDF's text, the relation
   choices and a whole-book session's pins with fixtures recorded BEFORE the change; never re-record them to make it

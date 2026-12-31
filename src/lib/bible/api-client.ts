@@ -93,6 +93,15 @@ export const BIBLE_API = {
     /** Phase 5.H-b: the prose-check usefulness review (an OWNER's) and its export. */
     proseUsefulness: (slug: string) => `/api/w/${enc(slug)}/prose-usefulness`,
     proseUsefulnessExport: (slug: string) => `/api/w/${enc(slug)}/prose-usefulness/export`,
+    /** Phase 8.2 (D111): the operator's catalogue review (GET `?work=&unit=`, PUT a verdict) and its export (`?work=`). */
+    patternCatalogueReview: (slug: string, query: { work?: string; unit?: string } = {}) => {
+        const q = new URLSearchParams();
+        if (query.work !== undefined) q.set('work', query.work);
+        if (query.unit !== undefined) q.set('unit', query.unit);
+        const s = q.toString();
+        return `/api/w/${enc(slug)}/pattern-catalogue-review${s === '' ? '' : `?${s}`}`;
+    },
+    patternCatalogueReviewExport: (slug: string, work: string) => `/api/w/${enc(slug)}/pattern-catalogue-review/export?work=${encodeURIComponent(work)}`,
     /** The operator's switch for the nightly injection red-team (2026-12-17). */
     injectionRedteam: (slug: string) => `/api/w/${enc(slug)}/operations/injection-redteam`,
     workspaceDeletion: (slug: string) => `/api/w/${enc(slug)}/deletion`,
