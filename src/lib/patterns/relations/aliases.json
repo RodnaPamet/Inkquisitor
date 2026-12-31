@@ -3,9 +3,9 @@
   "table": "aliases",
   "version": 1,
   "provenance": "Written for Phase 8.2 from the two pinned texts as 8.2's strip cuts them (scripts/patterns/build-gold-excerpts.js): every proper name the strip keeps was listed per work, and a pair was kept only where the text itself says the two names are one entity.",
-  "reviewedAt": null,
-  "reviewedBy": null,
-  "reviewedHash": null,
+  "reviewedAt": "2026-12-31",
+  "reviewedBy": "Ivaylo Ivanov",
+  "reviewedHash": "sha256:d6fcf74fb3289eacee41326ff237bb2436b152238c0b3ff313b25b2a360ab7b4",
   "rows": [
     {
       "translation": "COMMEDIA",

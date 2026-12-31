@@ -5,7 +5,7 @@
 import { LAUNCH_RECORD_OWNER } from '@/lib/launch/owner';
 import { catalogueEntityLookup, catalogueLookupEntries, catalogueTablesRefusal, tableWorkOf } from '@/lib/patterns/dissect/catalogue-lookup';
 import { identityKeysOf } from '@/lib/patterns/dissect/identity';
-import { locatorPassage, parseReviewedTables, RAW_REVIEWED_TABLES, reviewedTableProblems, tableContentHash, tableNameKey, TABLES, type ReviewedTables } from '@/lib/patterns/relations';
+import { locatorPassage, parseReviewedTables, RAW_REVIEWED_TABLES, reviewedTableProblems, tableContentHash, tableReview, tableNameKey, TABLES, type ReviewedTables } from '@/lib/patterns/relations';
 
 type Raw = Record<string, Record<string, unknown> & { rows: Array<Record<string, unknown>> }>;
 const rawCopy = (): Raw => JSON.parse(JSON.stringify(RAW_REVIEWED_TABLES)) as Raw;
@@ -34,12 +34,12 @@ describe('the committed alias and figure tables', () => {
         expect(reviewedTableProblems(TABLES).filter((p) => p.startsWith('aliases') || p.startsWith('figures'))).toEqual([]);
     });
 
-    it('are committed unreviewed, so a catalogue reading is refused until the owner reviews them (D111)', () => {
-        const reasons = catalogueTablesRefusal();
-        expect(reasons).toHaveLength(2);
-        expect(reasons[0]).toMatch(/^aliases: not reviewed by the owner; a review records sha256:[0-9a-f]{64}$/);
-        expect(reasons[1]).toMatch(/^figures: not reviewed by the owner/);
-        expect(catalogueEntityLookup('COMMEDIA')).toEqual({ ok: false, reasons });
+    it('are committed reviewed by the owner (D111, 2026-12-31), so a catalogue reading may mount them', () => {
+        expect(catalogueTablesRefusal()).toEqual([]);
+        for (const name of ['aliases', 'figures'] as const) {
+            expect(tableReview(name)).toMatchObject({ reviewed: true, stale: false, reviewedAt: '2026-12-31', reviewedBy: LAUNCH_RECORD_OWNER });
+        }
+        expect(catalogueEntityLookup('COMMEDIA').ok).toBe(true);
     });
 
     it('name every figure in both works, Tiresias as each translation spells him', () => {

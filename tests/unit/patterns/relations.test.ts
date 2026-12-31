@@ -325,11 +325,17 @@ describe('each table says whether the owner has reviewed it', () => {
         return parsed(raw);
     };
 
-    it('the committed tables are left for the owner: none is reviewed yet', () => {
+    it('the committed tables: the owner reviewed the alias and figure tables (D111, 2026-12-31), the 8.0 tables wait', () => {
+        const reviewedByOwner: readonly BuiltTableName[] = ['aliases', 'figures'];
         for (const name of BUILT_TABLE_NAMES) {
-            expect(tableReview(name)).toEqual({ table: name, reviewed: false, stale: false, reviewedAt: null, reviewedBy: null, reviewedHash: null, contentHash: tableContentHash(TABLES[name]) });
+            const review = tableReview(name);
+            if (reviewedByOwner.includes(name)) {
+                expect(review).toMatchObject({ table: name, reviewed: true, stale: false, reviewedAt: '2026-12-31', reviewedBy: LAUNCH_RECORD_OWNER });
+            } else {
+                expect(review).toEqual({ table: name, reviewed: false, stale: false, reviewedAt: null, reviewedBy: null, reviewedHash: null, contentHash: tableContentHash(TABLES[name]) });
+            }
         }
-        expect(unreviewedTables()).toEqual([...BUILT_TABLE_NAMES]);
+        expect(unreviewedTables()).toEqual(BUILT_TABLE_NAMES.filter((n) => !reviewedByOwner.includes(n)));
     });
 
     it('no committed table carries a review of other content: an edit after a review clears it, or carries the owner\'s new one', () => {

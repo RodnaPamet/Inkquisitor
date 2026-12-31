@@ -3,9 +3,9 @@
   "table": "figures",
   "version": 1,
   "provenance": "Written for Phase 8.2 from the two pinned texts as 8.2's strip cuts them: the proper names both works keep were compared, and a figure kept only where the Commedia's passage is plainly about the figure of the Odyssey's (the Greek and Trojan story and the dead the Odyssey's eleventh book meets), never a namesake.",
-  "reviewedAt": null,
-  "reviewedBy": null,
-  "reviewedHash": null,
+  "reviewedAt": "2026-12-31",
+  "reviewedBy": "Ivaylo Ivanov",
+  "reviewedHash": "sha256:9adf9f45993bd499c3a9b90f04dd2fa42949cdb711ab270cdf3827d5b2ffe5e4",
   "rows": [
     {
       "figure": "ulysses",
