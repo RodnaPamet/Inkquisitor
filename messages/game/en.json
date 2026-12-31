@@ -1334,7 +1334,7 @@
         "bring": {
             "title": "Bring files in",
             "credits": "Download the credits",
-            "creditsHelp": "A file that lists every approved asset with its maker, its licence, where it came from and the day, as you recorded them.",
+            "creditsHelp": "A file that lists every approved asset, and every earlier version still in a project, with its maker, its licence, where it came from and the day, as you recorded them.",
             "folder": {
                 "title": "From a folder",
                 "help": "Name a folder and see what is in it first. Nothing is copied until you say so.",

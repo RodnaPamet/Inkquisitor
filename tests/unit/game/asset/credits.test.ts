@@ -52,3 +52,18 @@ it('says so when there is nothing, and when the list is not whole', () => {
     expect(creditsFile(assets, LICENCES, { cut: true })).toContain('This list is not whole');
     expect(creditsFile(assets, LICENCES)).not.toContain('This list is not whole');
 });
+
+it('lists a version still in a project as one, and says so once at the top', () => {
+    const plain = creditsFile(assets, LICENCES);
+    expect(plain).not.toContain('No longer the approved version');
+    expect(plain).not.toContain('It also lists each earlier version');
+    const now = assets.map((a) => (a.key === 'barrel' ? { ...a, version: 2 } : a));
+    const file = creditsFile([...now, asset({ key: 'barrel', version: 1, licence: 'cc-by-4.0', author: 'Ada Example', inProjectOnly: true })], LICENCES);
+    expect(file).toContain('It also lists each earlier version that went into a project and was not taken back there');
+    const v1 = file.indexOf('### barrel\n\n- Version: 1');
+    expect(v1).toBeGreaterThan(0);
+    expect(file.slice(v1)).toMatch(/^### barrel\n\n- Version: 1 \(brought in as a file\)\n- No longer the approved version: listed because a receipt says it went into a project/);
+    // in the part that asks for a credit, as the approved one is, and before it
+    expect(v1).toBeLessThan(file.indexOf('### barrel\n\n- Version: 2'));
+    expect(file.indexOf('### barrel\n\n- Version: 2')).toBeLessThan(file.indexOf('## Other assets'));
+});
