@@ -232,6 +232,8 @@ const COVERAGE: Readonly<Record<string, Classification>> = {
     'GameAsset.ask': { repository: 'GameAssetRepository', writeMethods: ['askFor', 'clearAsk'], sanitiser: 'assetAskForStorage' },
     // Phase 12.9 (D74): a milestone's title, one line of the author's.
     'GameMilestone.title': { repository: 'GameMilestoneRepository', writeMethods: ['create'], sanitiser: 'sanitiseMilestoneTitle' },
+    // Phase 8.2 (D111): the operator's rewritten gloss of a catalogue occurrence, one line, judged by the reading's own gloss rules.
+    'PatternCatalogueReview.correctedGloss': { repository: 'PatternCatalogueReviewRepository', writeMethods: ['set'], sanitiser: 'plainLine' },
     'GameAssetVersion.manifest': { repository: 'GameAssetVersionRepository', writeMethods: ['create', 'settleCheck', 'decide'], sanitiser: 'assetManifestForStorage' },
     'AgentToolCall.result': { repository: 'AgentToolCallRepository', writeMethods: ['create', 'settle', 'refuseWithoutCopy'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
     // Phase 13.3 (D78): where a copy of a project is, what changed in the project meanwhile, and what a rollback would do or did.
@@ -302,6 +304,7 @@ const REPOSITORIES: Readonly<Record<string, { file: string; model: string }>> = 
     GameAssetRepository: { file: 'src/app-layer/repositories/game-asset.repository.ts', model: 'GameAsset' },
     GameAssetVersionRepository: { file: 'src/app-layer/repositories/game-asset.repository.ts', model: 'GameAssetVersion' },
     GameMilestoneRepository: { file: 'src/app-layer/repositories/game-readiness.repository.ts', model: 'GameMilestone' },
+    PatternCatalogueReviewRepository: { file: 'src/app-layer/repositories/pattern-catalogue-review.repository.ts', model: 'PatternCatalogueReview' },
 };
 
 /** Wrappers, where each is defined and what it must call; the chain must end at a primitive. */

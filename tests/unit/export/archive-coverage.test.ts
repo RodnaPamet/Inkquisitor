@@ -168,6 +168,7 @@ const CLASSIFIED: Record<string, Classification> = {
     ProseDismissal: { left: 'proseChecks' },
     ProseBookBaseline: { left: 'proseChecks' },
     ProseUsefulnessReview: { internal: 'The operator’s labels of findings in the public-domain corpus: never a word of the workspace’s books.' },
+    PatternCatalogueReview: { left: 'catalogueReview' },
 
     // Materials and the author bio.
     MaterialAnswer: { read: ['book.materialAnswers'] },

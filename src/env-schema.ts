@@ -143,6 +143,11 @@ export function serverEnvSchema(runtime: EnvView) {
         // (`isTestServer`, src/lib/edition.ts), off everywhere else, where `on`
         // is refused at start until PATTERNS_RELEASED (src/lib/patterns/switch.ts).
         PATTERNS: z.enum(['on', 'off']).optional(),
+        // The catalogue review page (Phase 8.2, D111): the operator's verdicts on
+        // a catalogue reading's occurrences. A tool for the product's owner, not
+        // an author feature: on outside production unless set; in production only
+        // when set `on`. It also needs PATTERNS on and OPERATOR_WORKSPACE_ID.
+        PATTERN_CATALOGUE_REVIEW: z.enum(['on', 'off']).optional(),
         // Email (Phase 7.2, D44): `off` queues and sends no email at all — the
         // welcome email, session reminders and weekly progress notes (there is
         // no verification or reset email: sign-in is social only). For an install with no mail
