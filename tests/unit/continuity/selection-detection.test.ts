@@ -24,6 +24,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { callBlocks } from '@/lib/continuity/evals/selection/call-lines';
 import { cleanReport, factsApart, highestShare, questionablePairs } from '@/lib/continuity/evals/selection/clean-false-alarms';
+import { unexpectedPairs } from '@/lib/continuity/evals/selection/false-alarms';
 import { pairedComparison } from '@/lib/continuity/evals/selection/paired';
 import { CONTINUITY_PROMPT_VERSION } from '@/lib/continuity/prompt';
 import type { ExtractFailure, ExtractResult, FactExtractor } from '@/lib/sources/extractor';
@@ -165,7 +166,7 @@ describe('the selection-detection evaluation', () => {
     });
 });
 
-describe('the fresh sample: what the next run answers', () => {
+describe('the fresh sample', () => {
     const sample = freshDetectionSample();
     const reference = detectionAnswers('reference', sample);
 
@@ -271,6 +272,45 @@ describe('the fresh sample: what the next run answers', () => {
         const check = checkDetectionRecord(record);
         expect(check).toMatchObject({ ok: true, sample: 'FRESH' });
         if (check.ok) expect(check.arms).toEqual(gradeDetection(record.answers, sample));
+    });
+});
+
+describe('run 53020838526 over the fresh sample (31 December 2026): what docs/reasoning/ROADMAP.md says of it, "The result"', () => {
+    const file = readFileSync(path.join(__dirname, '../../fixtures/selection-detection/run-53020838526.json'));
+    const record = JSON.parse(file.toString('utf8')) as Parameters<typeof checkDetectionRecord>[0] & { answers: Parameters<typeof gradeDetection>[0] };
+    const sample = freshDetectionSample();
+    const [newest, typed] = gradeDetection(record.answers, sample);
+
+    it('is the record the job printed, for this sample and the live prompt', () => {
+        expect(createHash('sha256').update(file).digest('hex')).toBe('71496026e41d32ad13cfe974dc2ae109b4e9d048d0f48539d2438e280c9cf074');
+        expect(checkDetectionRecord(record)).toMatchObject({ ok: true, sample: 'FRESH' });
+        expect(detectionSpend(record.answers, sample)).toEqual({ calls: 101, tokensUsed: 600_568, costMicroUsd: 2_085_960 });
+        expect([newest, typed].map((a) => [a.calls, a.failed, a.refusals])).toEqual([[54, 0, 0], [54, 0, 0]]);
+    });
+
+    it('finds more with TYPED, by the rule fixed before it, and as much as the sample could show', () => {
+        const read = detectedOutcome(record.answers, sample);
+        expect(read).toMatchObject({ outcome: 'MORE', missing: 0, asRead: { cases: 40, both: 6, onlyA: 18, onlyB: 4, neither: 12 } });
+        expect([read.asRead.difference!, ...read.asRead.interval!].map((n) => Number(n.toFixed(2)))).toEqual([0.35, 0.15, 0.55]);
+        expect([newest, typed].map((a) => [a.shown, a.detected, a.byFamily])).toEqual([
+            [10, 10, { POSITIVE: { shown: 0, detected: 0 }, IN_WINDOW: { shown: 10, detected: 10 } }],
+            [24, 24, { POSITIVE: { shown: 18, detected: 18 }, IN_WINDOW: { shown: 6, detected: 6 } }],
+        ]);
+        expect(Object.entries(typed.byKind).map(([kind, k]) => `${kind} ${k.detected}/${k.shown}`)).toEqual(['SECRET 4/4', 'LOCATION 5/5', 'POSSESSION 4/4', 'ABILITY 2/2', 'TRAIT 3/3', 'PARAPHRASE 0/0']);
+        // None missed of the 28 different pairs shown: about one in ten could still be.
+        expect([read.asRead.both + read.asRead.onlyA + read.asRead.onlyB, highestShare(0, 28).toFixed(2)]).toEqual([28, '0.10']);
+    });
+
+    it('raises no clear false alarm, and leaves its two unexpected pairs unlabelled', () => {
+        expect(cleanReport(record.answers, sample.filter((c) => c.family === 'CLEAN'))).toMatchObject({ compared: 5, verdict: 'INCONCLUSIVE', arms: [{ clear: 0 }, { clear: 0 }] });
+        expect([newest, typed].map((a) => [a.falseAlarms, a.unexpectedWithPlanted, a.falseAlarmCases])).toEqual([[0, 0, []], [2, 2, ['s-explained-7']]]);
+        expect([newest.explained, typed.explained]).toEqual([{ shown: 0, withExplanation: 0, proposed: 0 }, { shown: 6, withExplanation: 4, proposed: 1 }]);
+        expect(unexpectedPairs(record.answers, sample).map((p) => [p.arm, p.a.statement, p.b.statement, p.a.storyTimeFrom, p.b.storyTimeFrom])).toEqual([
+            ['TYPED', 'Ruben does not know the crossing signal', 'Ruben gave the crossing signal', null, null],
+            ['TYPED', 'Ruben does not know the crossing signal', 'Ruben was taught the crossing signal by a deserter', null, null],
+        ]);
+        const unexpected = pairedDetection(record.answers, sample).unexpected;
+        expect([unexpected.difference!, ...unexpected.interval!].map((n) => Number(n.toFixed(2)))).toEqual([0.04, 0, 0.11]);
     });
 });
 

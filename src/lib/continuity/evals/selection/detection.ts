@@ -24,7 +24,7 @@
  *
  * THREE SAMPLES, told apart by the digest a record names. FIRST is of the first holdout, which selection had already used
  * (I1): run 50140881012 answered it. FRESH is of the fresh holdout (`fresh-cases.ts`), picked by the same fixed rule,
- * with the nine cases whose pair only LOOKS contradictory (`supplementary-cases.ts`): no run has answered it.
+ * with the nine cases whose pair only LOOKS contradictory (`supplementary-cases.ts`): run 53020838526 answered it.
  * CLEAN60 is sixty cases that expect nothing, for one question: does TYPED raise more false flags than NEWEST_FIRST
  * (`clean-false-alarms.ts`, where the statistic and the verdict are fixed)?
  *
