@@ -185,7 +185,7 @@ What happened after round 5, in one place. The figures are each repository's own
 - **Inkquisitor, I2:** similarity ranking was measured as a benchmark arm, and production is unchanged. By the plan's own
   rule it is **not promoted**: on the development books it recovers no pair more than plain word overlap (0 of 30, which
   already shows them all). On the fresh holdout, run once on 31 December, it shows 47 of 60 older pairs against 36 for the live
-  selector, for twice the older facts left out. No model has read what it chooses. Whether to go on is the owner's decision.
+  selector, and leaves out twice as many of the recent facts newest-first would send. No model has read what it chooses. Whether to go on is the owner's decision.
 - **Inkquisitor, I4.H:** the explanation can be dismissed, and names each fact's source.
 - **A review of all three** on 24 December found about 95 separate defects, several of them claims that were not true.
   Inkquisitor's are repaired and merged, except what waits for a measurement or a model run; they are listed in

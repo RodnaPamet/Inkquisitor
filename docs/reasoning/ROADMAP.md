@@ -20,8 +20,8 @@ calls a night.
 - **What it is worth.** On a fresh holdout it shows 36 of 60 seeded pairs, against 0 for newest-first and 25 for plain word
   overlap, and loses 7 of the 30 pairs newest-first keeps ("The fresh holdout"). In the one run with a real model, 25 of 40
   seeded contradictions were found end to end, against 9.
-- **Search by meaning, measured beside it.** On the same holdout, filling the rest of a call by similarity shows 47 of the 60, for
-  twice the older facts left out. It is a benchmark arm, not promoted under the plan's rule, and no model has read what it chooses.
+- **Search by meaning, measured beside it.** On the same holdout, filling the rest of a call by similarity shows 47 of the 60, and
+  leaves out twice as many of the recent facts newest-first would send. It is a benchmark arm, not promoted under the plan's rule, and no model has read what it chooses.
 - **False flags.** On 60 invented entries with nothing to find, neither way of choosing facts raised one ("The run over 60 clean cases").
 - **What is not known.** How often a real entry is too large; whether the check raises more false flags on a real book; what authors
   make of a pair. No real book has been read.
@@ -402,29 +402,36 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
 
   **On the fresh holdout it shows more pairs than any other arm (run once, 31 December 2026).** The similarities were made with
   the production model over 25 and 26 December (`tests/fixtures/selection-semantic/fresh-scores.json`, held to the cases by
-  `selection-semantic-fresh.test.ts`). Nothing was tuned on the set.
+  `selection-semantic-fresh.test.ts`). The other arms had used the set since 24 December; this arm was written before the set
+  was, and nothing was tuned on it. One generator made every case.
 
   | Arm | Older pairs shown | Recent pairs kept | Facts displaced | Semantic arm ahead by (95%, over books) |
   |---|---|---|---|---|
   | Newest-first | 0 / 60 | 30 / 30 | 0 | 47 to 0: +0.78 (0.67 to 0.88) |
+  | Same predicate | 12 / 60 | 18 / 30 | 2,851 | 36 to 1: +0.58 (0.45 to 0.72) |
   | Word overlap | 25 / 60 | 13 / 30 | 6,276 | 23 to 1: +0.37 (0.23 to 0.50) |
+  | Word overlap, the entry's name left out | 18 / 60 | 13 / 30 | 5,009 | 29 to 0: +0.48 (0.37 to 0.62) |
   | Typed selector (live) | 36 / 60 | 23 / 30 | 3,271 | 11 to 0: +0.18 (0.10 to 0.28) |
   | **Semantic** | **47 / 60** | 22 / 30 | 6,717 | |
   | Its control, the similarities shuffled (20 seeds) | 38–43 / 60 | 17–20 / 30 | 6,656–6,732 | |
 
-  - **Where it helps.** ABILITY 7 of ten (the typed selector 4), TRAIT 10 (7), PARAPHRASE 3 (0). With one new fact it shows 15
-    of 15 pairs against 7; with 25 or 60 new facts the two show the same number, because the new facts and their witnesses have
-    taken the places it would fill.
-  - **What is similarity's own.** The shuffled control already shows 38 to 43, so between 4 and 9 of the 47 are due to what the
-    similarities say, and the rest to leaving newest-first.
-  - **What it costs.** Twice the facts displaced (313 more for each extra pair), one recent pair more lost, and 104,910 stored
-    vectors read for 322 oversized entries, or as many embeddings in 1,803 requests.
+  - **Where it helps.** ABILITY 7 of ten (the typed selector 4), TRAIT 10 (7), PARAPHRASE 3 (0), SECRET 8 (7), POSSESSION 9 (8).
+    With one new fact it shows 15 of 15 pairs (the typed selector 7, word overlap 14), and with six new facts 12 of 15 (9 and 6).
+    With 25 or 60 its calls are the typed selector's: the new facts and their witnesses take every place, in all 58 of those cases.
+  - **What is similarity's own.** Part of the gain. The control keeps what the typed selector placed and fills the rest in no useful
+    order, and it already shows 38 to 43. So of the 11 pairs more than the typed selector, 2 to 7 come with any order that is not
+    newest-first, and 4 to 9 with what the similarities say.
+  - **What it costs.** Every arm sends as many facts. This one displaces twice as many of the recent facts newest-first would have
+    sent (313 more for each extra pair), loses one more recent pair, and reads 104,910 stored vectors for 322 oversized
+    entries, or makes as many embeddings in 1,803 requests.
 
-  **Does this change the rule's answer? No, and the rule was a weak test here.** I2.3 judges on development, where word overlap
-  already shows 30 of 30, so no arm could have gained 3 there. On the fresh set the arm shows 22 more pairs than overlap and 11
-  more than the live selector. A rule is not rewritten after its result is known, so the arm stays **not promoted**. Whether to
-  go on with it is the owner's decision. Before it could be the live order it would need a model run (no model has read what
-  it chooses, and more pairs shown is not more contradictions found) and another unseen holdout, since this one is now used.
+  **Does this change the rule's answer? No, though its first half was a weak test here.** I2.3 judges on development, where word
+  overlap already shows 30 of 30, so no arm could gain anything there. On the fresh set the arm shows 22 more pairs than overlap
+  and 11 more than the live selector. It would still fail the rule's other half, "equal or lower cost": it displaces 441 more facts
+  than overlap and 3,446 more than the live selector, and it needs the vectors. A rule is not rewritten after its result is known, so the
+  arm stays **not promoted**. Whether to go on with it is the owner's decision. Before it could be the live order it would need a
+  model run (no model has read what it chooses, and more pairs shown is not more contradictions found) and another unseen
+  holdout.
 
   **The similarities can be made again.** `npm run continuity:embeddings` makes them against a TEI, and `--check` compares: on
   25 December 2026, against the pinned amd64 image and model revision, all 38,994 scores of the first set came out equal to the

@@ -40,7 +40,7 @@ describe('the fresh holdout’s similarities', () => {
 });
 
 describe('what the arm shows on it', () => {
-    it('more older pairs than the live selector, one recent pair fewer, for twice the older facts displaced', () => {
+    it('more older pairs than the live selector, one recent pair fewer, for twice the facts displaced', () => {
         const typed = runArm('TYPED', cases);
         expect(figures(semantic)).toEqual({
             positive: 47, inWindow: 22, displaced: 6_717, factsSent: 46_164,
@@ -59,7 +59,7 @@ describe('what the arm shows on it', () => {
         expect({ TYPED: paired('TYPED'), OVERLAP: paired('OVERLAP') }).toEqual({ TYPED: [11, 0], OVERLAP: [23, 1] });
     });
 
-    it('and the similarities are what does it: shuffled, they show 40 to 43 pairs', () => {
+    it('part of the gain is the similarities’ own: shuffled, they show 40 to 43 pairs', () => {
         // Five of the twenty seeds the roadmap records (38 to 43 pairs, 17 to 20 recent ones): each run costs two seconds.
         const shuffled = Array.from({ length: 5 }, (_, i) => runSemanticArm(cases, shuffledScores(scores, i + 1), 'FRESH'));
         const range = (of: (r: (typeof shuffled)[number]) => number) => [Math.min(...shuffled.map(of)), Math.max(...shuffled.map(of))];

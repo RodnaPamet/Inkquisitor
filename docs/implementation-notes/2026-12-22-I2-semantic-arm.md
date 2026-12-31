@@ -80,6 +80,8 @@ The two distributions overlap, so a fixed threshold would not separate them. Ran
   TYPED's 141. This benchmark grades seeded pairs, not the context those facts carried.
 - **The cases are synthetic.** A seeded witness is written from a template and may sit closer to its new fact in
   embedding space than real prose would. The figures are an upper bound on what similarity does here.
+- **Added 31 December 2026.** On the fresh holdout the arm shows 47 of 60 pairs against TYPED's 36, on entries of up to 1,500
+  facts. The figures, the control and the cost are in `docs/reasoning/ROADMAP.md`.
 
 ## Found on the way
 
