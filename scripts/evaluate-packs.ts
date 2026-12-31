@@ -45,12 +45,17 @@
  *       evaluation-record.json). Re-run after editing the set, the continuity
  *       prompt or its output schema.
  *
- *   npm run packs:evaluate -- --selection-detection[=FRESH|CLEAN60|FIRST] [--no-packs]
+ *   npm run packs:evaluate -- --selection-detection[=FRESH|CLEAN60|THIRD|FIRST] [--no-packs]
  *       also the reasoning roadmap's selection-detection report, on one sample:
  *       does the deep check flag the pairs the typed selector shows (FRESH, the
  *       default), or does the selector raise more false flags over sixty cases
  *       that hold no contradiction (CLEAN60; what passes and what fails was
- *       fixed before the run: clean-false-alarms.ts). Structural: the reference
+ *       fixed before the run: clean-false-alarms.ts), or is picking facts by
+ *       meaning adopted (THIRD: the semantic arm against the typed selector, by
+ *       the rule fixed before the run, third-rule.ts). THIRD runs only with its
+ *       committed similarities (third-scores.ts), and under a model only while
+ *       an answer could still lead to adoption, with a budget of at most $15.
+ *       Structural: the reference
  *       checker, proving the harness; under `--generator model`, deep calls
  *       whose number and cost are printed first (the Evals workflow's
  *       `selection_detection` input). A model run is refused a budget its
@@ -127,6 +132,8 @@ import {
     checkerWithinRunMonth,
     metered,
     modelRunBudgetRefusal,
+    type EvalRunKind,
+    reportedSpend,
     modelRunBudgetUsd,
     parseEvalArgs,
     patternEvalCostLine,
@@ -168,9 +175,13 @@ import { DRAFT_READ_PROMPT, DRAFT_READ_PROMPT_VERSION } from '../src/lib/draft-f
 
 import { CONTINUITY_RECORD_FORMAT, continuityPromptHash, checkContinuityRecord, modelContinuityAnswers, structuralContinuityRecord, type ContinuitySetReport } from '../src/lib/continuity/evals/evaluation';
 import { continuityEvalSet } from '../src/lib/continuity/evals/eval-set';
-import { checkDetectionRecord, detectionRecord, detectionSpend, DETECTION_SAMPLES, pairedDetection, type DetectionRecord, type DetectionSampleName, type DetectionSpend, type ShownDetected } from '../src/lib/continuity/evals/selection/detection';
-import { detectionCost } from '../src/lib/continuity/evals/selection/detection-cost';
+import { armPairFor, checkDetectionRecord, detectionRecord, detectionSpend, DETECTION_SAMPLES, pairedDetection, semanticPair, type ArmPair, type DetectionRecord, type DetectionSampleName, type DetectionSpend, type ShownDetected } from '../src/lib/continuity/evals/selection/detection';
+import { armFreeCostBound, detectionCost } from '../src/lib/continuity/evals/selection/detection-cost';
 import { cleanReport, type CleanVerdict } from '../src/lib/continuity/evals/selection/clean-false-alarms';
+import type { SemanticScores } from '../src/lib/continuity/evals/selection/semantic';
+import { thirdCases } from '../src/lib/continuity/evals/selection/third-cases';
+import { recentPairs, thirdReport, thirdStop, thirdStopLine, thirdSummary } from '../src/lib/continuity/evals/selection/third-report';
+import { readThirdScores, thirdRunPair } from '../src/lib/continuity/evals/selection/third-scores';
 import { falseAlarmReport, labelPairs, plantedRecall, unexpectedPairs } from '../src/lib/continuity/evals/selection/false-alarms';
 import { CONTINUITY_PROMPT, CONTINUITY_PROMPT_VERSION } from '../src/lib/continuity/prompt';
 
@@ -280,15 +291,21 @@ async function runContinuityEvaluation(checker: FactExtractor | null, modelId: s
  * The reasoning roadmap's selection-detection report: the record (raw answers) written to `file`, then replayed. A
  * report, never a gate: it never changes the run's exit status.
  */
-async function runSelectionDetection(checker: FactExtractor | null, modelId: string | null, name: DetectionSampleName, file: string): Promise<string> {
+async function runSelectionDetection(checker: FactExtractor | null, modelId: string | null, name: DetectionSampleName, file: string, scores: SemanticScores | null): Promise<{ detail: string; spend: DetectionSpend | null }> {
     mkdirSync(path.dirname(file), { recursive: true });
     const save = (r: DetectionRecord) => writeFileSync(file, JSON.stringify(r, null, 2) + '\n');
     // Written after every case: a run that is cut short has been paid for.
-    const record = await detectionRecord(checker, modelId, name, new Date(), save);
+    const record = await detectionRecord(checker, modelId, name, new Date(), save, scores);
     save(record);
-    const check = checkDetectionRecord(record);
+    return { detail: detectionLine(record, scores), spend: detectionSpend(record.answers, DETECTION_SAMPLES[name](), armPairFor(name, scores)) };
+}
+
+/** The record replayed: what the job prints. */
+function detectionLine(record: DetectionRecord, scores: SemanticScores | null): string {
+    const check = checkDetectionRecord(record, scores);
     if (!check.ok) return `${check.reason}: ${check.detail}`;
     if (check.sample === 'CLEAN60') return cleanLine(record);
+    if (check.sample === 'THIRD') return thirdLine(record, semanticPair(scores!));
     const pct = (x: number | null) => (x === null ? 'not assessed' : `${(x * 100).toFixed(0)}%`);
     // The unexpected pairs labelled by the fixed rubric (false-alarms.ts): REAL contradictions the filler planted,
     // ARGUABLE ones, and COMPATIBLE pairs — the only clear false alarms — so "unexpected" is read as a bound.
@@ -329,6 +346,20 @@ function cleanLine(record: DetectionRecord): string {
     const { difference, interval } = r.clear;
     const arms = r.arms.map((a) => `${a.arm}: ${a.answered} calls answered${a.failed > 0 ? `, ${a.failed} NOT` : ''}, ${a.clear} clear false alarms in ${a.clearCases} cases (the share of such cases could still be up to ${(a.highestShare * 100).toFixed(0)}%), ${a.arguable} of ${a.arguableHeld} questionable pairs proposed`);
     return `${r.arms.some((a) => a.failed > 0) ? 'INCOMPLETE, some calls gave no answer: ' : ''}sample CLEAN60: ${record.generator.kind === 'model' ? CLEAN_VERDICTS[r.verdict] : 'NO VERDICT, no model was asked'}; ${r.compared} cases compared of the ${r.differing} whose two calls hold different facts, of ${r.cases}; TYPED minus NEWEST_FIRST, clear false alarms a case: ${difference === null || interval === null ? 'not assessed' : `${difference.toFixed(2)}, 95% interval over cases ${interval[0].toFixed(2)} to ${interval[1].toFixed(2)}`}; flagged by TYPED alone in ${r.clear.onlyA} cases, by NEWEST_FIRST alone in ${r.clear.onlyB}; ${arms.join('; ')}; the run: ${spend ? `${spend.tokensUsed} tokens, $${(spend.costMicroUsd / 1_000_000).toFixed(4)} in ${spend.calls} calls` : 'its spend not recorded'}`;
+}
+
+/** The THIRD sample's report: the verdict by the rule fixed before the run, each condition with what it rests on. */
+function thirdLine(record: DetectionRecord, pair: ArmPair): string {
+    const sample = DETECTION_SAMPLES.THIRD();
+    return thirdSummary(thirdReport(record.answers, sample, pair, recentPairs(thirdCases(), pair.scores!)), record.generator.kind === 'model', detectionSpend(record.answers, sample, pair));
+}
+
+/** What a THIRD run selects by. Without it nothing is asked of any arm: the most it could cost is said, and the run ends here. */
+function thirdScoresOrFail(): SemanticScores {
+    const most = armFreeCostBound(DETECTION_SAMPLES.THIRD(), 2);
+    out(`Selection detection on THIRD: at most ${most.calls} deep calls and ${usd(most.needed)}, whatever its arms send.`);
+    const run = thirdRunPair(readThirdScores());
+    return 'pair' in run ? run.pair.scores : fail(`the THIRD sample cannot run: ${run.refusal}. Nothing was sent`, 2);
 }
 
 /** Where the structural materials record is written (beside the set), relative to the repository. */
@@ -499,7 +530,7 @@ function failedCallsLine(counts: ReadonlyMap<string, number>): string | null {
     return `Failed model calls (a set grades each as an empty answer; the selection-detection report leaves it out): ${[...counts].sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${k}×${n}`).join(', ')}.`;
 }
 
-async function modelGenerator(neededMicroUsd: number, run: 'selection-detection' | 'patterns', startedAt: Date): Promise<{ callsMade: CallsMade; patternDissector: FactExtractor; patternAbstracter: FactExtractor; generator: QuestionGenerator; reconciler: Reconciler; researcher: Researcher; extractor: FactExtractor; extractorId: string; bibleExtractor: FactExtractor; bibleExtractorId: string; continuityChecker: FactExtractor; continuityCheckerId: string; draftReader: FactExtractor; draftReaderId: string; materialDrafter: (kind: MaterialKind) => FactExtractor; materialDrafterId: string; stressTester: FactExtractor; stressTesterId: string; gapRanker: FactExtractor; gapRankerId: string; summarizer: FactExtractor; summarizerId: string; orderer: FactExtractor; ordererId: string; judge: Judge; proseJudgeCall: ProseJudgeCaller; id: string; reconcilerId: string; rephraserId: string; close: () => Promise<void> }> {
+async function modelGenerator(neededMicroUsd: number, run: EvalRunKind, startedAt: Date): Promise<{ callsMade: CallsMade; patternDissector: FactExtractor; patternAbstracter: FactExtractor; generator: QuestionGenerator; reconciler: Reconciler; researcher: Researcher; extractor: FactExtractor; extractorId: string; bibleExtractor: FactExtractor; bibleExtractorId: string; continuityChecker: FactExtractor; continuityCheckerId: string; draftReader: FactExtractor; draftReaderId: string; materialDrafter: (kind: MaterialKind) => FactExtractor; materialDrafterId: string; stressTester: FactExtractor; stressTesterId: string; gapRanker: FactExtractor; gapRankerId: string; summarizer: FactExtractor; summarizerId: string; orderer: FactExtractor; ordererId: string; judge: Judge; proseJudgeCall: ProseJudgeCaller; id: string; reconcilerId: string; rephraserId: string; close: () => Promise<void> }> {
     if (!process.env.ANTHROPIC_API_KEY?.trim()) fail('ANTHROPIC_API_KEY is not set: a model run never falls back to the structural generator', 2);
     if (!process.env.DATABASE_URL) fail('a model run needs DATABASE_URL (a migrated database: the call ledger and the spend ceiling live there)', 2);
     const budget = (() => {
@@ -623,7 +654,13 @@ async function main(): Promise<void> {
     }
 
     const startedAt = new Date();
-    const detection = args.selectionDetection ? detectionCost(DETECTION_SAMPLES[args.selectionDetection]()) : null;
+    const thirdScores = args.selectionDetection === 'THIRD' ? thirdScoresOrFail() : null;
+    if (thirdScores && args.generator === 'model') {
+        const stop = thirdStop(thirdCases(), DETECTION_SAMPLES.THIRD(), semanticPair(thirdScores));
+        if (stop.reasons.length > 0) fail(thirdStopLine(stop), 2);
+        out(thirdStopLine(stop));
+    }
+    const detection = args.selectionDetection ? detectionCost(DETECTION_SAMPLES[args.selectionDetection](), undefined, thirdScores ? semanticPair(thirdScores) : undefined) : null;
     if (detection) out(`Selection detection on ${args.selectionDetection}: ${detection.calls} deep calls; about ${usd(detection.expected)}, at most ${usd(detection.firstAttempts)} with no call repaired, ${usd(detection.worst)} with every call repaired; the budget is a hard stop, and the least one accepted is ${usd(detection.needed)}.`);
     // Phase 8.1 (D88): the story pattern run's calls and its at-most, printed before anything is provisioned or sent.
     const patternCost = args.patterns ? patternEvalCost() : null;
@@ -635,7 +672,7 @@ async function main(): Promise<void> {
         if (crossing !== null) fail(crossing, 2);
     }
     // A selection-detection sample and the pattern sets each run alone under a model, so at most one of them prices the run.
-    const model = args.generator === 'model' ? await modelGenerator(detection?.needed ?? patternCost?.needed ?? 0, patternCost ? 'patterns' : 'selection-detection', startedAt) : null;
+    const model = args.generator === 'model' ? await modelGenerator(detection?.needed ?? patternCost?.needed ?? 0, patternCost ? 'patterns' : thirdScores ? 'third' : 'selection-detection', startedAt) : null;
     CALLS_MADE = model?.callsMade ?? null;
     const spent = { microUsd: 0, calls: 0 };
     // A model run's budget is a monthly ceiling: its calls are held to the month the run started in.
@@ -692,7 +729,7 @@ async function main(): Promise<void> {
             continuity = await runContinuityEvaluation(model?.continuityChecker ?? null, model?.continuityCheckerId ?? null, file);
         }
         const selectionDetection = args.selectionDetection
-            ? await runSelectionDetection(model ? checkerWithinRunMonth(model.continuityChecker, new Date()) : null, model?.continuityCheckerId ?? null, args.selectionDetection, path.join(path.resolve(args.out ?? 'evals-out'), 'selection-detection', 'evaluation-record.json'))
+            ? await runSelectionDetection(model ? checkerWithinRunMonth(model.continuityChecker, new Date()) : null, model?.continuityCheckerId ?? null, args.selectionDetection, path.join(path.resolve(args.out ?? 'evals-out'), 'selection-detection', 'evaluation-record.json'), thirdScores)
             : null;
         const bookLevel = args.bookLevel ? await runBookLevelEvaluations(model, args.out ? path.resolve(args.out) : null) : null;
         let questionOrder = null;
@@ -707,7 +744,7 @@ async function main(): Promise<void> {
                   startedAt: startedAt.getTime(),
               })
             : null;
-        for (const line of summaryLines(results, coverage, model ? spent : null, reconcile)) out(line);
+        for (const line of summaryLines(results, coverage, model ? reportedSpend(spent, selectionDetection) : null, reconcile)) out(line);
         if (patterns) {
             out(`Story pattern reading: ${patterns.dissect.passed ? 'passed' : 'NOT passed'} (${patterns.dissect.detail}).`);
             out(`Story pattern abstraction: ${patterns.abstract.passed ? 'passed' : 'NOT passed'} (${patterns.abstract.detail}).`);
@@ -718,7 +755,7 @@ async function main(): Promise<void> {
         if (proseJudge) out(`Prose judge (${proseJudge.basis}): ${proseJudge.judged} judged, ${proseJudge.notJudged} not judged, ${proseJudge.disagreements.length} disagreements with the rubric (a report, never a gate).`);
         for (const b of bookLevel ?? []) out(`${b.name}: ${b.passed ? 'passed' : 'NOT passed'} (${b.detail}).`);
         if (questionOrder) out(`Question order: ${questionOrder.passed ? 'passed' : 'NOT passed'} (${questionOrder.detail}).`);
-        if (selectionDetection) out(`Selection detection (a report, never a gate): ${selectionDetection}.`);
+        if (selectionDetection) out(`Selection detection (a report, never a gate): ${selectionDetection.detail}.`);
         if (continuity) out(`Continuity: ${continuity.passed ? 'passed' : 'NOT passed'} (${continuity.detail}).`);
         if (materials) out(`Materials: ${materials.passed ? 'passed' : 'NOT passed'} (${materials.detail}).`);
         if (draftRead) out(`Draft read: ${draftRead.passed ? 'passed' : 'NOT passed'} (${draftRead.detail}).`);

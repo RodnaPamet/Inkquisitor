@@ -73,11 +73,11 @@ npm run packs:evaluate -- --no-packs --rephrase    # "Ask me this differently"'s
 npm run packs:evaluate -- --no-packs --sources     # source fact extraction's set (4.0): its structural record beside it
 npm run packs:evaluate -- --no-packs --bible-facts # bible fact extraction's set (4.1): five synthetic bibles, its structural record beside it
 npm run packs:evaluate -- --no-packs --continuity  # the nightly deep continuity check's set (4.2): its structural record beside it
-npm run packs:evaluate -- --no-packs --selection-detection=CLEAN60   # the reasoning roadmap's detection report on one sample (FRESH when none is named), its calls and cost printed first; no model without `--generator model`; a report, never a gate (docs/reasoning/ROADMAP.md)
-npm run continuity:labels -- check   # the pairs two readers label, and the fiction editor's sheet (docs/reasoning/labelling/): make | check | score --a --b [--settled] [--out] | kinds --sheet; no model
-npm run continuity:selection     # the deep check's selection benchmark: every arm, paired intervals, nights, planning work (-- --holdout --fresh: the used holdouts too; --fresh --scores <file>: the semantic arm on it); no model, writes nothing
+npm run packs:evaluate -- --no-packs --selection-detection=CLEAN60   # the reasoning roadmap's detection report on one sample (FRESH when none is named; THIRD needs its committed similarities), its calls and cost printed first; no model without `--generator model`; a report, never a gate (docs/reasoning/ROADMAP.md)
+npm run continuity:labels -- check   # the pairs two readers label, and the fiction editor's sheet (docs/reasoning/labelling/): make | check | score --a --b [--settled] [--out] | kinds --sheet | third-make --record --out | third-apply --record --sheet (the third holdout's flagged pairs, labelled without their arm); no model
+npm run continuity:selection     # the deep check's selection benchmark: every arm, paired intervals, nights, planning work (-- --holdout --fresh: the used holdouts too; --fresh --scores <file>: the semantic arm on it; --third --scores <file>: the third holdout, once, with its pre-check); no model, writes nothing
 npm run continuity:report -- --all   # the nightly check's pilot report: by book (an ordinal), pass and size, the nights, cost, decisions, dismissals and cuts; counts only, read-only (-- --workspace <id>; --json; docs/reasoning/ROADMAP.md)
-npm run continuity:embeddings    # the semantic arm's similarities, made or checked (-- --check) against a TEI, for the first set or (--fresh) the fresh one; benchmark only (docs/reasoning/ROADMAP.md)
+npm run continuity:embeddings    # the semantic arm's similarities, made or checked (-- --check) against a TEI, for the first set, (--fresh) the fresh one or (--third) the third; benchmark only (docs/reasoning/ROADMAP.md)
 npm run packs:evaluate -- --no-packs --book-level  # the stress test's, the gap ranking's and the rounds summary's sets (4.3): their structural records
 npm run packs:evaluate -- --no-packs --question-order  # the interview tie-break's set (4.4): its structural record beside it
 npm run packs:evaluate -- --no-packs --draft-read  # the nightly draft reading's set (5.3): its structural record beside it
@@ -3108,9 +3108,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   unread. A CHANGE TO THE SELECTOR is measured with `npm run
   continuity:selection` (its many-new-facts rows too) and judged on a holdout no
   arm has seen: both frozen sets are used (the first three times,
-  `fresh-cases.ts` once), so make another, commit its digest first and run every
-  arm once. A run over the CLEAN60 sample is judged by `clean-false-alarms.ts` as it stood before the run, and one over
-  FRESH by "How the FRESH run will be read" in `docs/reasoning/ROADMAP.md`: a change to either after its run is a new question. A frozen set is never edited (its digest is pinned); what its arms
+  `fresh-cases.ts` once). A third (`third-cases.ts`) is frozen with its rule (`third-rule.ts`) for one test of the semantic arm:
+  run no arm on it, and look at none, before its similarities are committed. For anything else make another, commit its digest first and run every
+  arm once. A run over the CLEAN60 sample is judged by `clean-false-alarms.ts` as it stood before the run, one over THIRD by `third-rule.ts`, and one over
+  FRESH by "How the FRESH run will be read" in `docs/reasoning/ROADMAP.md`: a change to any of them after its run is a new question. A frozen set is never edited (its digest is pinned); what its arms
   scored is in `docs/reasoning/ROADMAP.md`. The evaluation modules are never
   imported by the check.
   A pass covers facts stamped up to `CONTINUITY_PASS_SETTLE_MS` (15 min) before

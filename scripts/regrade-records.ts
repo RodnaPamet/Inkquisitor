@@ -89,6 +89,7 @@ import { checkPackMountable } from '../src/lib/interview/pack-mount';
 import { packRecordModeOf, type PackRecordMode } from '../src/lib/interview/pack-records-config';
 import { editionVariables } from '../src/lib/edition';
 import { checkDetectionRecord, DetectionRecordSchema, gradeDetection } from '../src/lib/continuity/evals/selection/detection';
+import { readThirdScores } from '../src/lib/continuity/evals/selection/third-scores';
 import { GATE_REPORTS } from '../src/lib/evals/record-gate-reports';
 import { GROUNDING_RULES_VERSION } from '../src/lib/interview/grounding-version';
 
@@ -491,7 +492,7 @@ function gradeDetectionFixtures(): void {
         const raw = readJson(path.join(REPO, file));
         const parsed = DetectionRecordSchema.safeParse(raw);
         if (!parsed.success) continue;
-        const check = checkDetectionRecord(raw);
+        const check = checkDetectionRecord(raw, readThirdScores(REPO));
         // When the check refuses (the continuity prompt moved since the run), its answers are still graded over the first sample, as the unit tests do.
         const arms = check.ok ? check.arms : gradeDetection(parsed.data.answers);
         const grades: Graded[] = arms.map((a) => ({ caseId: a.arm, passed: a.failed === 0, adversarial: false }));

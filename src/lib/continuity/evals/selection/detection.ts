@@ -21,12 +21,15 @@
  * same call it is asked ONCE and both record that answer, so a difference between the arms is never the model's own
  * variation on one input. (Run 50140881012 predates both rules: its empty answers cannot be told from failures.)
  *
- *
- * THREE SAMPLES, told apart by the digest a record names. FIRST is of the first holdout, which selection had already used
+ * FOUR SAMPLES, told apart by the digest a record names. FIRST is of the first holdout, which selection had already used
  * (I1): run 50140881012 answered it. FRESH is of the fresh holdout (`fresh-cases.ts`), picked by the same fixed rule,
- * with the nine cases whose pair only LOOKS contradictory (`supplementary-cases.ts`): no run has answered it.
+ * with the nine cases whose pair only LOOKS contradictory (`supplementary-cases.ts`): run 53020838526 answered it.
  * CLEAN60 is sixty cases that expect nothing, for one question: does TYPED raise more false flags than NEWEST_FIRST
  * (`clean-false-alarms.ts`, where the statistic and the verdict are fixed)?
+ * THIRD is of the third holdout (`third-cases.ts`), and compares another pair of arms: TYPED with SEMANTIC. Its rule is in
+ * `third-rule.ts`. What SEMANTIC sends depends on similarities that are committed apart, so a THIRD record names their
+ * digest too, and nothing here plans, asks or replays that arm without them (`armPairFor`): a case with no usable score
+ * throws, where the benchmark's own arm would quietly select as TYPED does.
  *
  * WHAT IT COST AND WHEN IT SAID NOTHING are recorded with each answer since 2026-12-24: tokens, price, and the calls
  * answered with no contradiction at all (`abstained`). A record made before that reads as "not recorded", never as zero.
@@ -47,12 +50,24 @@ import { splitCases, type PositiveKind, type SelectionCase, type SelectionFact }
 import { freshCases, moreCleanCases } from './fresh-cases';
 import { pairedComparison, pairText, type PairedComparison } from './paired';
 import { replayPass } from './pipeline';
+import { assertScoresCurrent, assertScoresUsable, semanticSelector, type SemanticScores } from './semantic';
 import { supplementaryCases } from './supplementary-cases';
+import { thirdPaidSample } from './third-cases';
 
 export const DETECTION_RECORD_FORMAT = 'inkquisitor-selection-detection/1';
 export const REFERENCE_DETECTION_CHECKER_ID = 'reference-selection-detection.1';
-export type DetectionArm = 'NEWEST_FIRST' | 'TYPED';
-export const DETECTION_ARMS: readonly DetectionArm[] = ['NEWEST_FIRST', 'TYPED'];
+export type DetectionArm = 'NEWEST_FIRST' | 'TYPED' | 'SEMANTIC';
+/** The arms every sample but THIRD compares. */
+export type ShippedArm = Exclude<DetectionArm, 'SEMANTIC'>;
+export const DETECTION_ARMS: readonly [ShippedArm, ShippedArm] = ['NEWEST_FIRST', 'TYPED'];
+
+/** The two arms of a comparison, the one in question second, and the similarities when that is SEMANTIC. */
+export interface ArmPair {
+    readonly arms: readonly [DetectionArm, DetectionArm];
+    readonly scores: SemanticScores | null;
+}
+export const SHIPPED_PAIR: ArmPair = { arms: DETECTION_ARMS, scores: null };
+export const semanticPair = (scores: SemanticScores): ArmPair & { readonly scores: SemanticScores } => ({ arms: ['TYPED', 'SEMANTIC'], scores });
 export const POSITIVES_PER_KIND = 5;
 export const IN_WINDOW_CASES = 10;
 export const CLEAN_CASES = 5;
@@ -82,8 +97,23 @@ export function cleanDetectionSample(): SelectionCase[] {
     return [...freshCases().filter((c) => c.family === 'CLEAN'), ...moreCleanCases()];
 }
 
-export type DetectionSampleName = 'FIRST' | 'FRESH' | 'CLEAN60';
-export const DETECTION_SAMPLES: Readonly<Record<DetectionSampleName, () => SelectionCase[]>> = { FIRST: detectionSample, FRESH: freshDetectionSample, CLEAN60: cleanDetectionSample };
+export type DetectionSampleName = 'FIRST' | 'FRESH' | 'CLEAN60' | 'THIRD';
+export const DETECTION_SAMPLES: Readonly<Record<DetectionSampleName, () => SelectionCase[]>> = { FIRST: detectionSample, FRESH: freshDetectionSample, CLEAN60: cleanDetectionSample, THIRD: () => thirdPaidSample() };
+
+/** The arms a sample compares. THIRD without similarities, or with ones made for other cases, throws: nothing may be asked. */
+export function armPairFor(name: DetectionSampleName, scores: SemanticScores | null): ArmPair {
+    if (name !== 'THIRD') return SHIPPED_PAIR;
+    if (!scores) throw new Error('SEMANTIC_SCORES_MISSING: the THIRD sample compares the semantic arm, and its similarities are not there');
+    const sample = DETECTION_SAMPLES.THIRD();
+    assertScoresCurrent(scores, sample, 'THIRD');
+    for (const c of sample) assertScoresUsable(c, scores);
+    return semanticPair(scores);
+}
+
+/** The digest a record names its similarities by. */
+export function scoresDigest(scores: SemanticScores): string {
+    return `sha256:${createHash('sha256').update(JSON.stringify(scores)).digest('hex')}`;
+}
 
 function sampleOf(cases: readonly SelectionCase[]): SelectionCase[] {
     const holdout = [...cases].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -98,30 +128,43 @@ export function detectionSampleDigest(sample: readonly SelectionCase[] = detecti
 }
 
 /** The call that shows the case's newest target fact (its trigger), under the arm. Null: no call showed it. */
-export function targetCall(c: SelectionCase, arm: DetectionArm): SelectionFact[] | null {
-    const made = targetCalls.get(c) ?? new Map<DetectionArm, SelectionFact[] | null>();
-    targetCalls.set(c, made);
-    if (!made.has(arm)) made.set(arm, planTargetCall(c, arm));
+export function targetCall(c: SelectionCase, arm: DetectionArm, scores: SemanticScores | null = null): SelectionFact[] | null {
+    const by = arm === 'SEMANTIC' ? (scores ?? NO_SCORES) : NO_SCORES;
+    const calls = targetCalls.get(by) ?? new WeakMap<SelectionCase, Map<DetectionArm, SelectionFact[] | null>>();
+    targetCalls.set(by, calls);
+    const made = calls.get(c) ?? new Map<DetectionArm, SelectionFact[] | null>();
+    calls.set(c, made);
+    if (!made.has(arm)) made.set(arm, planTargetCall(c, arm, scores));
     return made.get(arm)!;
 }
 
-/** A case's call is asked for by the run, the grader, the spend and the pairing: planned once. */
-const targetCalls = new WeakMap<SelectionCase, Map<DetectionArm, SelectionFact[] | null>>();
+/** A case's call is asked for by the run, the grader, the spend and the pairing: planned once, SEMANTIC's once a fixture. */
+const NO_SCORES = {};
+const targetCalls = new WeakMap<object, WeakMap<SelectionCase, Map<DetectionArm, SelectionFact[] | null>>>();
 
 /** Every different call a run over the sample makes: a case whose arms send the same one is asked once. */
-export function detectionCalls(sample: readonly SelectionCase[]): SelectionFact[][] {
+export function detectionCalls(sample: readonly SelectionCase[], pair: ArmPair = SHIPPED_PAIR): SelectionFact[][] {
     return sample.flatMap((c) => {
         const byFacts = new Map<string, SelectionFact[]>();
-        for (const arm of DETECTION_ARMS) {
-            const call = targetCall(c, arm);
+        for (const arm of pair.arms) {
+            const call = targetCall(c, arm, pair.scores);
             if (call) byFacts.set(call.map((f) => f.id).join(' '), call);
         }
         return [...byFacts.values()];
     });
 }
 
-function planTargetCall(c: SelectionCase, arm: DetectionArm): SelectionFact[] | null {
-    const sel = ARM_SELECTORS[arm];
+function selectorOf(arm: DetectionArm, c: SelectionCase, scores: SemanticScores | null) {
+    if (arm !== 'SEMANTIC') return ARM_SELECTORS[arm];
+    if (!scores) throw new Error('SEMANTIC_SCORES_MISSING: no similarities to select by');
+    assertScoresUsable(c, scores);
+    return (x: SelectionCase) => semanticSelector(x, scores);
+}
+
+function planTargetCall(c: SelectionCase, arm: DetectionArm, scores: SemanticScores | null): SelectionFact[] | null {
+    // The third holdout is unseen until its similarities are there: not even the arms that need none are planned on it.
+    if (c.split === 'third' && !scores) throw new Error('SEMANTIC_SCORES_MISSING: no arm is run on the third holdout without its similarities');
+    const sel = selectorOf(arm, c, scores);
     const replay = replayPass(c, sel ? { selectOversized: sel } : {});
     const target = c.facts.filter((f) => f.subjectId === c.target);
     const trigger = target.reduce((a, b) => (b.arrivedAt > a.arrivedAt ? b : a));
@@ -139,7 +182,8 @@ const SHA256 = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 export const DetectionRecordSchema = z
     .object({
         format: z.literal(DETECTION_RECORD_FORMAT),
-        sample: z.object({ hash: SHA256 }).strict(),
+        /** `scores`: the similarities a THIRD run selected by. No other sample has any. */
+        sample: z.object({ hash: SHA256, scores: SHA256.optional() }).strict(),
         promptVersion: z.string().min(1).max(200),
         promptHash: SHA256,
         generator: z.object({ kind: z.enum(['structural', 'model']), id: z.string().min(1).max(128) }).strict(),
@@ -149,13 +193,15 @@ export const DetectionRecordSchema = z
                 z
                     .object({
                         caseId: z.string().min(1).max(80),
-                        arm: z.enum(['NEWEST_FIRST', 'TYPED']),
+                        arm: z.enum(['NEWEST_FIRST', 'TYPED', 'SEMANTIC']),
                         output: z.unknown(),
                         /** The error code of a call that gave no answer (its `output` is null). Absent: the model answered. */
                         failure: z.string().min(1).max(80).optional(),
                         /** What the call used and cost, a failed one's too. Absent: the run did not keep it. */
                         tokensUsed: z.number().int().min(0).optional(),
                         costMicroUsd: z.number().min(0).optional(),
+                        /** Asked twice (a THIRD run asks a call with no answer once more). Its tokens and cost are both askings'. */
+                        askedAgain: z.literal(true).optional(),
                     })
                     .strict(),
             )
@@ -176,14 +222,17 @@ const RUN_ENDING: ReadonlySet<ExtractFailure> = new Set<ExtractFailure>(['KILL_S
 
 type RawAnswer = Omit<DetectionRecord['answers'][number], 'caseId' | 'arm'>;
 
-/** `progress` is told the answers so far after every case, so a run that is cut short keeps what it paid for. */
-export async function detectionAnswers(checker: FactExtractor | 'reference', sample: readonly SelectionCase[] = detectionSample(), progress?: (soFar: DetectionRecord['answers']) => void): Promise<DetectionRecord['answers']> {
+/**
+ * `progress` is told the answers so far after every case, so a run that is cut short keeps what it paid for. `askAgain`: when every
+ * case was asked, each call with no answer is asked once more, whichever arm's it is (`third-rule.ts`; no other sample's rule says so).
+ */
+export async function detectionAnswers(checker: FactExtractor | 'reference', sample: readonly SelectionCase[] = detectionSample(), progress?: (soFar: DetectionRecord['answers']) => void, pair: ArmPair = SHIPPED_PAIR, askAgain = false): Promise<DetectionRecord['answers']> {
     const answers: DetectionRecord['answers'] = [];
     let ended = false;
     for (const c of sample) {
         const asked = new Map<string, RawAnswer>();
-        for (const arm of DETECTION_ARMS) {
-            const shown = targetCall(c, arm);
+        for (const arm of pair.arms) {
+            const shown = targetCall(c, arm, pair.scores);
             if (!shown) {
                 answers.push({ caseId: c.id, arm, output: null });
                 continue;
@@ -203,6 +252,31 @@ export async function detectionAnswers(checker: FactExtractor | 'reference', sam
         }
         progress?.(answers);
         if (ended) break;
+    }
+    if (checker === 'reference' || !askAgain) return answers;
+    const callOf = new Map(sample.flatMap((c) => pair.arms.map((arm) => [`${c.id} ${arm}`, targetCall(c, arm, pair.scores) ?? []] as const)));
+    const sent = (a: { caseId: string; arm: DetectionArm }) => callOf.get(`${a.caseId} ${a.arm}`)!.map((f) => f.id).join(' ');
+    for (const first of answers.filter((a) => a.failure !== undefined)) {
+        if (ended) break;
+        // The same call sent for both arms was asked once, and is once more.
+        const same = answers.filter((a) => a.failure !== undefined && !a.askedAgain && a.caseId === first.caseId && sent(a) === sent(first));
+        if (same.length === 0) continue;
+        const r = await checker.extract({ data: callBlocks(callOf.get(`${first.caseId} ${first.arm}`)!), bookId: null });
+        // Refused unsent (the budget, the month): the first asking stands.
+        if (!r.ok && RUN_ENDING.has(r.failure)) {
+            ended = true;
+            break;
+        }
+        for (const a of same) {
+            a.tokensUsed = (a.tokensUsed ?? 0) + r.tokensUsed;
+            a.costMicroUsd = (a.costMicroUsd ?? 0) + r.costMicroUsd;
+            a.askedAgain = true;
+            if (r.ok) {
+                a.output = r.output;
+                delete a.failure;
+            } else a.failure = r.errorCode;
+        }
+        progress?.(answers);
     }
     return answers;
 }
@@ -265,15 +339,15 @@ export interface DetectionSpend {
 
 function spendOf(answers: ReadonlyArray<DetectionRecord['answers'][number]>): DetectionSpend | null {
     if (answers.length === 0 || answers.some((a) => a.tokensUsed === undefined || a.costMicroUsd === undefined)) return null;
-    return { calls: answers.length, tokensUsed: answers.reduce((n, a) => n + a.tokensUsed!, 0), costMicroUsd: answers.reduce((n, a) => n + a.costMicroUsd!, 0) };
+    return { calls: answers.reduce((n, a) => n + (a.askedAgain ? 2 : 1), 0), tokensUsed: answers.reduce((n, a) => n + a.tokensUsed!, 0), costMicroUsd: answers.reduce((n, a) => n + a.costMicroUsd!, 0) };
 }
 
 /** What the whole run used and cost: a call both arms share was made once, so it is counted once. */
-export function detectionSpend(answers: DetectionRecord['answers'], sample: readonly SelectionCase[] = detectionSample()): DetectionSpend | null {
+export function detectionSpend(answers: DetectionRecord['answers'], sample: readonly SelectionCase[] = detectionSample(), pair: ArmPair = SHIPPED_PAIR): DetectionSpend | null {
     const made = sample.flatMap((c) => {
         const calls = new Set<string>();
-        return DETECTION_ARMS.flatMap((arm) => {
-            const call = targetCall(c, arm)?.map((f) => f.id).join(' ');
+        return pair.arms.flatMap((arm) => {
+            const call = targetCall(c, arm, pair.scores)?.map((f) => f.id).join(' ');
             const a = answers.find((x) => x.caseId === c.id && x.arm === arm);
             if (!call || !a || calls.has(call)) return [];
             calls.add(call);
@@ -292,8 +366,8 @@ export function plantedFactIds(c: SelectionCase): ReadonlySet<string> {
     return new Set([...c.expect.flatMap((e) => [e.a, e.b]), ...(c.explained ?? []).flatMap((e) => [e.a, e.b, e.by])]);
 }
 
-export function gradeDetection(answers: DetectionRecord['answers'], sample: readonly SelectionCase[] = detectionSample()): ArmDetection[] {
-    return DETECTION_ARMS.map((arm) => {
+export function gradeDetection(answers: DetectionRecord['answers'], sample: readonly SelectionCase[] = detectionSample(), pair: ArmPair = SHIPPED_PAIR): ArmDetection[] {
+    return pair.arms.map((arm) => {
         let calls = 0;
         const failures: Record<string, number> = {};
         const none = () => ({ shown: 0, detected: 0 });
@@ -312,7 +386,7 @@ export function gradeDetection(answers: DetectionRecord['answers'], sample: read
         const paid: DetectionRecord['answers'] = [];
         for (const c of sample) {
             expected += c.expect.length;
-            const shown = targetCall(c, arm);
+            const shown = targetCall(c, arm, pair.scores);
             if (!shown) continue;
             const answer = answerOf(answers, c.id, arm);
             const raw = answers.find((x) => x.caseId === c.id && x.arm === arm);
@@ -358,19 +432,19 @@ export function gradeDetection(answers: DetectionRecord['answers'], sample: read
 }
 
 /**
- * TYPED against NEWEST_FIRST, case by case, over the cases both answered: the expected pairs detected (a pair an arm
+ * The pair's second arm against its first (TYPED against NEWEST_FIRST, SEMANTIC against TYPED), case by case, over the cases both answered: the expected pairs detected (a pair an arm
  * never showed is not detected), and the unexpected pairs proposed, as a mean a case. The interval holds the choice of
  * cases, not the model's own variation from run to run (`paired.ts`).
  */
-export function pairedDetection(answers: DetectionRecord['answers'], sample: readonly SelectionCase[] = detectionSample(), cluster: 'byBook' | 'byText' = 'byBook'): { detected: PairedComparison; unexpected: PairedComparison } {
-    const arms = gradeDetection(answers, sample);
+export function pairedDetection(answers: DetectionRecord['answers'], sample: readonly SelectionCase[] = detectionSample(), cluster: 'byBook' | 'byText' = 'byBook', pair: ArmPair = SHIPPED_PAIR): { detected: PairedComparison; unexpected: PairedComparison } {
+    const arms = gradeDetection(answers, sample, pair);
     const of = (arm: DetectionArm) => new Map(arms.find((a) => a.arm === arm)!.perCase.map((p) => [p.id, p] as const));
-    const [typed, newest] = [of('TYPED'), of('NEWEST_FIRST')];
-    const both = sample.filter((c) => typed.has(c.id) && newest.has(c.id));
+    const [second, first] = [of(pair.arms[1]), of(pair.arms[0])];
+    const both = sample.filter((c) => second.has(c.id) && first.has(c.id));
     const name = (c: SelectionCase) => (cluster === 'byText' ? pairText(c) : c.id);
     return {
-        detected: pairedComparison(both.map((c) => ({ cluster: name(c), a: typed.get(c.id)!.detected, b: newest.get(c.id)!.detected, of: c.expect.length }))),
-        unexpected: pairedComparison(both.map((c) => ({ cluster: name(c), a: typed.get(c.id)!.unexpected, b: newest.get(c.id)!.unexpected, of: 1 }))),
+        detected: pairedComparison(both.map((c) => ({ cluster: name(c), a: second.get(c.id)!.detected, b: first.get(c.id)!.detected, of: c.expect.length }))),
+        unexpected: pairedComparison(both.map((c) => ({ cluster: name(c), a: second.get(c.id)!.unexpected, b: first.get(c.id)!.unexpected, of: 1 }))),
     };
 }
 
@@ -382,16 +456,17 @@ export type DetectedOutcome = 'MORE' | 'FEWER' | 'NOT_SETTLED';
  * calls that got no answer is settled only if the outcome stands with every case not answered in both arms counted
  * against TYPED (found by NEWEST_FIRST, missed by TYPED), and every IN_WINDOW case was answered in both: a run that is
  * cut short has asked the POSITIVE cases, where TYPED leads, and not yet the recent ones, where it can only lose.
+ * Another pair of arms is read the same way, its second arm in TYPED's place (`third-report.ts`).
  */
-export function detectedOutcome(answers: DetectionRecord['answers'], sample: readonly SelectionCase[]): { outcome: DetectedOutcome; missing: number; recentMissing: number; asRead: PairedComparison; atWorst: PairedComparison } {
-    const arms = gradeDetection(answers, sample);
+export function detectedOutcome(answers: DetectionRecord['answers'], sample: readonly SelectionCase[], pair: ArmPair = SHIPPED_PAIR, cluster: 'byBook' | 'byText' = 'byBook'): { outcome: DetectedOutcome; missing: number; recentMissing: number; asRead: PairedComparison; atWorst: PairedComparison } {
+    const arms = gradeDetection(answers, sample, pair);
     const of = (arm: DetectionArm) => new Map(arms.find((a) => a.arm === arm)!.perCase.map((p) => [p.id, p.detected] as const));
-    const [typed, newest] = [of('TYPED'), of('NEWEST_FIRST')];
+    const [second, first] = [of(pair.arms[1]), of(pair.arms[0])];
     const expecting = sample.filter((c) => c.expect.length > 0);
-    const missing = expecting.filter((c) => !typed.has(c.id) || !newest.has(c.id));
+    const missing = expecting.filter((c) => !second.has(c.id) || !first.has(c.id));
     const lost = new Set(missing.map((c) => c.id));
-    const asRead = pairedDetection(answers, sample).detected;
-    const atWorst = pairedComparison(expecting.map((c) => ({ cluster: c.id, a: lost.has(c.id) ? 0 : typed.get(c.id)!, b: lost.has(c.id) ? c.expect.length : newest.get(c.id)!, of: c.expect.length })));
+    const asRead = pairedDetection(answers, sample, cluster, pair).detected;
+    const atWorst = pairedComparison(expecting.map((c) => ({ cluster: cluster === 'byText' ? pairText(c) : c.id, a: lost.has(c.id) ? 0 : second.get(c.id)!, b: lost.has(c.id) ? c.expect.length : first.get(c.id)!, of: c.expect.length })));
     const recentMissing = missing.filter((c) => c.family === 'IN_WINDOW').length;
     const read = (x: PairedComparison): DetectedOutcome => (x.interval === null ? 'NOT_SETTLED' : x.interval[0] > 0 ? 'MORE' : x.interval[1] < 0 ? 'FEWER' : 'NOT_SETTLED');
     return { outcome: recentMissing === 0 && read(asRead) === read(atWorst) ? read(asRead) : 'NOT_SETTLED', missing: missing.length, recentMissing, asRead, atWorst };
@@ -399,29 +474,34 @@ export function detectedOutcome(answers: DetectionRecord['answers'], sample: rea
 
 export type DetectionRecordCheck =
     | { ok: true; sample: DetectionSampleName; arms: ArmDetection[] }
-    | { ok: false; reason: 'MALFORMED' | 'SAMPLE_CHANGED' | 'PROMPT_CHANGED'; detail: string };
+    | { ok: false; reason: 'MALFORMED' | 'SAMPLE_CHANGED' | 'PROMPT_CHANGED' | 'SCORES_CHANGED'; detail: string };
 
-export function checkDetectionRecord(raw: unknown): DetectionRecordCheck {
+/** `scores`: the committed similarities, which a THIRD record is replayed with and must name. */
+export function checkDetectionRecord(raw: unknown, scores: SemanticScores | null = null): DetectionRecordCheck {
     const parsed = DetectionRecordSchema.safeParse(raw);
     if (!parsed.success) return { ok: false, reason: 'MALFORMED', detail: parsed.error.issues.map((i) => i.path.join('.')).join(', ') };
     const r = parsed.data;
     const name = (Object.keys(DETECTION_SAMPLES) as DetectionSampleName[]).find((n) => detectionSampleDigest(DETECTION_SAMPLES[n]()) === r.sample.hash);
     if (!name) return { ok: false, reason: 'SAMPLE_CHANGED', detail: 'the sampled cases changed since the record was made' };
     if (r.promptVersion !== CONTINUITY_PROMPT_VERSION || r.promptHash !== detectionPromptHash()) return { ok: false, reason: 'PROMPT_CHANGED', detail: 'the continuity prompt changed since the record was made' };
-    return { ok: true, sample: name, arms: gradeDetection(r.answers, DETECTION_SAMPLES[name]()) };
+    // Null when they are wanted and not there: no record names that.
+    const selectedBy = name === 'THIRD' ? scores && scoresDigest(scores) : undefined;
+    if (r.sample.scores !== selectedBy) return { ok: false, reason: 'SCORES_CHANGED', detail: 'the similarities the run selected by are not the ones at hand' };
+    return { ok: true, sample: name, arms: gradeDetection(r.answers, DETECTION_SAMPLES[name](), armPairFor(name, scores)) };
 }
 
-export async function detectionRecord(checker: FactExtractor | null, checkerId: string | null, name: DetectionSampleName, ranAt: Date = new Date(), save?: (soFar: DetectionRecord) => void): Promise<DetectionRecord> {
+export async function detectionRecord(checker: FactExtractor | null, checkerId: string | null, name: DetectionSampleName, ranAt: Date = new Date(), save?: (soFar: DetectionRecord) => void, scores: SemanticScores | null = null): Promise<DetectionRecord> {
+    const pair = armPairFor(name, scores);
     const sample = DETECTION_SAMPLES[name]();
     const record: DetectionRecord = {
         format: DETECTION_RECORD_FORMAT,
-        sample: { hash: detectionSampleDigest(sample) },
+        sample: { hash: detectionSampleDigest(sample), ...(pair.scores ? { scores: scoresDigest(pair.scores) } : {}) },
         promptVersion: CONTINUITY_PROMPT_VERSION,
         promptHash: detectionPromptHash(),
         generator: checker ? { kind: 'model', id: checkerId ?? 'model' } : { kind: 'structural', id: REFERENCE_DETECTION_CHECKER_ID },
         ranAt: ranAt.toISOString(),
         answers: [],
     };
-    const answers = await detectionAnswers(checker ?? 'reference', sample, save && ((soFar) => save({ ...record, answers: soFar })));
+    const answers = await detectionAnswers(checker ?? 'reference', sample, save && ((soFar) => save({ ...record, answers: soFar })), pair, name === 'THIRD');
     return { ...record, answers };
 }

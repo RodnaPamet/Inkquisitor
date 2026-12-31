@@ -27,22 +27,26 @@
  * WHAT IT CANNOT SAY. A model that never answers anything but "none" passes. This run holds no contradiction to find;
  * whether the check finds one is the other samples' question. And errands are easier to tell apart than a real entry.
  */
-import { DETECTION_ARMS, answerOf, cleanDetectionSample, targetCall, type DetectionArm, type DetectionRecord } from './detection';
+import { answerOf, cleanDetectionSample, SHIPPED_PAIR, targetCall, type ArmPair, type DetectionArm, type DetectionRecord } from './detection';
 import type { SelectionCase, SelectionFact } from './cases';
-import { unexpectedPairs, type PairLabel } from './false-alarms';
+import { unexpectedPairs, type PairLabel, type UnexpectedPair } from './false-alarms';
 import { errandOf, type ErrandKind } from './fresh-cases';
 import { pairedComparison, type PairedComparison } from './paired';
+import { thirdErrandOf } from './third-cases';
 
 /** Fewer compared cases than this (of the 59 that can be) decide nothing. */
 export const CLEAN_MIN_COMPARED = 50;
 
 const either = (a: ErrandKind, b: ErrandKind, x: ErrandKind, y: readonly ErrandKind[]): boolean => (a === x && y.includes(b)) || (b === x && y.includes(a));
 
+/** An errand of either holdout that has them; the two sets share no wording, so no statement is both. */
+const readErrand = (statement: string) => errandOf(statement) ?? thirdErrandOf(statement);
+
 /** The rubric. HAND: a statement that is not an errand, which this sample does not hold. */
 export function labelErrandPair(a: SelectionFact, b: SelectionFact): PairLabel {
     if (a.subjectId !== b.subjectId) return { label: 'COMPATIBLE', rule: 'DIFFERENT_SUBJECTS' };
-    const x = errandOf(a.statement);
-    const y = errandOf(b.statement);
+    const x = readErrand(a.statement);
+    const y = readErrand(b.statement);
     if (!x || !y) return { label: 'HAND', rule: 'NOT_AN_ERRAND' };
     if (x.goods !== null && x.goods === y.goods && x.person === y.person && x.town === y.town) {
         if (either(x.kind, y.kind, 'HOPES_FOR', ['OWNS', 'BOUGHT'])) return { label: 'ARGUABLE', rule: 'HOPES_FOR_WHAT_IT_HAS' };
@@ -56,11 +60,17 @@ export function questionablePairs(call: readonly SelectionFact[]): Array<{ reado
     return call.flatMap((a, i) => call.slice(i + 1).map((b) => ({ a, b, label: labelErrandPair(a, b) }))).filter((p) => p.label.label !== 'COMPATIBLE');
 }
 
-/** How many facts TYPED's call holds that NEWEST_FIRST's does not. Zero: the case cannot tell the arms apart. */
-export function factsApart(c: SelectionCase): number {
-    const newest = new Set(targetCall(c, 'NEWEST_FIRST')?.map((f) => f.id));
-    return targetCall(c, 'TYPED')?.filter((f) => !newest.has(f.id)).length ?? 0;
+/** How many facts the second arm's call holds that the first's does not. Zero: the case cannot tell the arms apart. */
+function factsBetween(c: SelectionCase, pair: ArmPair): number {
+    const first = new Set(targetCall(c, pair.arms[0], pair.scores)?.map((f) => f.id));
+    return targetCall(c, pair.arms[1], pair.scores)?.filter((f) => !first.has(f.id)).length ?? 0;
 }
+
+/** The cases that can tell the two arms apart. */
+export const differingCases = (sample: readonly SelectionCase[], pair: ArmPair): SelectionCase[] => sample.filter((c) => factsBetween(c, pair) > 0);
+
+/** The same for this sample's two arms. */
+export const factsApart = (c: SelectionCase): number => factsBetween(c, SHIPPED_PAIR);
 
 /** The highest share still likely after `found` of `cases` (one-sided 95%, exact): what "none found" does not exclude. */
 export function highestShare(found: number, cases: number): number {
@@ -101,26 +111,31 @@ export interface CleanReport {
     readonly differing: number;
     readonly compared: number;
     readonly arms: readonly CleanArm[];
-    /** TYPED (a) less NEWEST_FIRST (b), clear false alarms a case. */
+    /** The second arm (a) less the first (b), TYPED less NEWEST_FIRST here: clear false alarms a case. */
     readonly clear: PairedComparison;
+    /** What it is made of: each compared case's clear false alarms, the second arm's (a) and the first's (b). */
+    readonly perCase: ReadonlyArray<{ readonly id: string; readonly a: number; readonly b: number }>;
     readonly verdict: CleanVerdict;
 }
 
-export function cleanVerdict(clear: PairedComparison): CleanVerdict {
-    if (clear.cases < CLEAN_MIN_COMPARED || clear.interval === null) return 'INCONCLUSIVE';
+/** `least`: how many cases must be compared; this sample's fifty unless told (`third-rule.ts` keeps the same share of another). */
+export function cleanVerdict(clear: PairedComparison, least: number = CLEAN_MIN_COMPARED): CleanVerdict {
+    if (clear.cases < least || clear.interval === null) return 'INCONCLUSIVE';
     const [low, high] = clear.interval;
     if (low > 0) return 'FAIL';
     return high > 0 ? 'INCONCLUSIVE' : 'PASS';
 }
 
-export function cleanReport(answers: DetectionRecord['answers'], sample: readonly SelectionCase[] = cleanDetectionSample()): CleanReport {
-    const proposed = unexpectedPairs(answers, sample).map((p) => ({ ...p, label: labelErrandPair(p.a, p.b).label }));
-    const count = (arm: DetectionArm, caseId: string) => proposed.filter((p) => p.arm === arm && p.caseId === caseId && p.label === 'COMPATIBLE').length;
+/** `isClear`: what counts as a clear false alarm. Here two errands that can both be true; `third-report.ts` adds what a person labelled. */
+export function cleanReport(answers: DetectionRecord['answers'], sample: readonly SelectionCase[] = cleanDetectionSample(), pair: ArmPair = SHIPPED_PAIR, least: number = CLEAN_MIN_COMPARED, isClear: (p: UnexpectedPair) => boolean = (p) => labelErrandPair(p.a, p.b).label === 'COMPATIBLE'): CleanReport {
+    const proposed = unexpectedPairs(answers, sample, pair).map((p) => ({ ...p, clear: isClear(p), label: labelErrandPair(p.a, p.b).label }));
+    const count = (arm: DetectionArm, caseId: string) => proposed.filter((p) => p.arm === arm && p.caseId === caseId && p.clear).length;
     const answered = (c: SelectionCase, arm: DetectionArm) => 'output' in answerOf(answers, c.id, arm);
-    const differing = sample.filter((c) => factsApart(c) > 0);
-    const compared = differing.filter((c) => DETECTION_ARMS.every((arm) => answered(c, arm)));
-    const clear = pairedComparison(compared.map((c) => ({ cluster: c.id, a: count('TYPED', c.id), b: count('NEWEST_FIRST', c.id), of: 1 })));
-    const arms = DETECTION_ARMS.map((arm): CleanArm => {
+    const differing = differingCases(sample, pair);
+    const compared = differing.filter((c) => pair.arms.every((arm) => answered(c, arm)));
+    const perCase = compared.map((c) => ({ id: c.id, a: count(pair.arms[1], c.id), b: count(pair.arms[0], c.id) }));
+    const clear = pairedComparison(perCase.map(({ id, a, b }) => ({ cluster: id, a, b, of: 1 })));
+    const arms = pair.arms.map((arm): CleanArm => {
         const cases = sample.filter((c) => answered(c, arm));
         const clearCases = cases.filter((c) => count(arm, c.id) > 0).length;
         return {
@@ -130,9 +145,9 @@ export function cleanReport(answers: DetectionRecord['answers'], sample: readonl
             clear: cases.reduce((n, c) => n + count(arm, c.id), 0),
             clearCases,
             highestShare: highestShare(clearCases, cases.length),
-            arguable: proposed.filter((p) => p.arm === arm && p.label !== 'COMPATIBLE').length,
-            arguableHeld: cases.reduce((n, c) => n + questionablePairs(targetCall(c, arm) ?? []).length, 0),
+            arguable: proposed.filter((p) => p.arm === arm && p.label === 'ARGUABLE').length,
+            arguableHeld: cases.reduce((n, c) => n + questionablePairs(targetCall(c, arm, pair.scores) ?? []).filter((p) => p.label.label === 'ARGUABLE').length, 0),
         };
     });
-    return { cases: sample.length, differing: differing.length, compared: compared.length, arms, clear, verdict: cleanVerdict(clear) };
+    return { cases: sample.length, differing: differing.length, compared: compared.length, arms, clear, perCase, verdict: cleanVerdict(clear, least) };
 }

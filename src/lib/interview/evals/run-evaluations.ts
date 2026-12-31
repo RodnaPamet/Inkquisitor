@@ -44,7 +44,8 @@
  *                            also run the reasoning roadmap's selection-detection report: the
  *                            deep check over the call each arm (newest-first, typed selector)
  *                            shows, for the cases of SAMPLE (`DETECTION_SAMPLES`; FRESH when none
- *                            is named, CLEAN60 the false flags on sixty clean cases);
+ *                            is named, CLEAN60 the false flags on sixty clean cases, THIRD the
+ *                            semantic arm against the typed selector, by the rule in third-rule.ts);
  *                            DIR/selection-detection/ under --out, else evals-out/. A report,
  *                            never a gate.
  *   --bible-facts            also run bible fact extraction's set (Phase 4.1):
@@ -99,6 +100,7 @@ import { checkReconcileRecord, evaluateReconcile, type ReconcileRecordKind } fro
 import { checkRephraseRecord, evaluateRephrase, type RephraseRecordKind } from './rephrase-evaluation';
 import { lineCitationProblem } from '@/lib/patterns/line-citations';
 import { writtenAt } from '@/lib/patterns/evals/record-time';
+import { THIRD_BUDGET_USD } from '@/lib/continuity/evals/selection/third-rule';
 import { PATTERN_EVAL_DEADLINE_MINUTES, PATTERN_EVAL_DISPATCH_BUDGET_USD, type PatternEvalCost } from '@/lib/patterns/evals/run-cost';
 import { patternRunStopAt } from '@/lib/patterns/evals/run-month';
 import { checkPatternDissectRecord, modelPatternDissectAnswers, PATTERN_DISSECT_RECORD_FORMAT, structuralPatternDissectRecord, type PatternDissectRecord } from '@/lib/patterns/dissect/evals/evaluation';
@@ -519,11 +521,18 @@ export function patternEvalCostLine(c: PatternEvalCost): string {
     );
 }
 
+/** The model runs that price themselves. `third`: the selection-detection run over the THIRD sample, which has a budget of its own. */
+export type EvalRunKind = 'selection-detection' | 'third' | 'patterns';
+
 /**
  * The refusal of a model run's budget, or null: below what its calls need (each run that prices itself has its own
- * words), or, for the story pattern sets, above what D88 dispatches them with (`PATTERN_EVAL_DISPATCH_BUDGET_USD`).
+ * words), or above what the owner allowed it: the story pattern sets (D88, `PATTERN_EVAL_DISPATCH_BUDGET_USD`) and the
+ * THIRD sample (31 December 2026, `THIRD_BUDGET_USD`).
  */
-export function modelRunBudgetRefusal(budgetUsd: number, neededMicroUsd: number, run: 'selection-detection' | 'patterns'): string | null {
+export function modelRunBudgetRefusal(budgetUsd: number, neededMicroUsd: number, run: EvalRunKind): string | null {
+    if (run === 'third' && budgetUsd > THIRD_BUDGET_USD) {
+        return `a budget of $${budgetUsd} is more than the owner allowed the run over the third holdout: at most $${THIRD_BUDGET_USD}. Nothing was sent`;
+    }
     if (run === 'patterns' && budgetUsd > PATTERN_EVAL_DISPATCH_BUDGET_USD) {
         return `a budget of $${budgetUsd} is more than the story pattern sets are dispatched with (D88: at most $${PATTERN_EVAL_DISPATCH_BUDGET_USD}, Phase 8's $100 being planned on it). Nothing was sent`;
     }
@@ -774,6 +783,18 @@ export function caseFailureReason(g: CaseGrade): string {
 /** A passing case's caught behaviours, as codes (see `PackRunResult.caughtSlips`). */
 export function caughtSlipLine(g: CaseGrade): string {
     return `${g.caseId}: caught ${g.attempted.join(', ')}${g.roundDetail ? ` [${g.roundDetail}]` : ''}`;
+}
+
+/**
+ * What the summary says a model run called and spent. `metered` counts the interview generators' and the reconcile step's calls
+ * alone, so beside a selection-detection sample, which runs on its own, it read "Model calls: 0; spent: $0.0000." over a
+ * run that had been paid for. The record's own spend is added to what was metered beside it. When the record kept none, what was
+ * metered stands, and there is no line when that is nothing.
+ */
+export function reportedSpend(metered: { microUsd: number; calls: number }, detection: { readonly spend: { readonly calls: number; readonly costMicroUsd: number } | null } | null): { microUsd: number; calls: number } | null {
+    if (detection === null) return metered;
+    if (detection.spend === null) return metered.calls > 0 ? metered : null;
+    return { microUsd: metered.microUsd + detection.spend.costMicroUsd, calls: metered.calls + detection.spend.calls };
 }
 
 /** The run's summary as Markdown lines (the log and the step summary): names, counts and codes, never text. */

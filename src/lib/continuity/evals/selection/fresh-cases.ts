@@ -38,11 +38,11 @@ import type { FactPredicate } from '@/lib/sources/vocabulary';
 import { mulberry32, type PositiveKind, type Rng, type SelectionCase, type SelectionFact } from './cases';
 
 type Side = readonly [FactPredicate, string];
-interface PairText {
+export interface PairText {
     /** Statements without their subject's name. */
     readonly old: Side;
     readonly now: Side;
-    /** The beats an ordered pair names (positions in `BEATS`). */
+    /** The beats an ordered pair names (positions in its world's `beats`). */
     readonly beats?: readonly [number, number];
 }
 
@@ -127,16 +127,31 @@ export const FRESH_PAIRS: Readonly<Record<PositiveKind, readonly PairText[]>> = 
 const KINDS = Object.keys(FRESH_PAIRS) as PositiveKind[];
 
 export const FRESH_NAMES: readonly string[] = ['Aurelio', 'Bettany', 'Casimir', 'Dorothea', 'Emrys', 'Fabienne', 'Gideon', 'Henrike', 'Ignatius', 'Jocasta', 'Kasimira', 'Leopold', 'Marguerite', 'Nikolai', 'Ottoline', 'Percival'];
-const PEOPLE = ['cooper', 'chandler', 'glazier', 'midwife', 'thatcher', 'falconer', 'apothecary', 'scribe', 'weaver', 'beekeeper', 'mason', 'tinker', 'cartographer', 'gardener', 'cobbler', 'jeweller', 'stationer', 'fishmonger', 'locksmith', 'upholsterer', 'printer', 'saddler', 'barber', 'pewterer'];
-const TOWNS = ['Dunmere', 'Oskarby', 'Thistledown', 'Penhallow', 'Redwick', 'Eastmoor', 'Calderby', 'Wexcombe', 'Nettlefield', 'Highgarth', 'Lornebay', 'Quillham', 'Foxley', 'Stavering', 'Umberton', 'Vexford', 'Winterbourne', 'Yarrowby', 'Zelford', 'Ambleton', 'Brackenridge', 'Coldharbour', 'Droverton', 'Elmstead'];
+const PEOPLE: readonly string[] = ['cooper', 'chandler', 'glazier', 'midwife', 'thatcher', 'falconer', 'apothecary', 'scribe', 'weaver', 'beekeeper', 'mason', 'tinker', 'cartographer', 'gardener', 'cobbler', 'jeweller', 'stationer', 'fishmonger', 'locksmith', 'upholsterer', 'printer', 'saddler', 'barber', 'pewterer'];
+const TOWNS: readonly string[] = ['Dunmere', 'Oskarby', 'Thistledown', 'Penhallow', 'Redwick', 'Eastmoor', 'Calderby', 'Wexcombe', 'Nettlefield', 'Highgarth', 'Lornebay', 'Quillham', 'Foxley', 'Stavering', 'Umberton', 'Vexford', 'Winterbourne', 'Yarrowby', 'Zelford', 'Ambleton', 'Brackenridge', 'Coldharbour', 'Droverton', 'Elmstead'];
 /** Goods the errands are about. Some are the pairs' own things (a flute, a violin), as a real entry's distractors are. */
-const GOODS = ['kettle', 'saddle', 'loom', 'anvil', 'barrel', 'whetstone', 'candlestick', 'telescope', 'violin', 'flute', 'carriage', 'bell', 'lamp', 'map', 'ring', 'scarf', 'rope', 'stove', 'thimble', 'teapot', 'birdcage', 'wheelbarrow', 'umbrella', 'chessboard', 'inkwell', 'hammock', 'accordion', 'quilt', 'ladder', 'basket'];
+const GOODS: readonly string[] = ['kettle', 'saddle', 'loom', 'anvil', 'barrel', 'whetstone', 'candlestick', 'telescope', 'violin', 'flute', 'carriage', 'bell', 'lamp', 'map', 'ring', 'scarf', 'rope', 'stove', 'thimble', 'teapot', 'birdcage', 'wheelbarrow', 'umbrella', 'chessboard', 'inkwell', 'hammock', 'accordion', 'quilt', 'ladder', 'basket'];
 
 const pick = <T,>(r: Rng, xs: readonly T[]): T => xs[Math.floor(r() * xs.length)];
 const int = (r: Rng, lo: number, hi: number): number => lo + Math.floor(r() * (hi - lo + 1));
 
+/** What a holdout's filler is written from. `errands`: twelve wordings, one for each of `ERRAND_KINDS`, in that order. */
+export interface ErrandWorld {
+    readonly people: readonly string[];
+    readonly towns: readonly string[];
+    readonly goods: readonly string[];
+    readonly errands: ReadonlyArray<readonly [FactPredicate, (p: string, t: string, g: string) => string]>;
+}
+
+/** What one holdout's books are made of, so another one is the same book in other words (`third-cases.ts`). */
+export interface HoldoutWorld extends ErrandWorld {
+    readonly split: 'fresh' | 'third';
+    readonly names: readonly string[];
+    readonly beats: readonly string[];
+}
+
 /** Every errand can be true beside every other ERRAND, not beside every planted fact (the header). */
-const ERRANDS: ReadonlyArray<readonly [FactPredicate, (p: string, t: string, g: string) => string]> = [
+const ERRANDS: ErrandWorld['errands'] = [
     ['EVENT', (p, t, g) => `bought a ${g} from the ${p} in ${t}`],
     ['EVENT', (p, t, g) => `helped the ${p} of ${t} repair a ${g}`],
     ['EVENT', (p, t, g) => `delivered a ${g} to ${t} for the ${p}`],
@@ -150,6 +165,8 @@ const ERRANDS: ReadonlyArray<readonly [FactPredicate, (p: string, t: string, g: 
     ['TRAIT', (p, t) => `is polite to the ${p} of ${t}`],
     ['ABILITY', (p, t, g) => `can judge a ${g} from the workshop of the ${p} in ${t}`],
 ];
+
+const FRESH_WORLD: HoldoutWorld = { split: 'fresh', names: FRESH_NAMES, beats: BEATS, people: PEOPLE, towns: TOWNS, goods: GOODS, errands: ERRANDS };
 
 const HOUR = 3_600_000;
 const COVERED = 1_000_000 * HOUR;
@@ -176,16 +193,16 @@ function shapes(r: Rng, n: number): Array<readonly [number, number]> {
 
 type NewFact = Pick<SelectionFact, 'predicate' | 'statement' | 'arrivedAt'> & Partial<Pick<SelectionFact, 'at' | 'storyTimeFrom'>>;
 
-function placed(beat: number | undefined): Partial<Pick<SelectionFact, 'at' | 'storyTimeFrom'>> {
-    return beat === undefined ? {} : { storyTimeFrom: BEATS[beat], at: { element: BEATS[beat], position: beat + 1, order: 'plot beats' } };
+function placed(beats: readonly string[], beat: number | undefined): Partial<Pick<SelectionFact, 'at' | 'storyTimeFrom'>> {
+    return beat === undefined ? {} : { storyTimeFrom: beats[beat], at: { element: beats[beat], position: beat + 1, order: 'plot beats' } };
 }
 
 /** `count` errands of one subject, no statement twice (the supplementary cases' filler too). */
-export function errands(r: Rng, name: string, count: number, used: Set<string>): Array<Pick<SelectionFact, 'predicate' | 'statement'>> {
+export function errands(r: Rng, name: string, count: number, used: Set<string>, world: ErrandWorld = FRESH_WORLD): Array<Pick<SelectionFact, 'predicate' | 'statement'>> {
     const out: Array<Pick<SelectionFact, 'predicate' | 'statement'>> = [];
     while (out.length < count) {
-        const [predicate, text] = pick(r, ERRANDS);
-        const statement = `${name} ${text(pick(r, PEOPLE), pick(r, TOWNS), pick(r, GOODS))}`;
+        const [predicate, text] = pick(r, world.errands);
+        const statement = `${name} ${text(pick(r, world.people), pick(r, world.towns), pick(r, world.goods))}`;
         if (used.has(statement)) continue;
         used.add(statement);
         out.push({ predicate, statement });
@@ -193,16 +210,17 @@ export function errands(r: Rng, name: string, count: number, used: Set<string>):
     return out;
 }
 
-function buildFresh(family: 'POSITIVE' | 'IN_WINDOW' | 'CLEAN', index: number, pair: { kind: PositiveKind; text: PairText } | null, size: number, fresh: number, seed: number): SelectionCase {
+/** One book of a holdout: the target with `size` older facts and `fresh` new ones, and two to five more entries that changed. */
+export function buildHoldout(world: HoldoutWorld, family: 'POSITIVE' | 'IN_WINDOW' | 'CLEAN', index: number, pair: { kind: PositiveKind; text: PairText } | null, size: number, fresh: number, seed: number): SelectionCase {
     const r = mulberry32(seed);
-    const id = `fresh-${family.toLowerCase()}-${String(index).padStart(3, '0')}`;
+    const id = `${world.split}-${family.toLowerCase()}-${String(index).padStart(3, '0')}`;
     const facts: SelectionFact[] = [];
     const add = (subjectId: string, f: NewFact): string => {
         const fid = `${id}.f${String(facts.length).padStart(4, '0')}`;
         facts.push({ objectLiteral: null, draft: false, storyTimeFrom: null, storyTimeTo: null, subjectKind: 'CHARACTER', subjectId, statedAt: f.arrivedAt, ...f, id: fid });
         return fid;
     };
-    const names = shuffled(r, FRESH_NAMES);
+    const names = shuffled(r, world.names);
     const others = int(r, 2, 5);
     // The target's place in the pass (subjects are taken in id order) is drawn, not fixed.
     const at = int(r, 0, others);
@@ -215,8 +233,8 @@ function buildFresh(family: 'POSITIVE' | 'IN_WINDOW' | 'CLEAN', index: number, p
         const history = subjectId === target ? size : int(r, 20, 160);
         const arriving = subjectId === target ? fresh : int(r, 1, 12);
         // History: one an hour. The pass's facts: one a minute, after the coverage.
-        const old = errands(r, name, history, used);
-        const now = errands(r, name, arriving, used);
+        const old = errands(r, name, history, used, world);
+        const now = errands(r, name, arriving, used, world);
         // Which history newest-first's call still shows, beside the pass's facts.
         const inside = Math.min(history, Math.max(0, WINDOW - arriving));
         const oldAt = pair && subjectId === target ? (family === 'IN_WINDOW' ? int(r, history - inside, history - 1) : int(r, 0, history - inside - 1)) : -1;
@@ -225,17 +243,17 @@ function buildFresh(family: 'POSITIVE' | 'IN_WINDOW' | 'CLEAN', index: number, p
         let b = '';
         old.forEach((f, i) => {
             const arrivedAt = (i + 1) * HOUR;
-            const fid = add(subjectId, i === oldAt ? { predicate: pair!.text.old[0], statement: `${name} ${pair!.text.old[1]}`, arrivedAt, ...placed(pair!.text.beats?.[0]) } : { ...f, arrivedAt });
+            const fid = add(subjectId, i === oldAt ? { predicate: pair!.text.old[0], statement: `${name} ${pair!.text.old[1]}`, arrivedAt, ...placed(world.beats, pair!.text.beats?.[0]) } : { ...f, arrivedAt });
             if (i === oldAt) a = fid;
         });
         now.forEach((f, i) => {
             const arrivedAt = COVERED + (i + 1) * 60_000;
-            const fid = add(subjectId, i === nowAt ? { predicate: pair!.text.now[0], statement: `${name} ${pair!.text.now[1]}`, arrivedAt, ...placed(pair!.text.beats?.[1]) } : { ...f, arrivedAt });
+            const fid = add(subjectId, i === nowAt ? { predicate: pair!.text.now[0], statement: `${name} ${pair!.text.now[1]}`, arrivedAt, ...placed(world.beats, pair!.text.beats?.[1]) } : { ...f, arrivedAt });
             if (i === nowAt) b = fid;
         });
         if (a && b) expect = [{ a, b }];
     }
-    return { id, split: 'fresh', family, kind: family === 'POSITIVE' ? pair!.kind : null, boundary: null, target, facts, coveredThrough: COVERED, budget: null, expect, expectCause: null };
+    return { id, split: world.split, family, kind: family === 'POSITIVE' ? pair!.kind : null, boundary: null, target, facts, coveredThrough: COVERED, budget: null, expect, expectCause: null };
 }
 
 /** 60 POSITIVE (every pair once), 30 IN_WINDOW (five pairs of each kind, in another book), 30 CLEAN. */
@@ -247,13 +265,13 @@ export function freshCases(): SelectionCase[] {
     const out: SelectionCase[] = [];
     for (let i = 0; i < 60; i++) {
         const kind = KINDS[i % KINDS.length];
-        out.push(buildFresh('POSITIVE', i, { kind, text: FRESH_PAIRS[kind][Math.floor(i / KINDS.length)] }, ...positive[i], SEED + 1 + i));
+        out.push(buildHoldout(FRESH_WORLD, 'POSITIVE', i, { kind, text: FRESH_PAIRS[kind][Math.floor(i / KINDS.length)] }, ...positive[i], SEED + 1 + i));
     }
     for (let i = 0; i < 30; i++) {
         const kind = KINDS[i % KINDS.length];
-        out.push(buildFresh('IN_WINDOW', i, { kind, text: FRESH_PAIRS[kind][2 * Math.floor(i / KINDS.length)] }, ...inWindow[i], SEED + 1_001 + i));
+        out.push(buildHoldout(FRESH_WORLD, 'IN_WINDOW', i, { kind, text: FRESH_PAIRS[kind][2 * Math.floor(i / KINDS.length)] }, ...inWindow[i], SEED + 1_001 + i));
     }
-    for (let i = 0; i < 30; i++) out.push(buildFresh('CLEAN', i, null, ...clean[i], SEED + 2_001 + i));
+    for (let i = 0; i < 30; i++) out.push(buildHoldout(FRESH_WORLD, 'CLEAN', i, null, ...clean[i], SEED + 2_001 + i));
     return out;
 }
 
@@ -265,10 +283,10 @@ export function freshCases(): SelectionCase[] {
 export function moreCleanCases(): SelectionCase[] {
     const grid = FRESH_ENTRY_SIZES.flatMap((s) => FRESH_NEW_COUNTS.filter((k) => k > 1).map((k) => [s, k] as const));
     const shape = shuffled(mulberry32(SEED + 3_000), Array.from({ length: 30 }, (_, i) => grid[i % grid.length]));
-    return shape.map(([size, fresh], i) => buildFresh('CLEAN', 30 + i, null, size, fresh, SEED + 3_001 + i));
+    return shape.map(([size, fresh], i) => buildHoldout(FRESH_WORLD, 'CLEAN', 30 + i, null, size, fresh, SEED + 3_001 + i));
 }
 
-/** What an errand names, read back from its statement: which errand (its place in `ERRANDS`), who, where and what. */
+/** What an errand names, read back from its statement: which errand (its place in the world's `errands`), who, where and what. */
 export interface Errand {
     readonly kind: ErrandKind;
     readonly person: string;
@@ -281,16 +299,21 @@ const ERRAND_KINDS = ['BOUGHT', 'REPAIRED', 'DELIVERED', 'ASKED_PRICE', 'PAWNED'
 export type ErrandKind = (typeof ERRAND_KINDS)[number];
 
 const oneOf = (xs: readonly string[], name: string): string => `(?<${name}>${xs.join('|')})`;
-const ERRAND_PATTERNS = ERRANDS.map(([, text], i) => ({ kind: ERRAND_KINDS[i], re: new RegExp(`^\\S+ ${text(oneOf(PEOPLE, 'person'), oneOf(TOWNS, 'town'), oneOf(GOODS, 'goods'))}$`) }));
 
-/** The errand a statement is, or null: a planted fact, or another set's filler. */
-export function errandOf(statement: string): Errand | null {
-    for (const { kind, re } of ERRAND_PATTERNS) {
-        const g = statement.match(re)?.groups;
-        if (g) return { kind, person: g.person, town: g.town, goods: g.goods ?? null };
-    }
-    return null;
+/** Reads an errand of a world back from its statement; null for anything else: a planted fact, or another world's filler. */
+export function errandReader(world: ErrandWorld): (statement: string) => Errand | null {
+    const patterns = world.errands.map(([, text], i) => ({ kind: ERRAND_KINDS[i], re: new RegExp(`^\\S+ ${text(oneOf(world.people, 'person'), oneOf(world.towns, 'town'), oneOf(world.goods, 'goods'))}$`) }));
+    return (statement) => {
+        for (const { kind, re } of patterns) {
+            const g = statement.match(re)?.groups;
+            if (g) return { kind, person: g.person, town: g.town, goods: g.goods ?? null };
+        }
+        return null;
+    };
 }
+
+/** The errand a statement of THIS set is, or null: a planted fact, or another set's filler. */
+export const errandOf = errandReader(FRESH_WORLD);
 
 /** SHA-256 over the cases' canonical JSON, one case at a time (the whole set is tens of megabytes). */
 export function freshCasesDigest(cases: readonly SelectionCase[] = freshCases()): string {

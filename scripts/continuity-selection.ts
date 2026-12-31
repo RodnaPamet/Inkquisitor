@@ -13,16 +13,23 @@
  *   npm run continuity:selection -- --fresh --scores <file>
  *       also the semantic arm on it, from similarities `npm run continuity:embeddings -- … --fresh --out <file>` made;
  *       a file made for another set, or before a case changed, is refused.
+ *   npm run continuity:selection -- --third --scores <file>
+ *       every arm on the third holdout, once, and whether the paid run may follow (the pre-check of `third-rule.ts`).
+ *       Refused without its similarities: the set is unseen until then, and a look at the other arms alone would use it.
  *   npm run continuity:selection -- --json <file>
  *       the same report as JSON.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { boundaryCases, selectionCasesDigest, splitCases } from '../src/lib/continuity/evals/selection/cases';
 import { ARM_NAMES, ARM_SELECTORS, runArms, type ArmName, type ArmResult } from '../src/lib/continuity/evals/selection/arms';
+import { DETECTION_SAMPLES, semanticPair } from '../src/lib/continuity/evals/selection/detection';
 import { freshCases, freshCasesDigest } from '../src/lib/continuity/evals/selection/fresh-cases';
 import { MANY_NEW_COUNTS, manyNewRow, withOneHalving } from '../src/lib/continuity/evals/selection/many-new';
 import { compareArms, type PairedComparison } from '../src/lib/continuity/evals/selection/paired';
 import { halvingLength, REAL_COSTING } from '../src/lib/continuity/evals/selection/real-cost';
+import { thirdCases } from '../src/lib/continuity/evals/selection/third-cases';
+import { thirdStop, thirdStopLine } from '../src/lib/continuity/evals/selection/third-report';
+import { thirdRunPair } from '../src/lib/continuity/evals/selection/third-scores';
 import { runSemanticArm, semanticWork, type ScoreSet, type SemanticScores } from '../src/lib/continuity/evals/selection/semantic';
 import { supplementaryCases, supplementaryCasesDigest } from '../src/lib/continuity/evals/selection/supplementary-cases';
 import { planWork, timePlans } from '../src/lib/continuity/evals/selection/work';
@@ -40,12 +47,21 @@ const jsonAt = args.indexOf('--json');
 const splits = withHoldout ? (['dev', 'holdout'] as const) : (['dev'] as const);
 const withFresh = args.includes('--fresh');
 const scoresAt = args.indexOf('--scores');
-if (scoresAt >= 0 && (!withFresh || !args[scoresAt + 1])) {
-    out('usage: --scores <file> goes with --fresh, whose similarities it holds');
+const withThird = args.includes('--third');
+if ((scoresAt >= 0 && (withFresh === withThird || !args[scoresAt + 1])) || (withThird && scoresAt < 0)) {
+    out('usage: --scores <file> goes with --fresh or with --third, whose similarities it holds; --third is refused without it');
     process.exit(2);
 }
 const readScores = (file: string) => JSON.parse(readFileSync(file, 'utf8')) as SemanticScores;
 const scores = readScores('tests/fixtures/selection-semantic/scores.json');
+/** Judged before any arm is run on the third holdout. */
+const thirdScores = (() => {
+    if (!withThird) return null;
+    const run = thirdRunPair(readScores(args[scoresAt + 1]));
+    if ('pair' in run) return run.pair.scores;
+    out(`continuity-selection: nothing was run on the third holdout (${run.refusal})`);
+    return process.exit(2);
+})();
 
 /** Every arm over one set, and TYPED against each of the others, over the POSITIVE cases, by book and by text. */
 function armsOver(cases: ReturnType<typeof splitCases>) {
@@ -85,6 +101,7 @@ function nights(id: string, arm: ArmName) {
 
 const over = Object.fromEntries(splits.map((split) => [split, armsOver(splitCases(split))]));
 if (withFresh) over.fresh = armsOver(freshCases());
+if (thirdScores) over.third = armsOver(thirdCases());
 const supplementary = supplementaryCases();
 /** Without its case by case scores, which the JSON does not need. */
 const plain = (r: ArmResult): Omit<ArmResult, 'perCase'> & { perCase?: undefined } => ({ ...r, perCase: undefined });
@@ -102,8 +119,11 @@ const report = {
     paired: Object.fromEntries(Object.entries(over).map(([name, x]) => [name, x.paired])),
     semantic: Object.fromEntries([
         ...splits.map((split) => [split, semanticOver(splitCases(split), scores, 'FIRST', over[split].results)] as const),
-        ...(scoresAt >= 0 ? [['fresh', semanticOver(freshCases(), readScores(args[scoresAt + 1]), 'FRESH', over.fresh.results)] as const] : []),
+        ...(withFresh && scoresAt >= 0 ? [['fresh', semanticOver(freshCases(), readScores(args[scoresAt + 1]), 'FRESH', over.fresh.results)] as const] : []),
+        ...(thirdScores ? [['third', semanticOver(thirdCases(), thirdScores, 'THIRD', over.third.results)] as const] : []),
     ]),
+    /** The third holdout's recent pairs, in how many paid cases the calls differ, and whether the paid run may be made. */
+    third: thirdScores && thirdStop(thirdCases(), DETECTION_SAMPLES.THIRD(), semanticPair(thirdScores)),
     supplementary: runArms(ARM_NAMES, supplementary).map((r) => ({
         ...plain(r),
         explained: r.perCase.reduce((n, c) => n + c.explainedShown, 0),
@@ -154,6 +174,7 @@ if (jsonAt >= 0) {
         out(`  ${name}: ${x.semantic.byFamily.POSITIVE.recovered}/${x.semantic.byFamily.POSITIVE.expected}, in-window kept ${x.semantic.byFamily.IN_WINDOW.recovered}/${x.semantic.byFamily.IN_WINDOW.expected}, displaced ${x.semantic.displaced} (${x.vectors}); ${x.work.entries} entries: ${x.work.vectorsRead} stored vectors read (or as many embeddings, in ${x.work.requests} requests), ${x.work.comparisons} comparisons`);
         for (const a of x.against) out(`    over ${a.arm.padEnd(15)} ${ci(a.paired)}  · ${a.displaced} more facts displaced${a.perExtraPair ? `, ${a.perExtraPair.displaced.toFixed(0)} an extra pair` : ''}`);
     }
+    if (report.third) out(`\n${thirdStopLine(report.third)}`);
     out('\nsupplementary scenarios: pairs shown by kind · apparent contradictions shown / shown with their explanation');
     for (const r of report.supplementary) out(`  ${r.arm.padEnd(15)} ${r.recovered}/${r.expected}  ${Object.entries(r.byKind).filter(([, v]) => v.expected > 0).map(([k, v]) => `${k} ${v.recovered}/${v.expected}`).join(', ')}  · ${r.explained}/${r.withExplanation}`);
     out(`\nnight by night (cursor before → after; facts and worst case of each call); a full call is halved when its statements reach ${report.halvingLength} characters`);
