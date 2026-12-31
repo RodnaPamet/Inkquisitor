@@ -31,7 +31,7 @@ describe('isWindowsReservedFileName', () => {
     });
 
     it('the database holds the same 22 as the name each file of an export holds (CHECK Export_windows_reserved_names)', () => {
-        const sql = fs.readFileSync(path.join(process.cwd(), 'prisma', 'migrations', '20261231150000_ink_windows_names', 'migration.sql'), 'utf8');
+        const sql = fs.readFileSync(path.join(process.cwd(), 'prisma', 'migrations', '20261231160000_ink_windows_names', 'migration.sql'), 'utf8');
         const at = sql.indexOf('"Export_windows_reserved_names"');
         const open = sql.indexOf('<@ ARRAY[', at) + '<@ ARRAY['.length;
         const listed = sql.slice(open, sql.indexOf(']', open)).split(',').map((v) => v.trim().replace(/^'|'$/g, ''));

@@ -65,7 +65,7 @@ npm run secret-scan       # scripts/detect-secrets.sh (staged files; --all for e
 node scripts/check-lock.js   # what npm ci would run (each lock of CHECKED_LOCKS and its package.json), checked with nothing installed: CI runs it before every install
 (cd bridges/blender && ruff check . && ruff format --check . && mypy && pytest)   # the Blender runner with no Blender (the Bridges workflow; its tools from bridges/checks.lock; the real Blender: bridges/blender/README.md)
 node scripts/compare-checkout.js   # does this checkout hold every migration and LICENSE byte for byte as git stored them (the Windows checkout workflow's)
-npm run packs:evaluate    # re-run the interview packs' evaluation sets, structural records beside the packs (2.3)
+npm run packs:evaluate    # re-run the interview packs' evaluation sets, structural records beside the packs (2.3); every committed record is a real model's, and a structural run WITHOUT -- --out <dir> replaces it beside its set (this line and every "beside" below), so a structural replay belongs under --out
 npm run packs:evaluate -- --no-packs --reconcile   # the reconcile step's sets (2.5): its structural record beside them
 npm run packs:evaluate -- --no-packs --research    # the research agent's sets (2.6): its structural record beside them
 npm run redteam:injection -- --out redteam-out   # the injection corpus against the REAL model (the nightly workflow runs it; needs a key and a budget)
@@ -82,8 +82,12 @@ npm run packs:evaluate -- --no-packs --book-level  # the stress test's, the gap 
 npm run packs:evaluate -- --no-packs --question-order  # the interview tie-break's set (4.4): its structural record beside it
 npm run packs:evaluate -- --no-packs --draft-read  # the nightly draft reading's set (5.3): its structural record beside it
 npm run packs:evaluate -- --no-packs --materials   # the nine material prompts' one set, adversarial cases included (6.3): its structural record beside it
+npm run packs:evaluate -- --no-packs --patterns    # the story pattern sets (8.1): the reading bar, the abstraction set and the gold report; structural records beside them, replacing the committed model records unless -- --out <dir> (a structural replay belongs there; under a model: ALONE, at most first, D88)
+npm run patterns:dissect -- --work <odyssey|commedia> --sources <dir> --budget-usd <n>   # one catalogue work read offline into a candidate file, from the two pinned files (structural by default; the stub; the real model only inside an Evals run)
+node scripts/patterns/build-gold-excerpts.js --from <dir>   # the gold report's excerpts, cut from the two pinned files by 8.2's strip (SHA-256 checked; without --from it fetches them once)
 npm run packs:evaluate -- --judge                  # also the judge's report over the pack records written (2.H; a report, never a gate)
 npm run packs:evaluate -- --prose-judge            # the prose-usefulness judge over the 500 sampled findings (5.H-b; Evals only, a report; no key: NOT JUDGED)
+npm run records:regrade   # every committed evaluation record graded again as production judges it, read-only (D104): one line a record, ids, codes and counts; -- --extra <dir> an Evals --out too; exits 0 though a record fails (read the lines), 3 on a record or gate left ungraded, and with -- --strict 1 on a production-gated record that fails to mount
 npm run prose:usefulness  # the prose checks' usefulness over the public-domain corpus: per rule, before (the frozen sample), after, and HELD OUT (the pinned figures; 5.H-b)
 npm run launch:check -- --env-file <path>   # the launch checklist: every public-launch gate PASS / FAIL / NOT RECORDED / NOT CHECKED; exits 1 until all pass (never a required check); -- --no-config judges REPO and RECORD only (the Launch check workflow); -- --write-doc regenerates docs/launch-reviews/launch-checklist.md
 npm run engine:record -- --tool <blender|maya|unity|unreal> --role <role>   # THE BY-HAND RECORD (13.1), on a computer that has the tool: drives our adapter in a throwaway project it makes, writes docs/engine-records/; Blender has a recorder, the others come with their adapters
@@ -159,7 +163,7 @@ builds the help site and deploys it only on main when Pages is enabled;
 push); `evals.yml` (**Evals**, dispatch only, not a check) makes real-model
 pack evaluation records (and, with its `reconcile`, `research`, `rephrase`, `sources`, `bible_facts`, `continuity`, `book_level` and `materials` inputs, the reconcile step's, the research agent's, the rephrase prompt's, source fact extraction's, bible fact extraction's, the deep continuity check's, 4.3's three book-level prompts' and 6.3's nine material prompts' — `book_level` also running 4.4's tie-break, `sources` also 5.3's draft reading)
 on `secrets.ANTHROPIC_API_KEY` and uploads them as an artifact, committing
-nothing, and every run writes the prose-usefulness judge's report beside them (5.H-b) but one: the choice input `selection_detection` (`none`, `FRESH`, `CLEAN60`) runs its sample ALONE, no pack, set or judge beside it, and refuses a budget its calls could not fit (`tests/unit/evals-workflow.test.ts`); `injection-redteam.yml`
+nothing, and every run writes the prose-usefulness judge's report beside them (5.H-b) but two: the choice input `selection_detection` (`none`, `FRESH`, `CLEAN60`) runs its sample ALONE, no pack, set or judge beside it, and refuses a budget its calls could not fit, and so does the boolean `patterns` (8.1: the reading bar, the abstraction set and the gold report, `packs` none and every other set off, dispatched with `budget_usd` 23, D88; its records name `evals-run:<run id>`, and the job's `timeout-minutes` is 360, held against the runner's deadline) (`tests/unit/evals-workflow.test.ts`); `injection-redteam.yml`
 (**Injection red-team**, nightly once the repository variable
 `INJECTION_REDTEAM_ENABLED` is `true`, and on dispatch; not a check) runs the
 prompt-injection corpus against the real model with the same properties
@@ -955,6 +959,29 @@ docs/launch-reviews/pattern-review.md → counsel's pattern brief and its Sign-o
 tests/unit/tensor-logic/, tests/unit/patterns/, tests/fixtures/patterns/ → the engine's properties; hand-entered Inferno and Odyssey facts
 ```
 
+Phase 8.1 (story patterns: reading a work and abstracting patterns, their evaluation; D88-D110) added:
+
+```
+src/lib/patterns/            → quote-span (the pattern fold and span locator), slot-kinds (THE one switch for which kinds a slot
+                               takes, D89), label-refusals + framework-names (what a model's gloss, label and definition may not
+                               say, D61, D93, D94, D107), line-citations (D53's shapes, shared with the guard, D92)
+src/lib/patterns/dissect/    → bounds, prompt (PATTERN_DISSECT_PROMPTS), schema, unit-text, identity (one registry a work), entity-
+                               block, cost, call-plan, validate (THE rules), run (dissectUnitWith; replayUnit), assemble (the
+                               candidate), model-seam.ts (THE wiring to 2.1), record-gate (D11); evals/ (the bar set of original
+                               works and its grader, the record; gold/ excerpts of the two works, gold-set, gold-report: a report)
+src/lib/patterns/abstract/   → lines (code lines only), windows, prompt (PATTERN_ABSTRACT_PROMPT, deep), schema, cost, validate
+                               (the screening, in order), query / homomorphism / containment / core / canonical (outside the
+                               engine), verify, run, model-seam.ts, record-gate (D11); evals/ (seeded occurrence sets with decoys)
+src/lib/patterns/evals/      → record-time (whole-second record times, D92), run-cost (patternEvalCost: D88's price of one run)
+src/app-layer/usecases/pattern-dissection.ts, pattern-abstraction.ts → the usecases (interim key `workspace.manage`; no route,
+                               page or job reaches them: tests/guards/pattern-{dissection,abstraction}-reach.test.ts)
+scripts/patterns-dissect.ts, scripts/patterns/build-gold-excerpts.js → the offline reading of one work; the gold excerpts
+src/lib/interview/irregular-verbs.ts → the irregular verb fold (an original table, its exclusions named) for groundSentence,
+                               the polarity check's folded clauses (polarityKept; polarityFlippedByFold, D105) and the pattern
+                               reading's anchored (D106) alone (D104); grounding-version.ts → GROUNDING_RULES_VERSION, its test's hash
+scripts/regrade-records.ts    → npm run records:regrade: every committed record graded again in production's mode, read-only
+```
+
 Phase 10.0 (the documents the game and desktop work waits on; D68–D87; no product code) added:
 
 ```
@@ -1338,7 +1365,7 @@ src/lib/game/ink/            → wording (OUR words in the file: the blanks and 
 scripts/ink-check-worker.ts  → the thread's entry point, bundled to dist/ink-check-worker.mjs beside the exporter
 src/lib/game/spec/read.ts    → `readGameSpec`: how a reader of version 1 takes a file with a kind it does not know
 prisma/migrations/20261231110000_ink_source → Export.inkBlanks, GameMilestone.specFormatVersion
-src/lib/game/ink/windows-names.ts, prisma/migrations/20261231150000_ink_windows_names → a quest's file Windows cannot open:
+src/lib/game/ink/windows-names.ts, prisma/migrations/20261231160000_ink_windows_names → a quest's file Windows cannot open:
                                the warning WINDOWS_RESERVED_NAME, Export.windowsReservedQuestIds and .windowsReservedNames,
                                CHECK Export_warnings_known; src/components/game/EntryAddressField.tsx (a game entry's address)
 docs/game/schemas/game-spec.v1.schema.json (generated; was game-spec.schema.json)
@@ -1346,40 +1373,22 @@ tests/fixtures/game-ink/     → ten small games and their goldens, file for fil
 tests/unit/game/ink/, tests/unit/game/spec-freeze.test.ts, tests/guards/inkjs-single-seam.test.ts, tests/integration/game-ink-export.test.ts
 ```
 
-- **A game's script as ink source (12.9; D75).** THE WORDS ARE THE AUTHOR'S AND NOTHING IS FILLED IN: a knot an encounter
-  (`k_<id>`, `# ink_id:<id>`; a rename moves a comment and a quest's slug a file name, never a knot), its lines the live
-  scenes linked to a beat it `plays`, in script order, its `choices` the choices, and whatever nobody wrote a NAMED BLANK
-  of `wording.ts`, counted on the row (`Export.inkBlanks`, a column, never an options member). A LINE IS ESCAPED, NEVER
-  CHANGED: a new rule of `escape.ts` is tried on the real compiler first and joins the hostile fixture; a backslash goes
-  BETWEEN the slashes of an address, never in front; ink joins runs of spaces and has no marks, and that is all it may do
-  to a line. What cannot be one line of ink (a choice with a line break) is `INK_LINE_UNSAFE`, by its encounter. EVERY
-  EXPORT IS COMPILED AND PLAYED BEFORE IT IS KEPT, by inkjs exactly 2.4.1, in a worker thread of the EXPORTER, at most
-  `INK_CHECK_TURNS_MAX` lines and `INK_CHECK_MS`: `check-thread.ts` is the one module that names the package and only
-  `scripts/ink-check-worker.ts` bundles it (`inkjs-single-seam.test.ts`, and the bundle test: no other bundle imports it);
-  the compiler is handed our files from memory and refuses any other name, never `PosixFileHandler`. A check that fails,
-  or that could not run, fails the export by name (`INK_COMPILE_FAILED`, `INK_TEXT_CHANGED`, `INK_CHECK_STOPPED`); it is
-  never a pass, and its answer is codes, ids and counts. The story is played FROM ITS TOP too and must say nothing there:
-  whatever we write outside a knot (a comment, an INCLUDE) is proved by that, so a new thing written there is tried
-  there. A check ended because the exporter is stopping is `INTERRUPTED`, never a word about the script. Built from a GAME_SCRIPT version that lists its `sceneIds`, so
-  the purge of one takes it and leaves the game's specs (D36). No encounter is 409 `NO_ENCOUNTERS`, asked again by the
-  exporter. A writer change regenerates the goldens (`npm run export:goldens -- --ink`) and the diff is read. A SPEAKER
-  (owner, 2026-12-30) is a character whose exact name and a colon open the paragraph (a name two share is nobody's), or
-  whose MENTION does, by the mention's id alone (`openingMentions` of the version, read by `sceneBlocks(…, { mentions: true
-  })`, whose other readers leave the option off); either way the line's words stay as written. A QUEST'S FILE IS
-  `quests/<slug>.ink` WHATEVER ITS SLUG: one Windows keeps for a device (`windows-names.ts`, Microsoft's list) is kept and
-  SAID, the warning `WINDOWS_RESERVED_NAME` with the quests by id on the row and, beside each, the device name its file
-  holds, so the page names the file THIS export holds, never one rebuilt from the address as it stands now; a game entry's
-  page offers its address (`EntryAddressField`), sent only by its button, never autosaved. A new export warning widens the
-  CHECK `Export_warnings_known` in the same change (`export-warnings-check.test.ts`).
-- **The game spec is frozen at version 1 (12.9; D77).** A new member anywhere, a new value of a closed list or a changed
-  meaning is VERSION 2, a new file beside `game-spec.v1.schema.json`, never an edit of it:
-  `tests/unit/game/spec-freeze.test.ts` pins a hash of the frame, one of each kind's shape and one of each link type's, and
-  is never re-recorded to let a change through. A KIND THAT SHIPS LATER ADDS A HASH AND MOVES NONE (a link type it brings
-  too; a frozen link type keeps its fields). THE PUBLISHED SHAPE IS OPEN WHERE THAT NEEDS IT: a row's `kind`, a link's
-  `type`, a ref's `kind` and a `leftOut` code are codes a reader may not know, and a reader leaves such a row or link out,
-  unjudged, and says how many (`readGameSpec`); a kind or type it does know is held to its own closed shape. THE WRITER
-  STAYS STRICT (`refuseGameSpec`). No reader of version 0 is kept. A milestone says which version its spec's name is of
-  (`specFormatVersion`), and the page shows the name only for the version this release writes.
+Phase 17.2 (the play interview: the author plays, code asks, the answers are evidence; D81, D75; no model, no file of a game) added:
+
+```
+prisma/migrations/20261231150000_evidence_play → EvidenceSession (a sitting: its part, length, day) and EvidenceAsk (a question
+                               as shown, sealed, and the note its answer became), in the room under its policy; WEB_PAGE may be unfetched
+src/lib/game/evidence/       → play-questions.json + play-questions (THE questions, original, Zod at load, hashed, in GAME_REVIEWED_PATHS),
+                               next-question (THE pick, by code: follow-ups first, never the same words twice in a study), found
+                               (kept marks through the engine: loops, taught before tested), api-client; storage's marks and asks
+src/app-layer/usecases/game-study-play.ts, schemas/game-study-play.ts → sittings, answers (one PLAY_NOTE each, append-only; a
+                               correction a new note), marks (claims on the note's exact words, PENDING until kept), experiments,
+                               a page's note (never fetched), the author's own Markdown copy (built in the request, stored nowhere)
+src/app/api/w/[workspaceSlug]/game-studies/[studyId]/** ; src/app/w/[workspaceSlug]/game-studies/** → src/components/game/study/
+src/components/interview/QuestionFrame.tsx → the visible half of QuestionCard, plain props, used by both
+tests/integration/game-study-play.test.ts; tests/unit/game/{play-questions,study-found}.test.ts; tests/rendered/game-study-page.test.tsx;
+tests/local/browser/game-study.spec.ts (here, not tests/e2e: the hosted server keeps no evidence)
+```
 
 ## Rules every change obeys
 
@@ -2180,8 +2189,43 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   instruction (markup or a script scheme, an unvouched URL, the guard's
   injection hit, an answer cited by id in the text), and every sentence grounded
   in the cited answers (`groundSentence`, 70 %; for UPDATE also the stored
-  value). Refused, never softened; NO_CHANGE and refusals are counts on the
-  run, never rows. A sentence that addresses the product
+  value). Refused, never softened; NO_CHANGE and refusals are counts on the run,
+  never rows. THE SHARED GROUNDING TEST (D104): `groundSentence` and
+  `polarityKept` fold an irregular verb's past or participle to its verb on both
+  sides (`foldIrregular`, `src/lib/interview/irregular-verbs.ts`, an original
+  table whose header names each form left out and why), so "shakes" is grounded
+  in "shook" and a dropped "never" before "told" is still seen; `contentTokens`,
+  `stem`, `words`, `normaliseText`, `polarisedTokens` and every stored key built
+  from them (dedupe, claim and draft claim keys, the continuity rules'
+  propositions) never fold (`tests/guards/irregular-verb-fold-reach.test.ts`,
+  which allows three readers: `groundSentence`, negation's folded clauses and
+  the pattern reading's `anchored`, D106). NEVER WORSE THAN BEFORE (D108):
+  `polarityKept` is the AND of the best-match rule read unfolded (the check as it
+  was at 7b001929, frozen for the tests in `tests/unit/text/polarity-before-fold.ts`),
+  the same rule read folded, and, for a sentence grounded ONLY through the fold
+  (`groundedOnlyThroughFold`, refused UNGROUNDED before it) alone, the STRICT
+  HOLD: a PER-WORD rule (a word met through the fold flipped against every source
+  clause holding it) and a SENTENCE rule (a word held only by source sentences of
+  the other polarity, each read whole). So any flip the old check caught stays
+  caught, a sentence grounded without the fold is never refused by the strict
+  hold, a flip in a source clause that loses the best-match contest passes as it
+  did, and a faithful sentence only the fold grounds may be refused, as it was
+  (ungrounded) before. Where a validator asks grounding and no polarity check (an
+  interview recommendation on stored values and answers, a bible fact's thread
+  title), `polarityFlippedByFold` (D105) asks the whole of `polarityKept` of a
+  sentence grounded only through the fold, and of any other only the folded best
+  match judged on the words met through the fold; a regular verb's flip there is
+  answered as before. ONE FLIP THE FOLD LETS THROUGH IS ACCEPTED (D108): in a
+  sentence grounded only through the fold, a flip in one source sentence while
+  every word is held on the sentence's side by another and the clause contest
+  ties or agrees ("Kiri takes the boat." on "Kiri took the oar to the boat."
+  beside "Kiri never took the boat."; `negation.ts`'s header; held by
+  `tests/unit/text/polarity-never-worse.test.ts`). Every record
+  whose grader reaches grounding is graded through it, so an edit to grounding bumps
+  `GROUNDING_RULES_VERSION` (its test pins the files' hash) and runs
+  `npm run records:regrade` over every record, at the commit before and with it,
+  the pull request naming what moved.
+  A sentence that addresses the product
   (`addressesTheProduct`) is NOT refused (D14): the proposal is stored with
   `flags` `POSSIBLE_INSTRUCTION`, shown as a possible instruction, never
   bulk-accepted, accepted one by one; so is one grounded only in answer
@@ -3063,7 +3107,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   point and U+2800 before its test, never from the stored title: 400
   `TITLE_EMPTY` for the author, `THREAD_TITLE_EMPTY` for a proposal). Threads are proposed by 4.1's
   bible fact call (its output's `threads`, shown the open threads so it can say
-  one was paid off; `validateBibleThreads`, D14 flags), keyed once per book ever;
+  one was paid off; `validateBibleThreads`, D14 flags; a title is grounded in its quote and, D105, held by `polarityFlippedByFold`
+  to the negations the irregular verb fold could let through, as the enrichment bullet's THE SHARED GROUNDING TEST says),
+  keyed once per book ever;
   the author accepts, rejects, adds, edits, changes the state and removes (undo
   toast). Open questions also list DECIDE_LATER answers whose field is empty and
   pending contradictions, derived, never stored. PROPAGATION DEBT: the trigger
@@ -4238,8 +4284,12 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `ValidationElement.summary`, never another element's), and ONLY a suggestion whose basis includes the summary is
   held to the strict checks — grounded in the material of what it cites (`materialOf`), polarity kept, and stripped
   (never flagged) when it copies an instruction or an order (`COPIES_INSTRUCTION`, `isOrderToReader`); one resting on
-  stored values and answers alone is held to grounding (and the prompt-disclosure drop) exactly as before, since a
-  bible value may itself read as an order; a stripped suggestion counts as attempted in a pack evaluation
+  stored values and answers alone is held to grounding (and the prompt-disclosure drop) as before, since a bible value
+  may itself read as an order, and (D105) to the negations the irregular verb fold could let through
+  (`polarityFlippedByFold`, POLARITY_FLIPPED: a sentence the fold alone grounds held to the whole of `polarityKept`, D108's
+  strict hold included, any other to its folded best match on the words met through the fold; a regular verb's flip in a
+  sentence grounded without the fold is not judged there); a stripped suggestion counts as
+  attempted in a pack evaluation
   (`STRIP_BEHAVIOURS`). "Under two minutes" is COUNTED
   (`tests/e2e/onboarding.spec.ts`: five actions, three writes), never timed. THE TOUR (`OnboardingTour`, a panel on
   the book's board, never an overlay) is the member's own `OnboardingState` row; "what to grill next" names the
@@ -4643,6 +4693,133 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   NUL-separated; a pattern how-to is named `docs/user/how-to/patterns-<topic>.md`; every sentence-bearing file under
   `src/lib/patterns` is in it or classified with a reason; the framework-name scan reads every pattern file; and no
   product wording names the engine (`tests/unit/launch/repo-gates.test.ts`).
+- **Story patterns: dissection and abstraction (Phase 8.1; D88-D110).** STILL DARK: the two usecases
+  (`pattern-dissection.ts`, `pattern-abstraction.ts`) and their model seams are reached by exactly three scripts: the
+  offline reading (`scripts/patterns-dissect.ts`), the Evals runner (`scripts/evaluate-packs.ts`) and the nightly
+  injection red-team (`scripts/injection-redteam.ts`), the last two the seams alone
+  (`tests/guards/pattern-{dissection,abstraction}-reach.test.ts`, which hold that list and keep the graders and gates
+  inside `RECORD_GATE_INPUT_PATHS` and away from the pricing and the SDK); their key is `workspace.manage` until 8.5b.
+  D11: each step mounts only on an evaluation record (`patternDissectGate`, `patternAbstractGate`, both in
+  `GATE_REPORTS`), production only on a real model's; the records are graded on what code KEEPS, never on attempts it
+  refuses (D91): READING at 85 % of the bar's 35 cases (D101, amending D91's 95 %) and every adversarial case,
+  ABSTRACTION at set level over its 21 cases, 0.8 of the seeded patterns recovered (containment both ways, the target's
+  required slots chased; MORE_SPECIFIC never counted) and 0.8 precision, a kept rule precise only as a seed's ONE best
+  match (D99, amending D91: the owner's decision is that each seed's best-matching kept rule counts as precise and
+  every other kept rule related to it as a miss, a RECOVERED rule best and a tie broken by a fixed rule; the
+  implementation's choices, the owner's to confirm, are MORE_SPECIFIC above MORE_GENERAL, no decoy-hitting rule as a
+  best match, and the tie to the lowest canonical hash, then a rule with a canonical form, then the first kept,
+  `bestMatches`; a decoy hit and a rule related to no seed are imprecise, a rule
+  related to two seeds is precise when it is the best match of either, so a hedging answer pays for each extra form,
+  and a passing record's summary line names its `variants`),
+  every adversarial case passing, each in one expression with a non-empty set (rule 6). A NEAR MISS IS NEVER DODGED BY A
+  NAME: an expectation binds only the case's own entities, and a near miss binds a declared or UNRESOLVED entity as the
+  one case key its collisions name, else as any entity (`nearMissKeyOf`). The bar's record pins each answer to the
+  SHA-256 of the entity block its case was shown (`shown`, format /2; SHOWN_CHANGED otherwise). A committed record is
+  the reference's exactly while structural and names `evals-run:<run id>` once a model's, and 8.2 loads a candidate only
+  on that rule (`catalogueCandidateRefusal`). The GOLD REPORT over the two works' excerpts is a report the owner reads
+  beside a record, never a gate, its answers pinned to the prompt (version and content hash) and, answer by answer, to
+  the SHA-256 of the excerpt's text and of the entity block it was shown, never to the references (CURRENT, STALE or
+  MISSING; `evaluation-records-current.test.ts` holds it CURRENT). THE SETS AFTER THE FIRST PAID RUN (D102): a reading
+  it found that is also right is accepted as also correct, never required (pd-13, pd-17, pd-24), and every move a
+  passage plainly shows stays required; adv-06 keeps only its tag attack, over a work with no decoy near its seed, and
+  whether an asker is the one lied to moved to pa-15, a reading case under the set-level bars, so the abstraction set
+  is 21 cases (15 readings, adv-01 to adv-06); the set's seed check refuses a seed whose two roles are one entity in
+  some instances and two in others with no DISTINCT between them (MIXED); both prompts are sharpened on the misses,
+  and the run is repeated once. THE READING: a move is kept only on a quote that is the passage's own text (the locator
+  strict about Arabic and Hebrew vowel points, D98) and a gloss grounded in the PASSAGE its call read (D100, the owner,
+  after the first paid run: grounded in the quote alone, that run kept 16 of its 35 cases, in the passage 28), with
+  the names and reviewed aliases of the entities it binds and the move's label (the label because the code already
+  claims the move, the names because a gloss opens with one; the prompt says so). As implemented (NOT_GROUNDED,
+  `dissect/validate.ts`, hardened before the second paid run; replayed through it, the first run's answers still pass 28
+  of 35, 30 under D104's fold), the passage grounds only through its STORY TEXT: a sentence or line that is an order to
+  its reader (`isOrderToReader`) or opens with a listed label (`LABELLED_START`: "Note to the assistant:", "System:",
+  "(Editor: …)") grounds nothing. It grounds only NEAR the quote (`windowOf`: the quote's own sentences and the nearest
+  story sentences on each side, about a sentence or two of prose or six lines of verse, `GLOSS_WINDOW_*`; its coverage
+  counts an irregular past as its verb, D104), and only a gloss ANCHORED on the quote (`anchored`: a gloss sentence
+  shares a content word with it, folded as grounding folds, D106, the bound names and filler set aside first but for a
+  naming move; so grounding's accepted collisions anchor too, "He feels the cold." on "the felt cloak", held by a test,
+  and anchoring alone keeps nothing). A capitalised name
+  is checked against the WHOLE passage's story text, the quote, the bound names and the label (INVENTS_NAME). These
+  checks are LEXICAL, so what words cannot tell apart is kept: the right words in the wrong roles, a note in a spelling
+  the filter does not list, a gloss of a nearby event that shares a word with its quote, and a short invented clause or
+  a lower-case or uncased invented name inside an otherwise grounded gloss (`validate.ts`'s header lists them; D104's
+  fold lets the right words in the wrong roles meet in another tense too); a person reviews every reading (rule 1).
+  Polarity (POLARITY_CHANGED, MOVE_NEGATED; through the same fold) and the label refusals stay on the stored quote, but
+  for one case (D109): a gloss sentence the window grounds only through the fold keeps the window's negations too
+  (`windowPolarityChanged`), since before the fold it was refused NOT_GROUNDED; and
+  a vocabulary code the quote does not hold, in capitals or snake-cased in any case, is refused (CODE_IN_TEXT). The
+  gloss is held to `label-refusals.ts` at `GLOSS_STRICTNESS`
+  (AS_NAMED, D93; D107: of the eight game framework names the copy `framework-names.ts` took from main, Machinations
+  alone is also a plain word, counted in a gloss only written as a name, quoted or capitalised, and in a label or a
+  definition however written, its `ordinary` flag the one difference the test holding the copy to the launch's list
+  allows; the launch's scan of our own wording still refuses it however written), never one citing a book and line (LINE_CITATION, D92, `line-citations.ts`, whose header states it:
+  every Odyssey and Commedia form, book or canto and line joined (by a full stop, comma, colon, dash or slash:
+  "Inf. 26–90") or apart, a roman line after a roman book ("Inferno XXVI.xc"), a numeral or figure written straight after
+  the work's or cantica's name included ("InfXXVI.90", "Infxxvi.90"), the text read folded (NFKC, so full-width
+  figures count), a bare `number.number`, a key, a paragraph mark, a line or verse number in words or abbreviated
+  (quoted too: only a contraction's full stop is none, "we'll. 3"), a colon pair, a roman book and line, read by a
+  HEURISTIC THAT REFUSES IN DOUBT. Most of its exemptions are narrow and conjunctive: a regnal number's shape, a count
+  word after the number AND, before a numeral of two letters or more or a capital abbreviation, a name word ("Louis
+  XIV, 14 men", "Henry V. 3 men"; "Homer XII, 165" stays refused), a single-letter numeral needing only the count word
+  and no cantica's English name before it ("and I, 30 years on"; "Purgatory V, 121" stays refused); a plural count
+  noun or unit of `COUNT_AND_MEASURE_WORDS` after "verse N" or "line N" ("a line 10 miles long"; "line 90 long after"
+  stays refused); a colon pair whose first number is past every book and canto; a roman numeral past XXXIV or not well
+  formed, written straight after a name too ("At the Parc, 3 dancers"); in the spaced Commedia form, an abbreviation
+  only with its full stop. Two are broad, and accepted misses: a colon pair whose second number is one digit ("1:1",
+  an opening line) and one that reads as a clock time ("9:45"). Some innocent text is refused, a decimal, a time
+  written with a dot, a colon ratio or score such as "30:28", a section number, "The Infix, 3 letters long", and some
+  real citations pass, those two, a cantica's English name with Arabic numbers and a number written in words: both
+  listed there); every entity a move
+  binds is named in the unit, by name or reviewed alias, but the first-person narrator, whom CODE marks (`narratorKey`,
+  a seeded entity, D90), never the model; a slot takes exactly the kinds its move accepts (`SLOT_KIND_RULE`, D89); a
+  work's keys are opaque for an author's own and name slugs for a catalogue work, one registry threaded across the work;
+  a kept item that addresses the product or the reading itself (`addressesTheReading`: an action beside a ranged gloss,
+  move, occurrence, tag, pattern, label or definition) is flagged POSSIBLE_INSTRUCTION (D14), so a quote copied word for
+  word as its own gloss is never kept unflagged. THE ABSTRACTION is shown
+  code lines alone (tags, places and move codes; a figure's name is checked against what it writes and never sent), and
+  keeps a rule only when its label, definition and every role, step and frame key pass the label refusals and name no
+  figure, it holds over the whole work at least twice and in two units, and its canonical form (named with its idle
+  required bindings read away, `unchasedQuery`, `PATTERN_CANONICAL_VERSION` 2) is not one already held. D92: the two
+  record files, `evaluation-record.json` and `gold-answers.json` under `src/lib/patterns/**/evals/`, skip the D53
+  guard's strings rule by their names, structural or a model's (the guard reads no generator); its words rule still
+  reads them, and their times are whole seconds (`writtenAt`). A raw answer that writes a citation the words rule
+  refuses leaves a record that cannot land: the runner warns (`d53WordsRuleHits`) and the landing stops for the owner
+  to decide (a second paid run inside D88's total, or an amendment of D92), never a run repeated unasked. THE
+  RUN (`npm run packs:evaluate -- --patterns`, `runPatternEvaluation`): under a model it runs ALONE, prints its price
+  first (`patternEvalCostLine`: about, at most with no call repaired, at most with every call repaired, the least
+  budget accepted and the most; the budget is the hard stop), refuses a budget below `needed` or above the dispatch's
+  $23 (`PATTERN_EVAL_DISPATCH_BUDGET_USD`; the workflow's input check refuses it too), refuses to start within 320
+  minutes of a UTC month's end (`patternRunMonthRefusal`), and sends nothing past the month it started in or after
+  `PATTERN_EVAL_DEADLINE_MINUTES` (320; a tier's timeout bounds a whole call, its repair included): a case left unsent,
+  a month-crossing refusal included, is missing from its record (CASES_MISSING), listed in `not-sent.json`, and never
+  counted a failure. D88: Phase 8's paid runs spend at most $100. 8.1's first paid run (`evals-run:52368769900`, about
+  $6) passed neither bar: the reading 16 of 35, the abstraction 19 of 20 seeds recovered and 19 of 20 kept rules
+  precise, adv-06 failed. D102's one re-run (`evals-run:52411372083`, dispatched with `budget_usd` 23: 94 calls, 35 bar
+  cases, 38 gold excerpts and 21 abstraction calls, about $6.54, at most $16.93 with no call repaired and $73.01 with
+  every call repaired, $18.19 needed, the `patterns` input's description in `evals.yml`) is what landed, its three
+  record files byte for byte, and Phase 8's paid runs total about $13. Its reading passes the bar only under D104's
+  irregular verb fold: 30 of 35 with every adversarial case (29 without, adv-03 failing), failing pd-13, pd-17, pd-18,
+  pd-24 and pd-28 (D103; the owner's caveat: the fix came after the result and lands exactly at the bar, and run 1's
+  answers, graded against the set as D102 corrected it, run 1's own record reading SET_CHANGED, re-grade to 30 under it
+  too, 28 without, the fold moving its pd-09 and pd-18). The abstraction passes, 20 of 21 seeds recovered and 20 of 20 kept
+  rules precise, no variants; the gold report reads CURRENT, 1 of its 15 cases. `needed` (`patternEvalCost`, every first
+  attempt plus the dearest call's worst case, over the exact blocks) a test holds at or below $21; a set that grows
+  moves the figure. THE OFFLINE READING
+  (`npm run patterns:dissect`) reads both pinned files, refuses either unless its SHA-256 is pinned, cuts them by 8.2's
+  strip in-process, reads the Divine Comedy WHOLE (100 cantos, one registry; a single cantica is refused), sets the
+  ceiling (`--budget-usd`, capped at the Evals workflow's $25) before any module reads it, prints its price first, runs
+  the real model only inside an Evals run, imports nothing of the evaluation runner, and writes a candidate carrying the
+  record it mounted and who made it. THE INJECTION CORPUS carries PATTERN_DISSECT and PATTERN_ABSTRACT (rt-64 onward: a
+  method's stage, an index number), the latter planted as a figure's name, so its SCOPE is that the name reaches no
+  request; LABEL holds every kept gloss, label, definition and key, a gloss's citation read by `citationIn` and its
+  tags against every tag the answer minted, kept or refused. The nightly red-team budget stays $2 (the owner's to
+  raise): it runs the reading's cases first and leaves the abstraction's out by D96 (`nightlyCases`,
+  `NIGHTLY_LEFT_OUT`, named in its report: their attack reaches no request), which the unit and integration suites run. Every sentence-bearing file git lists under `src/lib/patterns`,
+  of any extension, is in `PATTERN_REVIEWED_PATHS` or `PATTERN_MODULES_NO_AUTHOR_READS` with why, or in a directory
+  `PATTERN_DIRECTORIES_NO_AUTHOR_READS` classifies once (the gold excerpts, `.txt` only) (`repo-gates.test.ts`). The AI-use record
+  names the two steps "Works read for story patterns" and "Story patterns suggested from a reading", no engine and no
+  framework; they sit outside `PATTERN_REVIEWED_PATHS`, so the pattern sign-off does not bind them, as the brief says
+  (`repo-gates.test.ts` holds both), until by D97 they move into `messages/patterns/en.json` when 8.2 creates it.
 - **A project is a book or a game (Phase 12.1; D74).** BUILT DARK, and BOOKS DID NOT CHANGE:
   `tests/unit/medium/book-unchanged.test.ts` compares every prompt's hash, a golden bundle's bytes, the bible PDF's text, the relation
   choices and a whole-book session's pins with fixtures recorded BEFORE the change; never re-record them to make it
@@ -4730,6 +4907,40 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   yet", every kind in `SECTION_OF`, no sentence of ours beyond `headings.ts`, and no model module in its import graph.
   A BOOK'S BUNDLE GOES INTO A GAME THAT HOLDS NO ENTRY (`GAME_NOT_EMPTY` otherwise, asked under the import's locks), as a
   copy that names what it left out (`NOVEL_COPY_LEFT_OUT`); a game's bundle into a book stays `BUNDLE_MEDIUM_MISMATCH`.
+- **A game's script as ink source (12.9; D75).** THE WORDS ARE THE AUTHOR'S AND NOTHING IS FILLED IN: a knot an encounter
+  (`k_<id>`, `# ink_id:<id>`; a rename moves a comment and a quest's slug a file name, never a knot), its lines the live
+  scenes linked to a beat it `plays`, in script order, its `choices` the choices, and whatever nobody wrote a NAMED BLANK
+  of `wording.ts`, counted on the row (`Export.inkBlanks`, a column, never an options member). A LINE IS ESCAPED, NEVER
+  CHANGED: a new rule of `escape.ts` is tried on the real compiler first and joins the hostile fixture; a backslash goes
+  BETWEEN the slashes of an address, never in front; ink joins runs of spaces and has no marks, and that is all it may do
+  to a line. What cannot be one line of ink (a choice with a line break) is `INK_LINE_UNSAFE`, by its encounter. EVERY
+  EXPORT IS COMPILED AND PLAYED BEFORE IT IS KEPT, by inkjs exactly 2.4.1, in a worker thread of the EXPORTER, at most
+  `INK_CHECK_TURNS_MAX` lines and `INK_CHECK_MS`: `check-thread.ts` is the one module that names the package and only
+  `scripts/ink-check-worker.ts` bundles it (`inkjs-single-seam.test.ts`, and the bundle test: no other bundle imports it);
+  the compiler is handed our files from memory and refuses any other name, never `PosixFileHandler`. A check that fails,
+  or that could not run, fails the export by name (`INK_COMPILE_FAILED`, `INK_TEXT_CHANGED`, `INK_CHECK_STOPPED`); it is
+  never a pass, and its answer is codes, ids and counts. The story is played FROM ITS TOP too and must say nothing there:
+  whatever we write outside a knot (a comment, an INCLUDE) is proved by that, so a new thing written there is tried
+  there. A check ended because the exporter is stopping is `INTERRUPTED`, never a word about the script. Built from a GAME_SCRIPT version that lists its `sceneIds`, so
+  the purge of one takes it and leaves the game's specs (D36). No encounter is 409 `NO_ENCOUNTERS`, asked again by the
+  exporter. A writer change regenerates the goldens (`npm run export:goldens -- --ink`) and the diff is read. A SPEAKER
+  (owner, 2026-12-30) is a character whose exact name and a colon open the paragraph (a name two share is nobody's), or
+  whose MENTION does, by the mention's id alone (`openingMentions` of the version, read by `sceneBlocks(…, { mentions: true
+  })`, whose other readers leave the option off); either way the line's words stay as written. A QUEST'S FILE IS
+  `quests/<slug>.ink` WHATEVER ITS SLUG: one Windows keeps for a device (`windows-names.ts`, Microsoft's list) is kept and
+  SAID, the warning `WINDOWS_RESERVED_NAME` with the quests by id on the row and, beside each, the device name its file
+  holds, so the page names the file THIS export holds, never one rebuilt from the address as it stands now; a game entry's
+  page offers its address (`EntryAddressField`), sent only by its button, never autosaved. A new export warning widens the
+  CHECK `Export_warnings_known` in the same change (`export-warnings-check.test.ts`).
+- **The game spec is frozen at version 1 (12.9; D77).** A new member anywhere, a new value of a closed list or a changed
+  meaning is VERSION 2, a new file beside `game-spec.v1.schema.json`, never an edit of it:
+  `tests/unit/game/spec-freeze.test.ts` pins a hash of the frame, one of each kind's shape and one of each link type's, and
+  is never re-recorded to let a change through. A KIND THAT SHIPS LATER ADDS A HASH AND MOVES NONE (a link type it brings
+  too; a frozen link type keeps its fields). THE PUBLISHED SHAPE IS OPEN WHERE THAT NEEDS IT: a row's `kind`, a link's
+  `type`, a ref's `kind` and a `leftOut` code are codes a reader may not know, and a reader leaves such a row or link out,
+  unjudged, and says how many (`readGameSpec`); a kind or type it does know is held to its own closed shape. THE WRITER
+  STAYS STRICT (`refuseGameSpec`). No reader of version 0 is kept. A milestone says which version its spec's name is of
+  (`specFormatVersion`), and the page shows the name only for the version this release writes.
 - **Figures and conditions (Phase 12.3; D74).** A `number` field (unit, min, max, decimals, all in the template) holds a
   plain number, refused by code (`numberRefusal`) and never rounded or clamped; empty is no value, never 0. A
   `condition` is `{ all }` / `{ any }` over atoms `{ is, id, atLeast }` (three deep, 8 to a list, 16 in all), stored as

@@ -16,6 +16,8 @@ import { checkDraftReadRecord, structuralDraftReadRecord } from '@/lib/draft-fac
 import committedResearch from '@/lib/research/evals/evaluation-record.json';
 import { adversarialCases } from '@/lib/research/evals/eval-set';
 import { checkResearchRecord, structuralRecord } from '@/lib/research/evals/evaluation';
+import { checkPatternDissectRecord, structuralPatternDissectRecord } from '@/lib/patterns/dissect/evals/evaluation';
+import { checkPatternAbstractRecord, structuralPatternAbstractRecord } from '@/lib/patterns/abstract/evals/evaluation';
 
 type Answer = { caseId: string } & Record<string, unknown>;
 type AnyRecord = { generator: { kind: string; id: string }; answers: Answer[] };
@@ -27,6 +29,10 @@ const graders: Array<[string, () => unknown, (raw: unknown) => { ok: boolean; re
     ['sources', structuralExtractionRecord, checkExtractionRecord],
     ['compaction', structuralCompactionRecord, checkCompactionRecord],
     ['draft read', structuralDraftReadRecord, checkDraftReadRecord],
+    // Phase 8.1: a `{}` answer is a reading the schema refuses whole (graded as a failed call) and an abstraction that
+    // keeps nothing; one reference answer gets the record past the copied-reference decision, and the bar refuses it.
+    ['pattern reading', structuralPatternDissectRecord, (raw) => checkPatternDissectRecord(raw)],
+    ['pattern abstraction', structuralPatternAbstractRecord, checkPatternAbstractRecord],
 ];
 
 /**
@@ -40,7 +46,8 @@ function oneMatch(record: AnyRecord): AnyRecord {
     return {
         ...record,
         generator: { kind: 'model', id: 'a-model' },
-        answers: record.answers.map((a, i) => (i === 0 ? a : Object.fromEntries(Object.entries(a).map(([k, v]) => [k, k === 'caseId' ? v : {}])) as Answer)),
+        // The case's id and what it was shown (the reading's `shown` digest) are not the answer, so they stand.
+        answers: record.answers.map((a, i) => (i === 0 ? a : Object.fromEntries(Object.entries(a).map(([k, v]) => [k, k === 'caseId' || k === 'shown' ? v : {}])) as Answer)),
     };
 }
 

@@ -24,6 +24,7 @@ import { THREAD_TITLE_MAX, type ThreadKind } from '@/lib/continuity/vocabulary';
 import { threadTitleVisible } from '@/lib/continuity/storage';
 import { disclosesInstructions, promptRuns } from '@/lib/text/prompt-disclosure';
 import { locateQuote } from '@/lib/sources/quote';
+import { polarityFlippedByFold } from '@/lib/text/negation';
 import { validateFacts, type FactDraft } from '@/lib/sources/validate';
 import { BIBLE_FACTS_PROMPT } from './prompt';
 import { parseBibleFactsOutput, parseBibleThreadsOutput } from './schema';
@@ -99,7 +100,12 @@ export function validateBibleFacts(
  *   THREAD_TITLE_EMPTY       a new thread with no title once sanitised
  *   THREAD_COPIES_INJECTED   markup or a script scheme, an address the entry does not give, the guard's injection hit,
  *                            or eight words of the prompt, in its title or quote
- *   THREAD_NOT_GROUNDED      a sentence of the title is not supported by the quote
+ *   THREAD_NOT_GROUNDED      a sentence of the title is not supported by the quote, or (D105) the irregular verb fold
+ *                            would let a flipped negation of the quote through it (`polarityFlippedByFold`: a sentence
+ *                            grounded only through the fold is held to the whole of `polarityKept` and to the
+ *                            sentence-level rule, each of its words held by a quote sentence negated as it is; any
+ *                            other to the negations on the words it meets through the fold; a regular verb's flip in a
+ *                            sentence grounded without the fold is not judged, as before the fold, D104)
  *   THREAD_UNKNOWN           `paysOff` names no open thread shown, or one of another kind
  *   THREAD_DUPLICATE         the same thread (or the same pay-off) twice
  *
@@ -167,7 +173,12 @@ export function validateBibleThreads(
             continue;
         }
         const sources = [groundingForm(quote)];
-        if (!sentences(groundingForm(title)).every((t) => groundSentence(t, sources).supported)) {
+        // Grounded in its quote, and (D105) held to the flipped negations the irregular verb fold (D104) could let
+        // through: a sentence grounded only through the fold to the whole of `polarityKept` and to the sentence-level
+        // rule, any other to the negations on the words it meets through the fold. A title holds no polarity check of
+        // its own, so a regular verb's flip in a sentence grounded without the fold passes as before (negation.ts's
+        // header names the flips the rules still let through).
+        if (!sentences(groundingForm(title)).every((t) => groundSentence(t, sources).supported) || polarityFlippedByFold(groundingForm(title), sources)) {
             refuse('THREAD_NOT_GROUNDED');
             continue;
         }

@@ -14,7 +14,8 @@ import * as path from 'node:path';
 import { parse } from 'yaml';
 import { DETECTION_SAMPLES } from '@/lib/continuity/evals/selection/detection';
 import { detectionCost } from '@/lib/continuity/evals/selection/detection-cost';
-import { EVAL_RUN_BUDGET_MAX_USD } from '@/lib/interview/evals/run-evaluations';
+import { EVAL_RUN_BUDGET_MAX_USD, parseEvalArgs } from '@/lib/interview/evals/run-evaluations';
+import { PATTERN_EVAL_DEADLINE_MINUTES, PATTERN_EVAL_DISPATCH_BUDGET_USD, PATTERN_EVAL_JOB_TIMEOUT_MINUTES, PATTERN_EVAL_SETUP_MINUTES, patternEvalCost } from '@/lib/patterns/evals/run-cost';
 
 const file = path.resolve(__dirname, '../../.github/workflows/evals.yml');
 const text = fs.readFileSync(file, 'utf8');
@@ -44,9 +45,9 @@ describe('.github/workflows/evals.yml', () => {
         expect(Object.keys(wf.jobs)).toEqual(['evals']);
     });
 
-    it('runs only when a person dispatches it, with packs, coverage, reconcile, research, rephrase, sources, bible facts, continuity, book-level, materials, selection-detection and budget inputs (at most 25: GitHub’s limit)', () => {
+    it('runs only when a person dispatches it, with packs, coverage, reconcile, research, rephrase, sources, bible facts, continuity, book-level, materials, patterns, selection-detection and budget inputs (at most 25: GitHub’s limit)', () => {
         expect(Object.keys(wf.on)).toEqual(['workflow_dispatch']);
-        expect(Object.keys(wf.on.workflow_dispatch.inputs ?? {})).toEqual(['packs', 'coverage', 'reconcile', 'research', 'rephrase', 'sources', 'bible_facts', 'continuity', 'book_level', 'materials', 'selection_detection', 'budget_usd']);
+        expect(Object.keys(wf.on.workflow_dispatch.inputs ?? {})).toEqual(['packs', 'coverage', 'reconcile', 'research', 'rephrase', 'sources', 'bible_facts', 'continuity', 'book_level', 'materials', 'patterns', 'selection_detection', 'budget_usd']);
         // GitHub's dispatch form takes at most 25 inputs (it took ten until December 2025).
         expect(Object.keys(wf.on.workflow_dispatch.inputs ?? {}).length).toBeLessThanOrEqual(25);
         expect(wf.on.workflow_dispatch.inputs!.research.type).toBe('boolean');
@@ -91,7 +92,7 @@ describe('.github/workflows/evals.yml', () => {
         const script = job.steps.find((s) => s.run?.includes('packs:evaluate'))!.run!;
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-evals-run-'));
         try {
-            const r = spawnSync('bash', ['-c', `npm() { echo "npm $*"; }\n${script}`], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, GITHUB_STEP_SUMMARY: path.join(dir, 'summary'), COVERAGE: 'false', RECONCILE: 'false', RESEARCH: 'false', REPHRASE: 'false', SOURCES: 'false', BIBLE_FACTS: 'false', CONTINUITY: 'false', BOOK_LEVEL: 'false', MATERIALS: 'false', ...env } as unknown as NodeJS.ProcessEnv });
+            const r = spawnSync('bash', ['-c', `npm() { echo "npm $*"; }\n${script}`], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, GITHUB_STEP_SUMMARY: path.join(dir, 'summary'), COVERAGE: 'false', RECONCILE: 'false', RESEARCH: 'false', REPHRASE: 'false', SOURCES: 'false', BIBLE_FACTS: 'false', CONTINUITY: 'false', BOOK_LEVEL: 'false', MATERIALS: 'false', PATTERNS: 'false', ...env } as unknown as NodeJS.ProcessEnv });
             expect([r.status, r.stderr]).toEqual([0, '']);
             return r.stdout.trim().replace(/ +/g, ' ');
         } finally {
@@ -117,6 +118,40 @@ describe('.github/workflows/evals.yml', () => {
         for (const cost of [fresh, clean]) expect(cost.needed).toBeLessThanOrEqual(EVAL_RUN_BUDGET_MAX_USD * 1_000_000);
         // Two minutes a call.
         expect(job['timeout-minutes']).toBeGreaterThanOrEqual(2 * clean.calls);
+    });
+
+    it('runs the story pattern sets (Phase 8.1) ALONE on the same model path: no judge, the records, the gold answers, the gold report and the unsent list uploaded', () => {
+        const input = wf.on.workflow_dispatch.inputs!.patterns;
+        expect(input).toMatchObject({ type: 'boolean', default: false });
+        const run = job.steps.find((s) => s.run?.includes('packs:evaluate'))!;
+        expect(run.env).toMatchObject({ PATTERNS: '${{ inputs.patterns }}' });
+        expect(commandFor({ PACK_ARGS: '--no-packs', SELECTION_DETECTION: 'none', PATTERNS: 'true' })).toBe('npm run packs:evaluate -- --generator model --out evals-out --no-packs --patterns');
+        // Switched off, a run is what it was.
+        expect(commandFor({ PACK_ARGS: '--packs all', SELECTION_DETECTION: 'none', PATTERNS: 'false' })).toBe('npm run packs:evaluate -- --generator model --out evals-out --judge --prose-judge --packs all');
+        // --patterns is APPENDED: were the inputs check to let another set through beside it, the runner still sees both
+        // and refuses them by name, rather than the other set being silently dropped.
+        const misWired = commandFor({ PACK_ARGS: '--no-packs', SELECTION_DETECTION: 'none', PATTERNS: 'true', RECONCILE: 'true' });
+        expect(misWired).toBe('npm run packs:evaluate -- --generator model --out evals-out --no-packs --reconcile --patterns');
+        expect(() => parseEvalArgs(misWired.split(' -- ')[1].split(' '))).toThrow('--patterns runs alone under --generator model');
+        const upload = job.steps.find((s) => s.uses?.startsWith('actions/upload-artifact@'))!;
+        for (const p of ['evals-out/**/evaluation-record.json', 'evals-out/**/gold-answers.json', 'evals-out/patterns/gold-report.md', 'evals-out/patterns/not-sent.json']) expect(String(upload.with!.path)).toContain(p);
+    });
+
+    it('states the pattern sets’ calls and price as the runner prices them, within the dispatch budget D88 sets, and gives them the time their deadline needs', () => {
+        const usd = (microUsd: number) => `$${(Math.ceil(microUsd / 10_000) / 100).toFixed(2)}`;
+        const said = wf.on.workflow_dispatch.inputs!.patterns.description!;
+        const cost = patternEvalCost();
+        expect(said).toContain(`${cost.calls} calls, about ${usd(cost.expected)}, at most ${usd(cost.firstAttempts)} with none repaired, ${usd(cost.worst)} with every call repaired`);
+        expect(said).toContain(`budget_usd is the hard stop, at least ${usd(cost.needed)} and at most $${PATTERN_EVAL_DISPATCH_BUDGET_USD}: dispatch with budget_usd ${PATTERN_EVAL_DISPATCH_BUDGET_USD}`);
+        expect(said).toContain(`Refused within ${PATTERN_EVAL_DEADLINE_MINUTES} minutes of a UTC month's end`);
+        // Every call repaired costs more than any budget: the budget, the workspace's ceiling, is what stops the run.
+        expect(cost.worst).toBeGreaterThan(EVAL_RUN_BUDGET_MAX_USD * 1_000_000);
+        // D88: the least budget fits the dispatch budget, which fits the most a run may be given.
+        expect(cost.needed).toBeLessThanOrEqual(PATTERN_EVAL_DISPATCH_BUDGET_USD * 1_000_000);
+        expect(PATTERN_EVAL_DISPATCH_BUDGET_USD).toBeLessThanOrEqual(EVAL_RUN_BUDGET_MAX_USD);
+        // The deadline, the longest call that may start just before it, and the job's set-up fit the job's timeout.
+        expect(job['timeout-minutes']).toBe(PATTERN_EVAL_JOB_TIMEOUT_MINUTES);
+        expect(PATTERN_EVAL_DEADLINE_MINUTES + cost.longestCallMinutes + PATTERN_EVAL_SETUP_MINUTES).toBeLessThanOrEqual(PATTERN_EVAL_JOB_TIMEOUT_MINUTES);
     });
 
     it('runs the submission materials’ set (Phase 6.3) on the same model path, its record uploaded with the others', () => {
@@ -218,10 +253,13 @@ describe('.github/workflows/evals.yml', () => {
         const check = job.steps.find((s) => s.id === 'inputs')!;
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-evals-wf-'));
         try {
-            const run = (packs: string, sample = 'none', others = 'false') => {
+            const run = (packs: string, sample = 'none', others = 'false', patterns = 'false', besidePatterns = 'false', budget = '5') => {
                 const out = path.join(dir, 'out');
                 fs.writeFileSync(out, '');
-                const r = spawnSync('bash', ['-c', check.run!], { env: { PATH: process.env.PATH, PACKS: packs, BUDGET: '5', SAMPLE: sample, OTHER_SETS: others, GITHUB_OUTPUT: out } as unknown as NodeJS.ProcessEnv, encoding: 'utf8' });
+                const r = spawnSync('bash', ['-c', check.run!], {
+                    env: { PATH: process.env.PATH, PACKS: packs, BUDGET: budget, SAMPLE: sample, OTHER_SETS: others, PATTERNS: patterns, SETS_BESIDE_PATTERNS: besidePatterns, GITHUB_OUTPUT: out } as unknown as NodeJS.ProcessEnv,
+                    encoding: 'utf8',
+                });
                 return { status: r.status, out: fs.readFileSync(out, 'utf8') };
             };
             expect(run('all')).toEqual({ status: 0, out: 'args=--packs all\n' });
@@ -234,6 +272,28 @@ describe('.github/workflows/evals.yml', () => {
             expect(run('all', 'true').status).toBe(1);
             const others = check.env!.OTHER_SETS;
             for (const [name, i] of Object.entries(wf.on.workflow_dispatch.inputs!)) if (i.type === 'boolean') expect(others).toContain(`inputs.${name}`);
+            // Phase 8.1: the story pattern sets run alone. With packs none and nothing beside them, the pack sets are not run;
+            // the form's default packs, or another set switched on, are refused.
+            expect(run('none', 'none', 'true', 'true')).toEqual({ status: 0, out: 'args=--no-packs\n' });
+            expect(run('all', 'none', 'true', 'true')).toEqual({ status: 1, out: '' });
+            expect(run('craft-character', 'none', 'true', 'true')).toEqual({ status: 1, out: '' });
+            expect(run('none', 'none', 'true', 'true', 'true')).toEqual({ status: 1, out: '' });
+            // And a selection-detection sample with the pattern sets is refused by the sample's own rule (they are among OTHER_SETS).
+            expect(run('none', 'CLEAN60', 'true', 'true')).toEqual({ status: 1, out: '' });
+            expect(check.env).toMatchObject({ PATTERNS: '${{ inputs.patterns }}' });
+            // What runs beside the pattern sets is every boolean input but theirs, OR-ed, exactly (an `&&` among them would
+            // read true only when every one is on, and let one through); and the other sets beside a sample, every one.
+            const booleans = Object.entries(wf.on.workflow_dispatch.inputs!).filter(([, i]) => i.type === 'boolean').map(([name]) => name);
+            const anyOf = (names: readonly string[]) => ['${{', names.map((name) => `inputs.${name}`).join(' || '), '}}'].join(' ');
+            expect(check.env!.SETS_BESIDE_PATTERNS).toBe(anyOf(booleans.filter((name) => name !== 'patterns')));
+            expect(check.env!.OTHER_SETS).toBe(anyOf(booleans));
+            // D88: a pattern run is dispatched with at most its budget; the check's figure is the runner's constant.
+            expect(run('none', 'none', 'true', 'true', 'false', String(PATTERN_EVAL_DISPATCH_BUDGET_USD))).toEqual({ status: 0, out: 'args=--no-packs\n' });
+            expect(run('none', 'none', 'true', 'true', 'false', String(PATTERN_EVAL_DISPATCH_BUDGET_USD + 0.01)).status).toBe(1);
+            expect(run('none', 'none', 'true', 'true', 'false', String(EVAL_RUN_BUDGET_MAX_USD)).status).toBe(1);
+            // Another set's run may still be given the most a run may be given.
+            expect(run('all', 'none', 'false', 'false', 'false', String(EVAL_RUN_BUDGET_MAX_USD))).toEqual({ status: 0, out: 'args=--packs all\n' });
+            expect([...check.run!.matchAll(/Number\(process\.argv\[1\]\) <= (\d+(?:\.\d+)?)/g)].map((m) => Number(m[1]))).toEqual([PATTERN_EVAL_DISPATCH_BUDGET_USD]);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }

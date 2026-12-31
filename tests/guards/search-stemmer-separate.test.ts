@@ -48,8 +48,8 @@ export function resolveSpecifier(from: string, spec: string): string {
 
 const isSearchModule = (p: string) => p === 'src/lib/search' || p.startsWith('src/lib/search/');
 const LIGHT_STEMMER = 'src/lib/interview/text';
-/** The modules grounding and deduplication live in: they keep the light stemmer, and never reach search. */
-const GROUNDING_MODULES = ['src/lib/interview/text', 'src/lib/interview/candidates', 'src/lib/interview/dedupe', 'src/lib/enrichment/validate', 'src/lib/research/validate', 'src/lib/research/sources'];
+/** The modules grounding and deduplication live in (the irregular verb fold and the polarity check that folds with it, D104, among them): they keep the light stemmer, and never reach search. */
+const GROUNDING_MODULES = ['src/lib/interview/text', 'src/lib/interview/irregular-verbs', 'src/lib/text/negation', 'src/lib/interview/candidates', 'src/lib/interview/dedupe', 'src/lib/enrichment/validate', 'src/lib/research/validate', 'src/lib/research/sources'];
 
 const files = repoRelativeFiles().filter((f) => /^(src|scripts)\/.*\.(ts|tsx)$/.test(f));
 const importsOf = (f: string) => importSpecifiers(f, fs.readFileSync(path.join(REPO_ROOT, f), 'utf8')).map((s) => resolveSpecifier(f, s));

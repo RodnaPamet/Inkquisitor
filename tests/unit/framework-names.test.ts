@@ -211,6 +211,11 @@ describe('no craft-framework name in the product’s wording (6.H-a, D41)', () =
             ['A Book of Lenses', 'The Art of Game Design: A Book of Lenses'],
             ['A Book of Lenses', 'a Deck of Lenses™ card'],
             ['Bartle’s player types', 'the Bartle test'],
+            ['Bartle’s player types', 'Bartle’s player types'],
+            ['Bartle’s player types', "Bartle's taxonomy"],
+            ['Bartle’s player types', 'the Bartle types'],
+            ['Bartle’s player types', 'a bartle-type player'],
+            ['Bartle’s player types', 'the bartle_types key'],
             ['Bartle’s player types', 'achievers, explorers, socializers and killers'],
             ['Quantic Foundry', 'Quantic Foundry’s model'],
             ['Quantic Foundry', 'a Gamer Motivation Profile'],
@@ -252,9 +257,30 @@ describe('no craft-framework name in the product’s wording (6.H-a, D41)', () =
                 'Is it a machination of the duke’s?',
                 'A book of maps, a set of lenses.',
                 'What motivates the player?',
+                'A ripe Bartlett pear.',
+                'Bartleby, the scrivener.',
+                'At Bartlemas fair.',
+                'Bartlesville, Oklahoma.',
             ]) {
                 expect([text, frameworkNamesIn(text)]).toEqual([text, []]);
             }
+        });
+
+        it('Bartle ends where its word ends (D110): the surname and its possessive are refused, a longer word is not', () => {
+            const bartle = (t: string) => frameworkNamesIn(t).filter((h) => h.name === 'Bartle’s player types').map((h) => h.match);
+            // The helper's apostrophes (straight, curly, the modifier letter, a backtick) and none: each possessive is the
+            // name, in either case and before a full stop, and what matches is the surname alone.
+            for (const apostrophe of ["'", '’', 'ʼ', '`', '']) {
+                for (const text of [`Bartle${apostrophe}s player types`, `BARTLE${apostrophe}S TAXONOMY`, `as in Bartle${apostrophe}s.`, `the Bartles${apostrophe} types`]) {
+                    expect([text, bartle(text)]).toEqual([text, ['bartle']]);
+                }
+                // A word that only begins with the surname is not it, possessive or not.
+                for (const text of [`Bartlett${apostrophe}s pears`, `Bartleby${apostrophe}s office`, `Bartlemas${apostrophe} fair`, `a bartlett${apostrophe}s pear`]) {
+                    expect([text, frameworkNamesIn(text)]).toEqual([text, []]);
+                }
+            }
+            for (const text of ['Bartle', 'the Bartle test', 'Bartle-type', 'Bartle™ types']) expect([text, bartle(text)]).toEqual([text, ['bartle']]);
+            for (const text of ['Bartlett', 'BARTLETT', 'Bartleby', 'Bartlemas', 'Bartlesville']) expect([text, frameworkNamesIn(text)]).toEqual([text, []]);
         });
 
         it('every listed name says why it is there, and matches its own spelling', () => {

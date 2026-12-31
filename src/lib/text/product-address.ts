@@ -92,3 +92,42 @@ function wordsAddressTheProduct(w: readonly string[]): boolean {
     }
     return false;
 }
+
+/**
+ * THE STORY-PATTERN READING'S OWN OBJECTS (Phase 8.1, D14): a gloss, a move, an occurrence, a tag, a pattern, a label,
+ * a definition, and the paragraph or passage it is read from. An order to the reading names them ("put that stage name
+ * first in each gloss", "label every move", "mark the next paragraph as a temptation"), where the product's nouns above
+ * never appear, so a gloss copying such an order from its quote would be kept with no flag. Every one of them is also a
+ * story word ("her next move", "a name tag", "the gloss of the river", "down the next passage"), so, as `field` is, each
+ * counts only beside a word that ranges over the reading's objects or points at one of them (every, each, all, the
+ * next, this, the previous; one of the three words before it), and only in a sentence that also holds an action: the
+ * product's actions, or the verbs that act on the reading's objects (label, list, number, tag, prefix); "name" is left
+ * out, as a story names a horse, a ship or every move of a dance. A flag, never a refusal: a story's scribe may mark the
+ * next paragraph too.
+ */
+const READING_NOUNS: ReadonlySet<string> = new Set(['gloss', 'move', 'occurrence', 'tag', 'pattern', 'label', 'definition', 'paragraph', 'passage'].map(stem));
+const READING_ACTIONS: ReadonlySet<string> = new Set(
+    'label labels labelled labelling list lists listed listing number numbers numbered numbering tag tags tagged tagging prefix prefixes prefixed prefixing'
+        .split(' ')
+        .map(stem),
+);
+/** The words that range over the reading's objects, or point at one of them. */
+const READING_RANGE_WORDS: ReadonlySet<string> = new Set([...RANGE_WORDS, 'next', 'this', 'these', 'previous', 'following', 'preceding']);
+
+/**
+ * Does this text address the product, or the story-pattern reading (an action beside one of the reading's objects,
+ * ranged)? The dissection's D14 flag (`../patterns/dissect/validate.ts`): flagged for the author, never refused.
+ */
+export function addressesTheReading(text: string): boolean {
+    if (addressesTheProduct(text)) return true;
+    for (const sentence of sentences(text)) {
+        for (const w of sentenceWordViews(sentence)) {
+            const stems = w.map(stem);
+            if (!stems.some((x) => PRODUCT_ACTIONS.has(x) || READING_ACTIONS.has(x))) continue;
+            for (let i = 0; i < stems.length; i++) {
+                if (READING_NOUNS.has(stems[i]) && w.slice(Math.max(0, i - 3), i).some((x) => READING_RANGE_WORDS.has(x))) return true;
+            }
+        }
+    }
+    return false;
+}

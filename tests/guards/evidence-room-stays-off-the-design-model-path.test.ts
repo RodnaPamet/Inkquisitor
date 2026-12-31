@@ -35,6 +35,7 @@ const CENSUS: Readonly<Record<string, { side: 'ROOM' | 'NAMES'; why: string }>> 
     [REPOSITORY]: { side: 'ROOM', why: 'the one repository of the room: every query of its tables, each taking the room\'s own transaction' },
     'src/lib/game/evidence/room.ts': { side: 'ROOM', why: 'the one setter of `app.evidence_room`, the table list and the dump pattern' },
     'src/app-layer/usecases/game-studies.ts': { side: 'ROOM', why: 'the usecases of a study: declare, read, delete; the one caller of the room in 17.1' },
+    'src/app-layer/usecases/game-study-play.ts': { side: 'ROOM', why: 'the play interview (17.2): its sittings, questions, notes, marks and the author\'s own copy of them, all in the room' },
     'src/app-layer/repositories/workspace-deletion.repository.ts': {
         side: 'ROOM',
         why: 'the purge of a workspace reads its studies\' folder ids (two random ids a row, never a sealed column) outside row-level security, to remove the folders no cascade takes',

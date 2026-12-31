@@ -100,6 +100,24 @@ const COLUMNS: Readonly<Record<string, Readonly<Record<string, Column>>>> = {
         outcome: { is: 'CODE', check: 'EvidenceRun_shapes' },
         requestedById: { is: 'ID', of: 'who asked' },
     },
+    EvidenceSession: {
+        id: row,
+        workspaceId: workspace,
+        studyId: study,
+        unitId: { is: 'ID', of: 'the part played, a unit of the same study' },
+        lengthMode: { is: 'CODE', check: 'EvidenceSession_length_known' },
+        state: { is: 'CODE', check: 'EvidenceSession_state_known' },
+    },
+    EvidenceAsk: {
+        id: row,
+        workspaceId: workspace,
+        studyId: study,
+        sessionId: { is: 'ID', of: 'its sitting, an EvidenceSession of the same study' },
+        templateKey: { is: 'CODE', check: 'EvidenceAsk_template_shape' },
+        sealed: { is: 'SEALED', sanitiser: 'askForStorage', holds: 'the question as it was shown, a follow-up\'s quoted name of a thing of the game among it', leftOut: LEFT_OUT },
+        state: { is: 'CODE', check: 'EvidenceAsk_state_known' },
+        itemId: { is: 'ID', of: 'the note that answered it, an item of the same study' },
+    },
     EvidenceKey: {
         id: row,
         workspaceId: workspace,
@@ -172,9 +190,18 @@ it('every String column is a code, a hash, an id, `sealed` or the key; a code an
     expect(problems(asSchema, COLUMNS, migrations)).toEqual([]);
 });
 
+/** A column of the room whose name is one the design room uses, and that points inside the room: the model it points at. */
+const ROOM_OWN_POINTERS: Readonly<Record<string, string>> = { 'EvidenceAsk.sessionId': 'EvidenceSession' };
+
 it('no table of the room holds a column that points at a book, an entry or a scene', () => {
     const names = models.flatMap((m) => scalars(m).map((f) => `${m.name}.${f.name}`));
-    expect(names.filter((n) => /\.(bookId|elementId|sceneId|relationId|sessionId|answerId)$/.test(n))).toEqual([]);
+    expect(names.filter((n) => /\.(bookId|elementId|sceneId|relationId|sessionId|answerId)$/.test(n) && !(n in ROOM_OWN_POINTERS))).toEqual([]);
+    // A sitting of the play interview is the room's own, never an interview session of the design room.
+    for (const [column, target] of Object.entries(ROOM_OWN_POINTERS)) {
+        const [model] = column.split('.');
+        expect([column, models.find((m) => m.name === model)?.fields.some((f) => f.type === target)]).toEqual([column, true]);
+        expect(isEvidenceTable(target)).toBe(true);
+    }
     const targets = new Set(models.flatMap((m) => m.fields.filter((f) => modelNames.has(f.type)).map((f) => f.type)));
     expect([...targets].filter((t) => !isEvidenceTable(t)).sort()).toEqual(['User', 'Workspace']);
 });
@@ -187,8 +214,8 @@ describe('the sealed columns', () => {
         .filter((rel) => /^(src|scripts|desktop|packages)\//.test(rel));
     const code = (rel: string): string => codeOf(fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8'));
 
-    it('are five, each with the sanitiser its document passes, what it holds and why the shared lists leave it out', () => {
-        expect(sealed.map((s) => `${s.model}.${s.column}`).sort()).toEqual(['EvidenceClaim.sealed', 'EvidenceDeclaration.sealed', 'EvidenceItem.sealed', 'EvidenceStudy.sealed', 'EvidenceUnit.sealed']);
+    it('are six, each with the sanitiser its document passes, what it holds and why the shared lists leave it out', () => {
+        expect(sealed.map((s) => `${s.model}.${s.column}`).sort()).toEqual(['EvidenceAsk.sealed', 'EvidenceClaim.sealed', 'EvidenceDeclaration.sealed', 'EvidenceItem.sealed', 'EvidenceStudy.sealed', 'EvidenceUnit.sealed']);
         for (const s of sealed) {
             expect([s.model, s.holds.length > 10, s.leftOut.length > 40]).toEqual([s.model, true, true]);
             // The sanitiser is in storage.ts, and what it answers is marked fit to seal there and nowhere else.

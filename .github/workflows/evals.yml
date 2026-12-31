@@ -58,6 +58,19 @@
 #     `pack-evaluation-records`. The workflow pushes and commits NOTHING
 #     (`contents: read`): a person reviews the records and lands them in a pull
 #     request, beside the packs (docs/implementation-notes/2026-11-19-2.3-dials-and-packs.md, "Evals").
+#   - THE STORY PATTERN SETS, ALONE (Phase 8.1; D88, D91). `patterns` runs the
+#     reading bar, the abstraction set and the gold report over the two works
+#     (evals-out/patterns/: dissect/ and abstract/ committed over the records
+#     beside the sets in src/lib/patterns/dissect/evals/ and
+#     src/lib/patterns/abstract/evals/, the gold answers over
+#     src/lib/patterns/dissect/evals/gold-answers.json; the gold report and
+#     not-sent.json are read, never committed). It is approved and budgeted on
+#     its own: packs none and every other set off, or the inputs check refuses,
+#     and neither judge runs beside it; a budget above D88's 23 dollars is
+#     refused, and so (by the runner) is a dispatch within the run's deadline of
+#     a UTC month's end, since its calls are held to the month it starts in. Its
+#     description states its calls and what they cost, held to the runner's own
+#     pricing by the test.
 #   - ONE SAMPLE, ALONE. `selection_detection` (the reasoning roadmap's report:
 #     evals-out/selection-detection/, never committed over a record) names a
 #     sample, and then the job runs that and nothing else: no pack set, neither
@@ -128,6 +141,11 @@ on:
         required: false
         default: false
         type: boolean
+      patterns:
+        description: "Story pattern sets (Phase 8.1), run ALONE (packs none, every other set off, no judges): the reading bar, the abstraction set and the gold report over the two works. 94 calls, about $6.54, at most $16.93 with none repaired, $73.01 with every call repaired; budget_usd is the hard stop, at least $18.19 and at most $23: dispatch with budget_usd 23 (D88). Refused within 320 minutes of a UTC month's end"
+        required: false
+        default: false
+        type: boolean
       selection_detection:
         description: "Selection-detection report on ONE sample, run alone (no packs, no judges). FRESH: does the check flag the pairs the selector shows; 101 calls, about $9.21. CLEAN60: more false flags on 60 clean cases? 120 calls, about $10.96, at most $19.98 if none is repaired. Needs budget_usd 25"
         required: false
@@ -154,8 +172,10 @@ jobs:
   evals:
     name: Evals (real model)
     runs-on: ubuntu-latest
-    # 120 deep calls, one at a time (the CLEAN60 sample): a run cut off here has been paid for.
-    timeout-minutes: 240
+    # 120 deep calls, one at a time (the CLEAN60 sample): a run cut off here has been paid for. The story pattern sets'
+    # 94 calls could take longer, so their runner sends nothing after its deadline (PATTERN_EVAL_DEADLINE_MINUTES,
+    # src/lib/patterns/evals/run-cost.ts), which the test holds inside this with the longest call and the set-up.
+    timeout-minutes: 360
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/inkquisitor_evals?schema=public
       DIRECT_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/inkquisitor_evals?schema=public
@@ -182,7 +202,9 @@ jobs:
           PACKS: ${{ inputs.packs }}
           BUDGET: ${{ inputs.budget_usd }}
           SAMPLE: ${{ inputs.selection_detection }}
-          OTHER_SETS: ${{ inputs.coverage || inputs.reconcile || inputs.research || inputs.rephrase || inputs.sources || inputs.bible_facts || inputs.continuity || inputs.book_level || inputs.materials }}
+          OTHER_SETS: ${{ inputs.coverage || inputs.reconcile || inputs.research || inputs.rephrase || inputs.sources || inputs.bible_facts || inputs.continuity || inputs.book_level || inputs.materials || inputs.patterns }}
+          PATTERNS: ${{ inputs.patterns }}
+          SETS_BESIDE_PATTERNS: ${{ inputs.coverage || inputs.reconcile || inputs.research || inputs.rephrase || inputs.sources || inputs.bible_facts || inputs.continuity || inputs.book_level || inputs.materials }}
         run: |
           set -euo pipefail
           if ! printf '%s' "$BUDGET" | grep -Eq '^[0-9]+(\.[0-9]{1,2})?$'; then echo "::error::budget_usd must be a number of US dollars"; exit 1; fi
@@ -191,6 +213,14 @@ jobs:
           if ! printf '%s' "$SAMPLE" | grep -Eq '^(none|FRESH|CLEAN60)$'; then echo "::error::selection_detection must be none, FRESH or CLEAN60"; exit 1; fi
           if [ "$SAMPLE" != "none" ]; then
             if [ "$OTHER_SETS" = "true" ]; then echo "::error::a selection-detection sample runs alone: switch the other sets off"; exit 1; fi
+            echo "args=--no-packs" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The story pattern sets are approved and budgeted on their own (D88): no pack set and no other set beside them.
+          if [ "$PATTERNS" = "true" ]; then
+            if [ "$PACKS" != "none" ] || [ "$SETS_BESIDE_PATTERNS" = "true" ]; then echo "::error::the story pattern sets run alone: set packs to none and switch every other set off"; exit 1; fi
+            # D88: Phase 8's spend is planned on one dispatch of at most 23 US dollars (the runner refuses more too).
+            if ! node -e 'process.exit(Number(process.argv[1]) <= 23 ? 0 : 1)' "$BUDGET"; then echo "::error::the story pattern sets are dispatched with at most 23 US dollars (D88)"; exit 1; fi
             echo "args=--no-packs" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -247,6 +277,7 @@ jobs:
           BOOK_LEVEL: ${{ inputs.book_level }}
           MATERIALS: ${{ inputs.materials }}
           SELECTION_DETECTION: ${{ inputs.selection_detection }}
+          PATTERNS: ${{ inputs.patterns }}
         run: |
           set -uo pipefail
           extra=""
@@ -268,6 +299,9 @@ jobs:
           # A selection-detection sample runs without either: nothing else spends its budget.
           judges="--judge --prose-judge"
           if [ "$SELECTION_DETECTION" != "none" ]; then judges=""; extra="--selection-detection=$SELECTION_DETECTION"; fi
+          # The story pattern sets run without either judge too: nothing else spends their budget.
+          # Appended, never replacing: were another set let through, the runner refuses it beside --patterns by name.
+          if [ "$PATTERNS" = "true" ]; then judges=""; extra="$extra --patterns"; fi
           # shellcheck disable=SC2086
           npm run packs:evaluate -- --generator model --out evals-out $judges $PACK_ARGS $extra | tee evals-summary.md
           status=${PIPESTATUS[0]}
@@ -284,6 +318,9 @@ jobs:
             evals-out/coverage-report.json
             evals-out/judge-report.json
             evals-out/prose-usefulness/judge-report.json
+            evals-out/**/gold-answers.json
+            evals-out/patterns/gold-report.md
+            evals-out/patterns/not-sent.json
             evals-summary.md
           if-no-files-found: warn
           retention-days: 30

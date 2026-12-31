@@ -26,6 +26,8 @@ import { compactionGateReport } from '@/lib/interview/compaction-gate';
 import { questionOrderGateReport } from '@/lib/interview/question-order/record-gate';
 import { draftReadGateReport } from '@/lib/draft-facts/record-gate';
 import { materialsGateReport } from '@/lib/materials/record-gate';
+import { patternDissectGateReport } from '@/lib/patterns/dissect/record-gate';
+import { patternAbstractGateReport } from '@/lib/patterns/abstract/record-gate';
 
 export type GateReport = (mode: PackRecordMode) => string | null | Promise<string | null>;
 
@@ -42,6 +44,9 @@ export const GATE_REPORTS: Readonly<Record<string, GateReport>> = {
     'question-order': questionOrderGateReport,
     'draft-read': draftReadGateReport,
     materials: materialsGateReport,
+    // Phase 8.1 (D11, D91): reading a work for story patterns, and abstracting patterns from a reading.
+    'pattern-dissect': patternDissectGateReport,
+    'pattern-abstract': patternAbstractGateReport,
 };
 
 /** Every gate's report that is not null, in `GATE_REPORTS` order. A gate that throws is reported as such, never skipped. */

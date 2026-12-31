@@ -44,6 +44,61 @@ export type ClaimDecision = (typeof CLAIM_DECISIONS)[number];
 export const RUN_STATES = ['QUEUED', 'RUNNING', 'STOPPED', 'FAILED', 'DONE'] as const;
 export type RunState = (typeof RUN_STATES)[number];
 
+// ── The play interview (17.2) ──
+
+/** QUESTIONS: a sitting of `questionsMax` questions (5..30); UNTIL_STOPPED: until the author stops it. */
+export const SESSION_LENGTH_MODES = ['QUESTIONS', 'UNTIL_STOPPED'] as const;
+export type SessionLengthMode = (typeof SESSION_LENGTH_MODES)[number];
+export const SESSION_QUESTIONS_MIN = 5;
+export const SESSION_QUESTIONS_MAX = 30;
+/** A sitting that runs until it is stopped still ends here: a sitting is an evening, not a log. */
+export const SESSION_UNTIL_STOPPED_MAX = 80;
+
+/** STOPPED: the author stopped it; DONE: its length was reached, or nothing was left to ask. */
+export const SESSION_STATES = ['OPEN', 'STOPPED', 'DONE'] as const;
+export type SessionState = (typeof SESSION_STATES)[number];
+
+export const ASK_STATES = ['ASKED', 'ANSWERED', 'SKIPPED'] as const;
+export type AskState = (typeof ASK_STATES)[number];
+
+export const SESSIONS_PER_STUDY_MAX = 200;
+export const ASKS_PER_STUDY_MAX = 2_000;
+/** Spans of a note the author marked as the game's own words, or as someone else's. */
+export const MARKED_SPANS_MAX = 20;
+/** A quote of published writing (a guide, a review, an interview) is at most this many words: someone else's words. */
+export const PUBLISHED_QUOTE_WORDS_MAX = 25;
+/** What a picture the author keeps elsewhere may be pointed at by: a time in the play, or the file's name. */
+export const PICTURE_POINTER_MAX = 200;
+/** An experiment is done three times. */
+export const EXPERIMENT_TRIES = 3;
+
+/** The refusals of the play interview, beside the rights' and the bounds': 400s and 409s, each worded under `game.study.play.refusals`. */
+export const PLAY_REFUSALS = [
+    'SESSION_OPEN',
+    'SESSION_ENDED',
+    'QUESTION_ANSWERED',
+    'QUOTE_NOT_IN_NOTE',
+    'NUMBER_INCOMPLETE',
+    'SLOT_UNKNOWN',
+    'SLOT_KIND_NOT_ACCEPTED',
+    'SLOT_REQUIRED',
+    'MOVE_UNKNOWN',
+    'SAME_TAKES_AND_GIVES',
+    'QUOTE_TOO_SHORT',
+    'SESSION_LENGTH_INVALID',
+    'SESSION_DATE_AHEAD',
+    'NOT_A_NOTE',
+    'NOTE_CORRECTED',
+    'QUOTE_TOO_LONG',
+    'ADDRESS_INVALID',
+    'EXPERIMENT_NOT_OFFERED',
+    'EXPERIMENT_DONE',
+    'CLAIM_DECIDED',
+    'UNIT_UNKNOWN',
+    'NOTHING_TO_ASK',
+] as const;
+export type PlayRefusal = (typeof PLAY_REFUSALS)[number];
+
 // ── Bounds. A cut is named (`truncated`), never silent. ──
 export const STUDIES_PER_WORKSPACE_MAX = 40;
 export const ITEMS_PER_STUDY_MAX = 5_000;

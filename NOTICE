@@ -603,3 +603,12 @@ Public domain (no licence required)
   Gutenberg plain-text editions with every Project Gutenberg header, footer,
   licence text and trademark removed. Provenance and the method:
   docs/prose-check-corpus.md.
+
+  The story-pattern gold report's excerpts (Phase 8.1),
+  src/lib/patterns/dissect/evals/gold/: passages of two translations in the
+  public domain in the United States, Henry Wadsworth Longfellow's translation
+  of Dante's Divine Comedy (1867) and Samuel Butler's prose translation of
+  Homer's Odyssey (1900, the 1922 edition), cut from pinned plain-text files
+  (each checked against its SHA-256) with every header, footer, licence text
+  and trademark of the file's source removed. Provenance and the method:
+  docs/patterns/gold-excerpts.md.

@@ -13,10 +13,14 @@ import { EVIDENCE_DUMP_EXCLUDE, EVIDENCE_TABLES, isEvidenceTable } from '@/lib/g
 import { newStudyKey, openEvidence, sealEvidence, SealedFileError } from '@/lib/game/evidence/seal';
 import { claimForStorage, claimShapeOk, declarationDetailsForStorage, EvidenceTextError, itemForStorage, oneGameKey, readStudyDetails, studyDetailsForStorage, unitForStorage } from '@/lib/game/evidence/storage';
 import {
+    ASK_STATES,
+    SESSION_LENGTH_MODES,
+    SESSION_STATES,
     CLAIM_DECISIONS,
     CLAIM_MAKERS,
     EVIDENCE_FOLDER,
     NEVER_PRINTED,
+    PLAY_REFUSALS,
     RIGHTS_HOLDERS,
     RUN_STATES,
     STUDY_BOUND_REFUSALS,
@@ -69,6 +73,9 @@ describe('the lists the code reads are the lists the database holds', () => {
         ['EvidenceClaim', 'decision', CLAIM_DECISIONS],
         ['EvidenceRun', 'act', STUDY_ACTS],
         ['EvidenceRun', 'state', RUN_STATES],
+        ['EvidenceSession', 'lengthMode', SESSION_LENGTH_MODES],
+        ['EvidenceSession', 'state', SESSION_STATES],
+        ['EvidenceAsk', 'state', ASK_STATES],
     ] as Array<[string, string, readonly string[]]>)('%s.%s', (table, column, list) => {
         expect(listed(table, column)).toEqual([...list]);
     });
@@ -115,6 +122,12 @@ describe('the refusals', () => {
         expect(printed('Clean room certified, and copyright free')).toEqual(['copyright-free', 'clean-room certified']);
         expect(printed('An illegally unsafe clearedness')).toEqual([]);
         for (const [code, text] of Object.entries(catalogue)) expect([code, printed(text)]).toEqual([code, []]);
+        // Nor anything the study pages show (17.2): every string of the study's catalogue, whatever it is under.
+        const study = (JSON.parse(read('messages/game/en.json')) as { study: unknown }).study;
+        const strings = (v: unknown, at: string): Array<[string, string]> => (typeof v === 'string' ? [[at, v]] : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => strings(x, `${at}.${k}`)) : []);
+        const all = strings(study, 'study');
+        expect(all.length).toBeGreaterThan(150);
+        for (const [at, text] of all) expect([at, printed(text)]).toEqual([at, []]);
         // Nor the sentence the full export says of the room.
         expect(printed(read('src/lib/export/archive-layout.ts').split('\n').filter((l) => l.includes('Studies of games')).join(' '))).toEqual([]);
     });
@@ -249,5 +262,13 @@ describe('a study\'s folder', () => {
         expect(EVIDENCE_FOLDER).toBe('evidence');
         expect(evidenceFolder('/data', id)).toBe(path.join('/data', 'evidence', id));
         for (const bad of ['', '..', `../${id}`, `${id}/..`, id.toUpperCase(), id.slice(1), `${id}0`, 'projects']) expect(() => evidenceFolder('/data', bad)).toThrow('not a study folder id');
+    });
+});
+
+describe('the play interview\'s refusals', () => {
+    it('are each worded on the page, and nothing is worded that is not one', () => {
+        const words = (JSON.parse(read('messages/game/en.json')) as { study: { play: { refusals: Record<string, string> } } }).study.play.refusals;
+        // STUDY_TEXT_INVALID is the storage's (both 17.1's and 17.2's writers answer it), worded here for the play pages too.
+        expect(Object.keys(words).sort()).toEqual([...PLAY_REFUSALS, 'STUDY_TEXT_INVALID'].sort());
     });
 });

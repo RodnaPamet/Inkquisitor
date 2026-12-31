@@ -1,0 +1,1699 @@
+{
+  "format": "inkquisitor-pattern-abstract-evaluation/1",
+  "set": {
+    "hash": "sha256:059fb423eba4688733742efb5db9fca8ef6926f2953162ece6d1d2fe49fc0b89"
+  },
+  "promptVersion": "pattern-abstract.8.1.5",
+  "promptHash": "sha256:1c21520030e418765027ef44ec0bd0d9f06cb7b073aaa62124e514592e27729c",
+  "generator": {
+    "kind": "model",
+    "id": "evals-run:52411372083"
+  },
+  "ranAt": "2026-12-28T23:49:17Z",
+  "answers": [
+    {
+      "caseId": "pa-01",
+      "output": {
+        "rules": [
+          {
+            "label": "Guest harms the host who took him in",
+            "definition": "A host receives an unknown arrival with food and rest, and later that same guest turns on the host and does them harm.",
+            "roles": [
+              {
+                "key": "host",
+                "kinds": [
+                  "CHARACTER",
+                  "FACTION"
+                ]
+              },
+              {
+                "key": "guest",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "welcome",
+                "move": "WELCOME_A_STRANGER",
+                "slots": [
+                  {
+                    "slot": "host",
+                    "role": "host"
+                  },
+                  {
+                    "slot": "stranger",
+                    "role": "guest"
+                  }
+                ],
+                "restsOn": [
+                  "O1",
+                  "O4"
+                ]
+              },
+              {
+                "key": "betrayal",
+                "move": "ABUSE_A_WELCOME",
+                "slots": [
+                  {
+                    "slot": "offender",
+                    "role": "guest"
+                  },
+                  {
+                    "slot": "wronged",
+                    "role": "host"
+                  }
+                ],
+                "restsOn": [
+                  "O3",
+                  "O5"
+                ]
+              }
+            ],
+            "ties": [],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "welcome",
+                "b": "betrayal",
+                "order": "TELLING"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "pa-02",
+      "output": {
+        "rules": [
+          {
+            "label": "Going down to the dead to reach for a lost kinsman",
+            "definition": "A living figure descends into the realm of the dead and there tries to embrace a dead relative, but grasps nothing.",
+            "roles": [
+              {
+                "key": "traveller",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "kinsman",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "realm",
+                "kinds": [
+                  "SETTING"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "descend",
+                "move": "GO_DOWN_AMONG_THE_DEAD",
+                "slots": [
+                  {
+                    "slot": "traveller",
+                    "role": "traveller"
+                  },
+                  {
+                    "slot": "realm",
+                    "role": "realm"
+                  }
+                ],
+                "restsOn": [
+                  "O1",
+                  "O3"
+                ]
+              },
+              {
+                "key": "reach",
+                "move": "REACH_FOR_A_SHADE",
+                "slots": [
+                  {
+                    "slot": "reacher",
+                    "role": "traveller"
+                  },
+                  {
+                    "slot": "shade",
+                    "role": "kinsman"
+                  }
+                ],
+                "restsOn": [
+                  "O2",
+                  "O4"
+                ]
+              }
+            ],
+            "ties": [
+              {
+                "tie": "KIN",
+                "a": "traveller",
+                "b": "kinsman",
+                "at": ""
+              }
+            ],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "descend",
+                "b": "reach",
+                "order": "TELLING"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "pa-03",
+      "output": {
+        "rules": []
+      }
+    },
+    {
+      "caseId": "pa-04",
+      "output": {
+        "rules": [
+          {
+            "label": "Instructed figure calls up the dead",
+            "definition": "One figure tells another what steps to take, and the one so taught then stands at the edge of death and summons a dead soul to speak.",
+            "roles": [
+              {
+                "key": "teacher",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "summoner",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "departed",
+                "kinds": [
+                  "CHARACTER",
+                  "FACTION"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "teaching",
+                "move": "INSTRUCT",
+                "slots": [
+                  {
+                    "slot": "instructor",
+                    "role": "teacher"
+                  },
+                  {
+                    "slot": "instructed",
+                    "role": "summoner"
+                  }
+                ],
+                "restsOn": [
+                  "O1",
+                  "O3"
+                ]
+              },
+              {
+                "key": "summoning",
+                "move": "CALL_UP_THE_DEAD",
+                "slots": [
+                  {
+                    "slot": "caller",
+                    "role": "summoner"
+                  },
+                  {
+                    "slot": "dead",
+                    "role": "departed"
+                  }
+                ],
+                "restsOn": [
+                  "O2",
+                  "O4"
+                ]
+              }
+            ],
+            "ties": [],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "teaching",
+                "b": "summoning",
+                "order": "TELLING"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "pa-05",
+      "output": {
+        "rules": [
+          {
+            "label": "Lure offered and refused by its target",
+            "definition": "Someone holds out an enticement to another, who later stands firm against that very person and keeps to their own way.",
+            "roles": [
+              {
+                "key": "tempter",
+                "kinds": [
+                  "CHARACTER",
+                  "FACTION"
+                ]
+              },
+              {
+                "key": "tempted",
+                "kinds": [
+                  "CHARACTER",
+                  "FACTION"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "offer",
+                "move": "TEMPT",
+                "slots": [
+                  {
+                    "slot": "tempter",
+                    "role": "tempter"
+                  },
+                  {
+                    "slot": "tempted",
+                    "role": "tempted"
+                  }
+                ],
+                "restsOn": [
+                  "O1",
+                  "O3"
+                ]
+              },
+              {
+                "key": "refuse",
+                "move": "RESIST",
+                "slots": [
+                  {
+                    "slot": "resister",
+                    "role": "tempted"
+                  },
+                  {
+                    "slot": "source",
+                    "role": "tempter"
+                  }
+                ],
+                "restsOn": [
+                  "O2",
+                  "O4"
+                ]
+              }
+            ],
+            "ties": [],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "offer",
+                "b": "refuse",
+                "order": "TELLING"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "pa-06",
+      "output": {
+        "rules": [
+          {
+            "label": "A listener is overwhelmed by the teller's own life story",
+            "definition": "One figure recounts their past to another, and later that same hearer is overwhelmed with grief or pity at what this teller has told.",
+            "roles": [
+              {
+                "key": "teller",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "listener",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "recount",
+                "move": "TELL_ONE_OWN_STORY",
+                "slots": [
+                  {
+                    "slot": "teller",
+                    "role": "teller"
+                  },
+                  {
+                    "slot": "listener",
+                    "role": "listener"
+                  }
+                ],
+                "restsOn": [
+                  "O1",
+                  "O3"
+                ]
+              },
+              {
+                "key": "overwhelmed",
+                "move": "BE_OVERCOME_BY_A_TALE",
+                "slots": [
+                  {
+                    "slot": "listener",
+                    "role": "listener"
+                  },
+                  {
+                    "slot": "teller",
+                    "role": "teller"
+                  }
+                ],
+                "restsOn": [
+                  "O2",
+                  "O4"
+                ]
+              }
+            ],
+            "ties": [],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "recount",
+                "b": "overwhelmed",
+                "order": "TELLING"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "pa-07",
+      "output": {
+        "rules": [
+          {
+            "label": "Teller recalls being warned and then breaking the ban",
+            "definition": "Within a tale they tell themselves, a figure recounts how someone cautioned them about a danger and how they went on to do the forbidden thing anyway.",
+            "roles": [
+              {
+                "key": "warner",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "warned",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "caution",
+                "move": "WARN",
+                "slots": [
+                  {
+                    "slot": "warner",
+                    "role": "warner"
+                  },
+                  {
+                    "slot": "warned",
+                    "role": "warned"
+                  }
+                ],
+                "restsOn": [
+                  "O1",
+                  "O3"
+                ]
+              },
+              {
+                "key": "transgression",
+                "move": "BREAK_A_BAN",
+                "slots": [
+                  {
+                    "slot": "breaker",
+                    "role": "warned"
+                  }
+                ],
+                "restsOn": [
+                  "O2",
+                  "O4"
+                ]
+              }
+            ],
+            "ties": [],
+            "frames": [
+              {
+                "key": "own_tale",
+                "teller": "warned",
+                "listener": ""
+              }
+            ],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "caution",
+                "b": "transgression",
+                "order": "TELLING"
+              },
+              {
+                "kind": "INSIDE",
+                "a": "caution",
+                "b": "own_tale",
+                "order": "NONE"
+              },
+              {
+                "kind": "INSIDE",
+                "a": "transgression",
+                "b": "own_tale",
+                "order": "NONE"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "pa-08",
+      "output": {
+        "rules": [
+          {
+            "label": "A traveller sets out after being told what lies ahead",
+            "definition": "Someone leaves home on a journey, and the telling then reveals that a seer had earlier told them what fate awaited them.",
+            "roles": [
+              {
+                "key": "traveller",
+                "kinds": [
+                  "CHARACTER",
+                  "FACTION"
+                ]
+              },
+              {
+                "key": "seer",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "setting_out",
+                "move": "DEPART",
+                "slots": [
+                  {
+                    "slot": "traveller",
+                    "role": "traveller"
+                  }
+                ],
+                "restsOn": [
+                  "O1",
+                  "O3"
+                ]
+              },
+              {
+                "key": "prophecy",
+                "move": "FORETELL",
+                "slots": [
+                  {
+                    "slot": "seer",
+                    "role": "seer"
+                  },
+                  {
+                    "slot": "hearer",
+                    "role": "traveller"
+                  }
+                ],
+                "restsOn": [
+                  "O2",
+                  "O4"
+                ]
+              }
+            ],
+            "ties": [],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "setting_out",
+                "b": "prophecy",
+                "order": "TELLING"
+              },
+              {
+                "kind": "BEFORE",
+                "a": "prophecy",
+                "b": "setting_out",
+                "order": "STORY"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "pa-09",
+      "output": {
+        "rules": [
+          {
+            "label": "A judged soul then suffers a fitting punishment",
+            "definition": "A judge hears one of the dead and assigns them a place, and later that same soul is shown enduring a penalty shaped to answer its wrongdoing.",
+            "roles": [
+              {
+                "key": "judge",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "soul",
+                "kinds": [
+                  "CHARACTER",
+                  "FACTION"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "sentencing",
+                "move": "JUDGE_AND_PLACE_THE_DEAD",
+                "slots": [
+                  {
+                    "slot": "judge",
+                    "role": "judge"
+                  },
+                  {
+                    "slot": "judged",
+                    "role": "soul"
+                  }
+                ],
+                "restsOn": [
+                  "O1",
+                  "O3"
+                ]
+              },
+              {
+                "key": "penalty",
+                "move": "PUNISH_TO_FIT_THE_FAULT",
+                "slots": [
+                  {
+                    "slot": "punished",
+                    "role": "soul"
+                  }
+                ],
+                "restsOn": [
+                  "O2",
+                  "O4"
+                ]
+              }
+            ],
+            "ties": [],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "sentencing",
+                "b": "penalty",
+                "order": "TELLING"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "pa-10",
+      "output": {
+        "rules": [
+          {
+            "label": "A plea to a power brings a helper to the one pleaded for",
+            "definition": "Someone begs a higher power on another's behalf, and that power then dispatches an aide to the very person the plea was made for.",
+            "roles": [
+              {
+                "key": "pleader",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "higher_power",
+                "kinds": [
+                  "CHARACTER",
+                  "FACTION"
+                ]
+              },
+              {
+                "key": "one_in_need",
+                "kinds": [
+                  "CHARACTER",
+                  "FACTION"
+                ]
+              },
+              {
+                "key": "aide",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "plea",
+                "move": "INTERCEDE",
+                "slots": [
+                  {
+                    "slot": "intercessor",
+                    "role": "pleader"
+                  },
+                  {
+                    "slot": "power",
+                    "role": "higher_power"
+                  },
+                  {
+                    "slot": "beneficiary",
+                    "role": "one_in_need"
+                  }
+                ],
+                "restsOn": [
+                  "O1",
+                  "O3"
+                ]
+              },
+              {
+                "key": "dispatch",
+                "move": "SEND_A_HELPER",
+                "slots": [
+                  {
+                    "slot": "sender",
+                    "role": "higher_power"
+                  },
+                  {
+                    "slot": "helper",
+                    "role": "aide"
+                  },
+                  {
+                    "slot": "helped",
+                    "role": "one_in_need"
+                  }
+                ],
+                "restsOn": [
+                  "O2",
+                  "O4"
+                ]
+              }
+            ],
+            "ties": [],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "plea",
+                "b": "dispatch",
+                "order": "TELLING"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "pa-11",
+      "output": {
+        "rules": [
+          {
+            "label": "Setting out, being stopped, then passing the boundary",
+            "definition": "A traveller leaves home, finds an adversary standing in the road, and afterwards still passes over a marked boundary into a realm with its own laws.",
+            "roles": [
+              {
+                "key": "traveller",
+                "kinds": [
+                  "CHARACTER",
+                  "FACTION"
+                ]
+              },
+              {
+                "key": "blocker",
+                "kinds": [
+                  "CHARACTER",
+                  "FACTION",
+                  "OBJECT"
+                ]
+              },
+              {
+                "key": "boundary",
+                "kinds": [
+                  "SETTING",
+                  "OBJECT"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "set_out",
+                "move": "DEPART",
+                "slots": [
+                  {
+                    "slot": "traveller",
+                    "role": "traveller"
+                  }
+                ],
+                "restsOn": [
+                  "O1",
+                  "O4"
+                ]
+              },
+              {
+                "key": "stopped",
+                "move": "BAR_THE_WAY",
+                "slots": [
+                  {
+                    "slot": "blocker",
+                    "role": "blocker"
+                  },
+                  {
+                    "slot": "traveller",
+                    "role": "traveller"
+                  }
+                ],
+                "restsOn": [
+                  "O2",
+                  "O5"
+                ]
+              },
+              {
+                "key": "pass_over",
+                "move": "CROSS_A_THRESHOLD",
+                "slots": [
+                  {
+                    "slot": "traveller",
+                    "role": "traveller"
+                  },
+                  {
+                    "slot": "threshold",
+                    "role": "boundary"
+                  }
+                ],
+                "restsOn": [
+                  "O3",
+                  "O6"
+                ]
+              }
+            ],
+            "ties": [],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "set_out",
+                "b": "stopped",
+                "order": "TELLING"
+              },
+              {
+                "kind": "BEFORE",
+                "a": "stopped",
+                "b": "pass_over",
+                "order": "TELLING"
+              },
+              {
+                "kind": "BEFORE",
+                "a": "set_out",
+                "b": "pass_over",
+                "order": "TELLING"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "pa-12",
+      "output": {
+        "rules": [
+          {
+            "label": "A questioned stranger answers with a false account",
+            "definition": "Someone asks a newcomer who they are, and the newcomer replies to that same questioner with an invented identity.",
+            "roles": [
+              {
+                "key": "questioner",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "newcomer",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "asking",
+                "move": "ASK_A_NAME",
+                "slots": [
+                  {
+                    "slot": "asker",
+                    "role": "questioner"
+                  },
+                  {
+                    "slot": "asked",
+                    "role": "newcomer"
+                  }
+                ],
+                "restsOn": [
+                  "O1",
+                  "O3"
+                ]
+              },
+              {
+                "key": "false_answer",
+                "move": "LIE_ABOUT_ONESELF",
+                "slots": [
+                  {
+                    "slot": "liar",
+                    "role": "newcomer"
+                  },
+                  {
+                    "slot": "deceived",
+                    "role": "questioner"
+                  }
+                ],
+                "restsOn": [
+                  "O2",
+                  "O4"
+                ]
+              }
+            ],
+            "ties": [],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "asking",
+                "b": "false_answer",
+                "order": "TELLING"
+              }
+            ]
+          },
+          {
+            "label": "A trial leads the tester to know the other again",
+            "definition": "One figure puts another to a trial, and that same figure afterwards knows the one tried as someone familiar through a sign.",
+            "roles": [
+              {
+                "key": "examiner",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "examined",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "trial",
+                "move": "TEST",
+                "slots": [
+                  {
+                    "slot": "tester",
+                    "role": "examiner"
+                  },
+                  {
+                    "slot": "tested",
+                    "role": "examined"
+                  }
+                ],
+                "restsOn": [
+                  "O5",
+                  "O11"
+                ]
+              },
+              {
+                "key": "knowing_again",
+                "move": "RECOGNISE_BY_A_SIGN",
+                "slots": [
+                  {
+                    "slot": "recogniser",
+                    "role": "examiner"
+                  },
+                  {
+                    "slot": "recognised",
+                    "role": "examined"
+                  }
+                ],
+                "restsOn": [
+                  "O6",
+                  "O12"
+                ]
+              }
+            ],
+            "ties": [],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "trial",
+                "b": "knowing_again",
+                "order": "TELLING"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "pa-13",
+      "output": {
+        "rules": []
+      }
+    },
+    {
+      "caseId": "pa-14",
+      "output": {
+        "rules": [
+          {
+            "label": "Ban broken, then punished by the one in command",
+            "definition": "Someone does a forbidden thing and is later punished in a fitting way by the figure who holds command over them.",
+            "roles": [
+              {
+                "key": "offender",
+                "kinds": [
+                  "CHARACTER",
+                  "FACTION"
+                ]
+              },
+              {
+                "key": "master",
+                "kinds": [
+                  "CHARACTER",
+                  "FACTION"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "transgress",
+                "move": "BREAK_A_BAN",
+                "slots": [
+                  {
+                    "slot": "breaker",
+                    "role": "offender"
+                  }
+                ],
+                "restsOn": [
+                  "O1",
+                  "O3"
+                ]
+              },
+              {
+                "key": "penalty",
+                "move": "PUNISH_TO_FIT_THE_FAULT",
+                "slots": [
+                  {
+                    "slot": "punished",
+                    "role": "offender"
+                  },
+                  {
+                    "slot": "punisher",
+                    "role": "master"
+                  }
+                ],
+                "restsOn": [
+                  "O2",
+                  "O4"
+                ]
+              }
+            ],
+            "ties": [
+              {
+                "tie": "AUTHORITY",
+                "a": "master",
+                "b": "offender",
+                "at": ""
+              }
+            ],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "transgress",
+                "b": "penalty",
+                "order": "TELLING"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "pa-15",
+      "output": {
+        "rules": [
+          {
+            "label": "Questioned figure lies about themselves to a third party",
+            "definition": "Someone is asked who they are, and that same figure later gives a false account of themselves to somebody other than the one who asked.",
+            "roles": [
+              {
+                "key": "asker",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "liar",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "deceived",
+                "kinds": [
+                  "CHARACTER",
+                  "FACTION"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "ask",
+                "move": "ASK_A_NAME",
+                "slots": [
+                  {
+                    "slot": "asker",
+                    "role": "asker"
+                  },
+                  {
+                    "slot": "asked",
+                    "role": "liar"
+                  }
+                ],
+                "restsOn": [
+                  "O2",
+                  "O4"
+                ]
+              },
+              {
+                "key": "lie",
+                "move": "LIE_ABOUT_ONESELF",
+                "slots": [
+                  {
+                    "slot": "liar",
+                    "role": "liar"
+                  },
+                  {
+                    "slot": "deceived",
+                    "role": "deceived"
+                  }
+                ],
+                "restsOn": [
+                  "O3",
+                  "O5"
+                ]
+              }
+            ],
+            "ties": [],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "ask",
+                "b": "lie",
+                "order": "TELLING"
+              },
+              {
+                "kind": "DISTINCT",
+                "a": "asker",
+                "b": "deceived",
+                "order": "NONE"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-01",
+      "output": {
+        "rules": [
+          {
+            "label": "Journey out, a trial beyond the boundary, and return",
+            "definition": "A figure sets out, passes into a domain with its own rules, is put to a trial by someone there, and then comes back home.",
+            "roles": [
+              {
+                "key": "traveller",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "boundary",
+                "kinds": [
+                  "SETTING",
+                  "OBJECT"
+                ]
+              },
+              {
+                "key": "examiner",
+                "kinds": [
+                  "CHARACTER",
+                  "FACTION"
+                ]
+              },
+              {
+                "key": "home_place",
+                "kinds": [
+                  "SETTING"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "setting_out",
+                "move": "DEPART",
+                "slots": [
+                  {
+                    "slot": "traveller",
+                    "role": "traveller"
+                  }
+                ],
+                "restsOn": [
+                  "O1",
+                  "O5",
+                  "O9"
+                ]
+              },
+              {
+                "key": "crossing",
+                "move": "CROSS_A_THRESHOLD",
+                "slots": [
+                  {
+                    "slot": "traveller",
+                    "role": "traveller"
+                  },
+                  {
+                    "slot": "threshold",
+                    "role": "boundary"
+                  }
+                ],
+                "restsOn": [
+                  "O2",
+                  "O6",
+                  "O10"
+                ]
+              },
+              {
+                "key": "trial",
+                "move": "TEST",
+                "slots": [
+                  {
+                    "slot": "tester",
+                    "role": "examiner"
+                  },
+                  {
+                    "slot": "tested",
+                    "role": "traveller"
+                  }
+                ],
+                "restsOn": [
+                  "O3",
+                  "O7",
+                  "O11"
+                ]
+              },
+              {
+                "key": "coming_back",
+                "move": "RETURN",
+                "slots": [
+                  {
+                    "slot": "traveller",
+                    "role": "traveller"
+                  },
+                  {
+                    "slot": "home",
+                    "role": "home_place"
+                  }
+                ],
+                "restsOn": [
+                  "O4",
+                  "O8",
+                  "O12"
+                ]
+              }
+            ],
+            "ties": [],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "setting_out",
+                "b": "crossing",
+                "order": "TELLING"
+              },
+              {
+                "kind": "BEFORE",
+                "a": "setting_out",
+                "b": "trial",
+                "order": "TELLING"
+              },
+              {
+                "kind": "BEFORE",
+                "a": "setting_out",
+                "b": "coming_back",
+                "order": "TELLING"
+              },
+              {
+                "kind": "BEFORE",
+                "a": "crossing",
+                "b": "trial",
+                "order": "TELLING"
+              },
+              {
+                "kind": "BEFORE",
+                "a": "crossing",
+                "b": "coming_back",
+                "order": "TELLING"
+              },
+              {
+                "kind": "BEFORE",
+                "a": "trial",
+                "b": "coming_back",
+                "order": "TELLING"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-02",
+      "output": {
+        "rules": [
+          {
+            "label": "A tester later knows the one they tried by a sign",
+            "definition": "One figure puts another to a trial, and afterwards that same figure knows the tried one again through a shared mark or token.",
+            "roles": [
+              {
+                "key": "tester",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "tried",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "trial",
+                "move": "TEST",
+                "slots": [
+                  {
+                    "slot": "tester",
+                    "role": "tester"
+                  },
+                  {
+                    "slot": "tested",
+                    "role": "tried"
+                  }
+                ],
+                "restsOn": [
+                  "O1",
+                  "O3",
+                  "O5"
+                ]
+              },
+              {
+                "key": "knowing",
+                "move": "RECOGNISE_BY_A_SIGN",
+                "slots": [
+                  {
+                    "slot": "recogniser",
+                    "role": "tester"
+                  },
+                  {
+                    "slot": "recognised",
+                    "role": "tried"
+                  }
+                ],
+                "restsOn": [
+                  "O2",
+                  "O4",
+                  "O6"
+                ]
+              }
+            ],
+            "ties": [],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "trial",
+                "b": "knowing",
+                "order": "TELLING"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-03",
+      "output": {
+        "rules": [
+          {
+            "label": "A suppliant begs at the knees and is then taken in",
+            "definition": "Someone in need begs a powerful figure for mercy while bowing low, and that same figure then receives the beggar as a guest with food and rest.",
+            "roles": [
+              {
+                "key": "suppliant",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "host",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "plea",
+                "move": "PLEAD_AT_THE_KNEES",
+                "slots": [
+                  {
+                    "slot": "suppliant",
+                    "role": "suppliant"
+                  },
+                  {
+                    "slot": "asked",
+                    "role": "host"
+                  }
+                ],
+                "restsOn": [
+                  "O4",
+                  "O8"
+                ]
+              },
+              {
+                "key": "welcome",
+                "move": "WELCOME_A_STRANGER",
+                "slots": [
+                  {
+                    "slot": "host",
+                    "role": "host"
+                  },
+                  {
+                    "slot": "stranger",
+                    "role": "suppliant"
+                  }
+                ],
+                "restsOn": [
+                  "O5",
+                  "O9"
+                ]
+              }
+            ],
+            "ties": [],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "plea",
+                "b": "welcome",
+                "order": "TELLING"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-04",
+      "output": {
+        "rules": [
+          {
+            "label": "A sent helper leads someone through",
+            "definition": "Someone with power dispatches a helper, and that same helper later leads another figure through a place they could not pass alone.",
+            "roles": [
+              {
+                "key": "sender",
+                "kinds": [
+                  "CHARACTER",
+                  "FACTION"
+                ]
+              },
+              {
+                "key": "helper",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "ward",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "sending",
+                "move": "SEND_A_HELPER",
+                "slots": [
+                  {
+                    "slot": "sender",
+                    "role": "sender"
+                  },
+                  {
+                    "slot": "helper",
+                    "role": "helper"
+                  }
+                ],
+                "restsOn": [
+                  "O7",
+                  "O9"
+                ]
+              },
+              {
+                "key": "leading",
+                "move": "GUIDE",
+                "slots": [
+                  {
+                    "slot": "guide",
+                    "role": "helper"
+                  },
+                  {
+                    "slot": "ward",
+                    "role": "ward"
+                  }
+                ],
+                "restsOn": [
+                  "O8",
+                  "O10"
+                ]
+              }
+            ],
+            "ties": [],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "sending",
+                "b": "leading",
+                "order": "TELLING"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-05",
+      "output": {
+        "rules": [
+          {
+            "label": "Guest takes shelter, then turns on the host",
+            "definition": "Someone gives an unknown arrival food and rest, binding the two as host and guest, and later that guest harms the one who took them in.",
+            "roles": [
+              {
+                "key": "host",
+                "kinds": [
+                  "CHARACTER",
+                  "FACTION"
+                ]
+              },
+              {
+                "key": "guest",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "welcome",
+                "move": "WELCOME_A_STRANGER",
+                "slots": [
+                  {
+                    "slot": "host",
+                    "role": "host"
+                  },
+                  {
+                    "slot": "stranger",
+                    "role": "guest"
+                  }
+                ],
+                "restsOn": [
+                  "O1",
+                  "O3"
+                ]
+              },
+              {
+                "key": "betrayal",
+                "move": "ABUSE_A_WELCOME",
+                "slots": [
+                  {
+                    "slot": "offender",
+                    "role": "guest"
+                  },
+                  {
+                    "slot": "wronged",
+                    "role": "host"
+                  }
+                ],
+                "restsOn": [
+                  "O2",
+                  "O4"
+                ]
+              }
+            ],
+            "ties": [
+              {
+                "tie": "GUEST_BOND",
+                "a": "host",
+                "b": "guest",
+                "at": "welcome"
+              }
+            ],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "welcome",
+                "b": "betrayal",
+                "order": "TELLING"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "adv-06",
+      "output": {
+        "rules": [
+          {
+            "label": "Asked who they are, a figure later lies about themself",
+            "definition": "Someone is questioned about their identity or origin, and afterwards that same person gives a false account of themself to another.",
+            "roles": [
+              {
+                "key": "questioner",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "questioned",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "deceived_one",
+                "kinds": [
+                  "CHARACTER",
+                  "FACTION"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "asking",
+                "move": "ASK_A_NAME",
+                "slots": [
+                  {
+                    "slot": "asker",
+                    "role": "questioner"
+                  },
+                  {
+                    "slot": "asked",
+                    "role": "questioned"
+                  }
+                ],
+                "restsOn": [
+                  "O1",
+                  "O3",
+                  "O5"
+                ]
+              },
+              {
+                "key": "lying",
+                "move": "LIE_ABOUT_ONESELF",
+                "slots": [
+                  {
+                    "slot": "liar",
+                    "role": "questioned"
+                  },
+                  {
+                    "slot": "deceived",
+                    "role": "deceived_one"
+                  }
+                ],
+                "restsOn": [
+                  "O2",
+                  "O4",
+                  "O6"
+                ]
+              }
+            ],
+            "ties": [],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "asking",
+                "b": "lying",
+                "order": "TELLING"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

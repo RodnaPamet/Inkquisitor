@@ -64,6 +64,14 @@
  *                            (src/lib/interview/evals/) for a structural run,
  *                            DIR/rephrase/ under --out. The model run is the
  *                            product's wired question generator.
+ *   --patterns               also run the story pattern sets (Phase 8.1, D88, D91): the
+ *                            reading bar, the abstraction set and the gold report over the
+ *                            two works (`runPatternEvaluation`). Their records go beside
+ *                            their sets for a structural run (src/lib/patterns/dissect/evals/,
+ *                            src/lib/patterns/abstract/evals/), DIR/patterns/ under --out. Under
+ *                            --generator model it runs ALONE: no pack set, no other set, neither
+ *                            judge and no selection-detection sample beside it, since it is
+ *                            approved and budgeted on its own.
  *   --judge                  also run the judge over the ungraded behaviours of
  *                            the pack records this run wrote (Phase 2.H,
  *                            `src/lib/evals/judge.ts`): the model judge on a
@@ -89,6 +97,26 @@ import type { Reconciler } from '@/lib/enrichment/reconciler';
 import type { FactExtractor } from '@/lib/sources/extractor';
 import { checkReconcileRecord, evaluateReconcile, type ReconcileRecordKind } from '@/lib/enrichment/evals/evaluation';
 import { checkRephraseRecord, evaluateRephrase, type RephraseRecordKind } from './rephrase-evaluation';
+import { lineCitationProblem } from '@/lib/patterns/line-citations';
+import { writtenAt } from '@/lib/patterns/evals/record-time';
+import { PATTERN_EVAL_DEADLINE_MINUTES, PATTERN_EVAL_DISPATCH_BUDGET_USD, type PatternEvalCost } from '@/lib/patterns/evals/run-cost';
+import { checkPatternDissectRecord, modelPatternDissectAnswers, PATTERN_DISSECT_RECORD_FORMAT, structuralPatternDissectRecord, type PatternDissectRecord } from '@/lib/patterns/dissect/evals/evaluation';
+import { patternDissectCases, patternDissectEvalSet } from '@/lib/patterns/dissect/evals/eval-set';
+import { patternDissectPromptHash } from '@/lib/patterns/dissect/evals/prompt-hash';
+import { patternDissectGoldExcerpts } from '@/lib/patterns/dissect/evals/gold-set';
+import { modelPatternDissectGoldAnswers, patternDissectGoldAnswersFile, patternDissectGoldReport, renderGoldReport, structuralGoldAnswers, type PatternDissectGoldAnswers } from '@/lib/patterns/dissect/evals/gold-report';
+import { PATTERN_DISSECT_PROMPT_VERSION } from '@/lib/patterns/dissect/prompt';
+import {
+    checkPatternAbstractRecord,
+    modelPatternAbstractAnswers,
+    PATTERN_ABSTRACT_RECORD_FORMAT,
+    patternAbstractPromptHash,
+    structuralPatternAbstractRecord,
+    type PatternAbstractRecord,
+    type PatternAbstractRecordCheck,
+} from '@/lib/patterns/abstract/evals/evaluation';
+import { patternAbstractCases, patternAbstractEvalSet } from '@/lib/patterns/abstract/evals/eval-set';
+import { PATTERN_ABSTRACT_PROMPT_VERSION } from '@/lib/patterns/abstract/prompt';
 
 /** The most a model run may be given to spend, in US dollars: a run asking for more is refused. */
 export const EVAL_RUN_BUDGET_MAX_USD = 25;
@@ -123,6 +151,8 @@ export interface EvalArgs {
     judge: boolean;
     /** Phase 5.H-b: the model judge over the prose-check usefulness sample (a report; a model run only judges). */
     proseJudge?: boolean;
+    /** Phase 8.1: the story pattern sets (the reading bar, the abstraction set, the gold report); alone under a model. */
+    patterns?: boolean;
     out: string | null;
 }
 
@@ -156,6 +186,7 @@ export function parseEvalArgs(argv: readonly string[]): EvalArgs {
         else if (a === '--rephrase') args.rephrase = true;
         else if (a === '--judge') args.judge = true;
         else if (a === '--prose-judge') args.proseJudge = true;
+        else if (a === '--patterns') args.patterns = true;
         else if (a === '--no-packs') args.packs = [];
         else if (a.startsWith('--generator')) {
             const v = value();
@@ -168,7 +199,33 @@ export function parseEvalArgs(argv: readonly string[]): EvalArgs {
         else throw new Error(`unknown argument ${a}`);
     }
     if (args.generator === 'model' && args.out === null) throw new Error('a model run writes its records under --out, never into the source tree');
+    if (args.generator === 'model' && args.patterns === true) {
+        const beside = patternsBeside(args);
+        if (beside.length > 0) throw new Error(`--patterns runs alone under --generator model: it is approved and budgeted on its own (D88); drop ${beside.join(', ')}`);
+    }
     return args;
+}
+
+/** What a run asks for beside `--patterns`: every other set, either judge, a selection-detection sample, any pack set. */
+function patternsBeside(args: EvalArgs): string[] {
+    const beside: Array<[boolean, string]> = [
+        [args.packs === 'all' || args.packs.length > 0, 'the pack sets (--no-packs)'],
+        [args.coverage, '--coverage'],
+        [args.reconcile, '--reconcile'],
+        [args.research, '--research'],
+        [args.sources === true, '--sources'],
+        [args.bibleFacts === true, '--bible-facts'],
+        [args.draftRead === true, '--draft-read'],
+        [args.materials === true, '--materials'],
+        [args.continuity === true, '--continuity'],
+        [args.selectionDetection !== undefined, '--selection-detection'],
+        [args.bookLevel === true, '--book-level'],
+        [args.questionOrder === true, '--question-order'],
+        [args.rephrase, '--rephrase'],
+        [args.judge, '--judge'],
+        [args.proseJudge === true, '--prose-judge'],
+    ];
+    return beside.filter(([on]) => on).map(([, name]) => name);
 }
 
 /** The packs a run covers, refusing a name the registry does not hold. */
@@ -386,6 +443,291 @@ export async function runRephraseEvaluation(
         file,
         refusal: check.ok ? null : `${check.reason}: ${check.detail}`,
     };
+}
+
+// ─── The story pattern sets (Phase 8.1; D88, D91) ────────────────────────────────────────────────────────────────
+
+/** Where a structural run writes the pattern records (beside their sets), relative to the repository. */
+export const PATTERN_DISSECT_RECORD_RELATIVE = path.join('src', 'lib', 'patterns', 'dissect', 'evals', 'evaluation-record.json');
+export const PATTERN_ABSTRACT_RECORD_RELATIVE = path.join('src', 'lib', 'patterns', 'abstract', 'evals', 'evaluation-record.json');
+export const PATTERN_GOLD_ANSWERS_RELATIVE = path.join('src', 'lib', 'patterns', 'dissect', 'evals', 'gold-answers.json');
+
+/** The two model seams a pattern run calls, and who made the records (an Evals run's id, never a model name, in the workflow). */
+export interface PatternEvalSeams {
+    readonly dissector: FactExtractor;
+    readonly abstracter: FactExtractor;
+    readonly generatorId: string;
+}
+
+/**
+ * The pattern runs' seams as the other sets' are wrapped (`scripts/evaluate-packs.ts`): each call held to the month the
+ * run started in (`checkerWithinRunMonth`: a later month's call is refused unsent, RUN_CROSSED_MONTH), and each failure
+ * counted by `note` under its feature's name (the script's `notingFailures`).
+ */
+export function patternEvalSeams(
+    raw: { readonly dissector: FactExtractor; readonly abstracter: FactExtractor },
+    startedAt: Date,
+    note: (feature: string, extractor: FactExtractor) => FactExtractor,
+    now: () => Date = () => new Date(),
+): { readonly dissector: FactExtractor; readonly abstracter: FactExtractor } {
+    return {
+        dissector: note('patterns.dissect', checkerWithinRunMonth(raw.dissector, startedAt, now)),
+        abstracter: note('patterns.abstract', checkerWithinRunMonth(raw.abstracter, startedAt, now)),
+    };
+}
+
+/**
+ * Who made a pattern record: `evals-run:<run id>` inside a GitHub Actions run (a committed record names its run, never a
+ * model, as every committed record has since 2026-12-18), else `fallback` (a model's id: a local run, never committed).
+ */
+export function patternRecordGeneratorId(e: { readonly GITHUB_ACTIONS?: string; readonly GITHUB_RUN_ID?: string; readonly [key: string]: string | undefined }, fallback: string): string {
+    const run = e.GITHUB_RUN_ID?.trim();
+    return e.GITHUB_ACTIONS === 'true' && run !== undefined && /^\d{1,20}$/.test(run) ? `evals-run:${run}` : fallback;
+}
+
+/** Micro-dollars as dollars, rounded up (the runner's own rounding). */
+const usdUp = (microUsd: number): string => `$${(Math.ceil(microUsd / 10_000) / 100).toFixed(2)}`;
+
+/**
+ * What the run prints before any call (D88): its calls; about, at most with no call repaired and with every call
+ * repaired what it costs; that the budget is the hard stop (every call repaired costs more than any budget it is given)
+ * and the least one accepted; and how long it may send, against how long its calls could take.
+ */
+export function patternEvalCostLine(c: PatternEvalCost): string {
+    return (
+        `Story patterns: ${c.dissect.calls} reading calls (${c.barCalls} bar cases, ${c.goldCalls} gold excerpts) and ${c.abstract.calls} abstraction calls; ` +
+        `about ${usdUp(c.expected)}, at most ${usdUp(c.firstAttempts)} with no call repaired, ${usdUp(c.worst)} with every call repaired; ` +
+        `the budget is a hard stop, and the least one accepted is ${usdUp(c.needed)}, the most ${usdUp(PATTERN_EVAL_DISPATCH_BUDGET_USD * 1_000_000)}; ` +
+        `nothing is sent after ${PATTERN_EVAL_DEADLINE_MINUTES} minutes or past the UTC month the run starts in (every call at its whole timeout, repairs included, would take ${c.minutesLongest} minutes).`
+    );
+}
+
+/**
+ * The refusal of a model run's budget, or null: below what its calls need (each run that prices itself has its own
+ * words), or, for the story pattern sets, above what D88 dispatches them with (`PATTERN_EVAL_DISPATCH_BUDGET_USD`).
+ */
+export function modelRunBudgetRefusal(budgetUsd: number, neededMicroUsd: number, run: 'selection-detection' | 'patterns'): string | null {
+    if (run === 'patterns' && budgetUsd > PATTERN_EVAL_DISPATCH_BUDGET_USD) {
+        return `a budget of $${budgetUsd} is more than the story pattern sets are dispatched with (D88: at most $${PATTERN_EVAL_DISPATCH_BUDGET_USD}, Phase 8's $100 being planned on it). Nothing was sent`;
+    }
+    if (budgetUsd * 1_000_000 >= neededMicroUsd) return null;
+    const what =
+        run === 'patterns'
+            ? 'this story pattern run: it needs every call’s first attempt and the dearest call’s worst case,'
+            : 'this selection-detection run: it needs';
+    return `a budget of $${budgetUsd} does not hold ${what} ${usdUp(neededMicroUsd)}. Nothing was sent`;
+}
+
+/**
+ * `inner` behind a deadline: each call asked for once `now()` reaches `deadline` is refused unsent (ABORTED, DEADLINE)
+ * and its id, the next of `ids` in call order, is listed in `notSent`; so is a call the run's month refused unsent
+ * (`checkerWithinRunMonth`'s RUN_CROSSED_MONTH, should the month end before the deadline). Each set's answers are made
+ * one call a case or excerpt in its set's order, and nothing is called once the deadline has passed, so the ids are its
+ * cases'. Not counted as a failed call: it was never made.
+ */
+export function deadlineExtractor(inner: FactExtractor, ids: readonly string[], deadline: number, now: () => number): { readonly extractor: FactExtractor; readonly notSent: string[] } {
+    const notSent: string[] = [];
+    let call = 0;
+    return {
+        notSent,
+        extractor: {
+            async extract(request, signal) {
+                const id = ids[call++] ?? `call-${call}`;
+                if (now() >= deadline) {
+                    notSent.push(id);
+                    return { ok: false, failure: 'ABORTED', errorCode: 'DEADLINE', tokensUsed: 0, costMicroUsd: 0, callIds: [] };
+                }
+                const r = await inner.extract(request, signal);
+                if (!r.ok && r.errorCode === 'RUN_CROSSED_MONTH') notSent.push(id);
+                return r;
+            },
+        },
+    };
+}
+
+/** The first instant of the UTC month after the one `at` is in: past it a run's calls are no longer held to its month. */
+export function nextUtcMonthStart(at: Date): number {
+    return Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1);
+}
+
+/**
+ * The refusal of a story pattern model run that could still be sending when its UTC month ends, or null. Its calls are
+ * held to the month it starts in (`checkerWithinRunMonth`), so every call asked for after midnight would be refused and
+ * the records the earlier calls were paid towards would fall below their bars: the run's whole deadline must fit in the
+ * month. Asked before anything is provisioned (`scripts/evaluate-packs.ts`).
+ */
+export function patternRunMonthRefusal(startedAt: Date, minutes: number = PATTERN_EVAL_DEADLINE_MINUTES): string | null {
+    const end = nextUtcMonthStart(startedAt);
+    if (startedAt.getTime() + minutes * 60_000 < end) return null;
+    return `this story pattern run could still be sending when the UTC month ends (it may send for ${minutes} minutes, and its calls are held to the month it starts in): start it at ${new Date(end).toISOString().slice(0, 16)} UTC or later. Nothing was sent`;
+}
+
+/** The lines of a record's text that the D53 guard's words rule would refuse, were the record committed. */
+export function d53WordsRuleHits(text: string): number {
+    return text.split('\n').filter((line) => lineCitationProblem(line) !== null).length;
+}
+
+export interface PatternEvaluationResult {
+    /** Both records pass the checks their gates make (the gold report never moves it). */
+    readonly passed: boolean;
+    readonly dissect: { readonly passed: boolean; readonly detail: string; readonly notSent: readonly string[]; readonly file: string };
+    readonly abstract: { readonly passed: boolean; readonly detail: string; readonly notSent: readonly string[]; readonly file: string };
+    readonly gold: { readonly status: string; readonly detail: string; readonly notSent: readonly string[]; readonly answersFile: string; readonly reportFile: string };
+    /** Per written file, the lines the D53 words rule would refuse (a model may write a citation the validator refuses). */
+    readonly d53: Readonly<Record<string, number>>;
+    /** The failed calls, by case: failure and code, never a word. */
+    readonly callFailures: readonly string[];
+}
+
+/**
+ * The story pattern sets (8.1), in order: the reading bar's record, the abstraction's record, and LAST the gold
+ * answers and the gold report, so a deadline can cut only the report. With `model` null, the structural records (the
+ * reference dissector's and abstracter's) beside the sets, or under `outRoot`; with a model, every call goes through its
+ * seams and nothing is sent once `deadlineMinutes` have passed since `startedAt`, nor once the UTC month it started in
+ * has ended. A case or excerpt left unsent (the deadline, or a call the month refused unsent) has NO answer in the
+ * record, so the check refuses it CASES_MISSING, and its id is listed in `not-sent.json` beside the records, never
+ * graded as a failed call. Each record is checked as its gate checks it; the gold report is rendered beside them (ids,
+ * codes and counts) and gates nothing.
+ */
+export async function runPatternEvaluation(
+    model: PatternEvalSeams | null,
+    opts: { readonly outRoot: string | null; readonly startedAt: number; readonly now?: () => number; readonly deadlineMinutes?: number; readonly ranAt?: Date },
+): Promise<PatternEvaluationResult> {
+    const now = opts.now ?? Date.now;
+    const deadline = Math.min(opts.startedAt + (opts.deadlineMinutes ?? PATTERN_EVAL_DEADLINE_MINUTES) * 60_000, nextUtcMonthStart(new Date(opts.startedAt)));
+    const ranAt = opts.ranAt ?? new Date();
+    const out = opts.outRoot;
+    const reportRoot = path.join(out ?? path.resolve('evals-out'), 'patterns');
+    const files = {
+        dissect: out ? path.join(out, 'patterns', 'dissect', 'evaluation-record.json') : path.resolve(PATTERN_DISSECT_RECORD_RELATIVE),
+        abstract: out ? path.join(out, 'patterns', 'abstract', 'evaluation-record.json') : path.resolve(PATTERN_ABSTRACT_RECORD_RELATIVE),
+        goldAnswers: out ? path.join(out, 'patterns', 'dissect', 'gold-answers.json') : path.resolve(PATTERN_GOLD_ANSWERS_RELATIVE),
+        goldReport: path.join(reportRoot, 'gold-report.md'),
+        notSent: path.join(reportRoot, 'not-sent.json'),
+    };
+    const d53: Record<string, number> = {};
+    const write = (file: string, value: unknown) => {
+        const text = JSON.stringify(value, null, 2) + '\n';
+        d53[path.relative(out ?? process.cwd(), file)] = d53WordsRuleHits(text);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, text);
+    };
+    const callFailures: string[] = [];
+    /** A set's ids left unsent, in its order: the answers' own deadline, and the calls the wrapper refused or the month did. */
+    const unsentOf = (ids: readonly string[], ...lists: (readonly string[])[]) => {
+        const unsent = new Set(lists.flat());
+        return ids.filter((id) => unsent.has(id));
+    };
+    /** The failed calls of a set, but for the unsent ones (never made). */
+    const madeFailures = (failures: readonly string[], unsent: readonly string[]) => failures.filter((f) => !unsent.some((id) => f.startsWith(`${id}: `)));
+
+    // 1. The reading bar.
+    let dissectRecord: PatternDissectRecord;
+    let dissectNotSent: readonly string[] = [];
+    if (model) {
+        const ids = patternDissectCases.map((c) => c.id);
+        const late = deadlineExtractor(model.dissector, ids, deadline, now);
+        const failures: string[] = [];
+        const made = await modelPatternDissectAnswers(late.extractor, { deadline, now, callFailures: failures });
+        dissectNotSent = unsentOf(ids, made.notSent, late.notSent);
+        callFailures.push(...madeFailures(failures, dissectNotSent));
+        dissectRecord = {
+            format: PATTERN_DISSECT_RECORD_FORMAT,
+            domain: 'NARRATIVE',
+            set: { hash: patternDissectEvalSet.hash },
+            promptVersion: PATTERN_DISSECT_PROMPT_VERSION,
+            promptHash: patternDissectPromptHash('NARRATIVE'),
+            generator: { kind: 'model', id: model.generatorId },
+            ranAt: writtenAt(ranAt),
+            answers: made.answers.filter((a) => !dissectNotSent.includes(a.caseId)),
+        };
+    } else dissectRecord = structuralPatternDissectRecord(ranAt);
+    write(files.dissect, dissectRecord);
+    const dissectCheck = checkPatternDissectRecord(dissectRecord);
+
+    // 2. The abstraction set.
+    let abstractRecord: PatternAbstractRecord;
+    let abstractNotSent: readonly string[] = [];
+    if (model) {
+        const late = deadlineExtractor(model.abstracter, patternAbstractCases.map((c) => c.id), deadline, now);
+        const failures: string[] = [];
+        const answers = await modelPatternAbstractAnswers(late.extractor, failures);
+        abstractNotSent = late.notSent;
+        // A case the deadline or the month left unsent was never called: it is listed as not sent, never as a failed call.
+        callFailures.push(...madeFailures(failures, late.notSent));
+        abstractRecord = {
+            format: PATTERN_ABSTRACT_RECORD_FORMAT,
+            set: { ...patternAbstractEvalSet },
+            promptVersion: PATTERN_ABSTRACT_PROMPT_VERSION,
+            promptHash: patternAbstractPromptHash(),
+            generator: { kind: 'model', id: model.generatorId },
+            ranAt: writtenAt(ranAt),
+            answers: answers.filter((a) => !late.notSent.includes(a.caseId)),
+        };
+    } else abstractRecord = structuralPatternAbstractRecord(ranAt);
+    write(files.abstract, abstractRecord);
+    const abstractCheck = checkPatternAbstractRecord(abstractRecord);
+
+    // 3. LAST, the gold report over the two works: a report, never a gate.
+    let goldAnswers: PatternDissectGoldAnswers;
+    let goldNotSent: readonly string[] = [];
+    if (model) {
+        const ids = patternDissectGoldExcerpts.map((e) => e.id);
+        const late = deadlineExtractor(model.dissector, ids, deadline, now);
+        const failures: string[] = [];
+        const made = await modelPatternDissectGoldAnswers(late.extractor, { deadline, now, callFailures: failures });
+        goldNotSent = unsentOf(ids, made.notSent, late.notSent);
+        callFailures.push(...madeFailures(failures, goldNotSent));
+        goldAnswers = patternDissectGoldAnswersFile(
+            made.answers.filter((a) => !goldNotSent.includes(a.excerptId)),
+            model.generatorId,
+            ranAt,
+        );
+    } else goldAnswers = structuralGoldAnswers(ranAt);
+    write(files.goldAnswers, goldAnswers);
+    const gold = patternDissectGoldReport(goldAnswers, { notSent: goldNotSent });
+    fs.mkdirSync(reportRoot, { recursive: true });
+    fs.writeFileSync(files.goldReport, renderGoldReport(gold));
+    if (model) fs.writeFileSync(files.notSent, JSON.stringify({ dissect: dissectNotSent, abstract: abstractNotSent, gold: goldNotSent }, null, 2) + '\n');
+
+    const fixed = (n: number | null) => (n === null ? 'not assessed' : n.toFixed(2));
+    const notSentNote = (ids: readonly string[]) => (ids.length > 0 ? `; not sent (the deadline): ${ids.join(', ')}` : '');
+    return {
+        passed: dissectCheck.ok && abstractCheck.ok,
+        dissect: {
+            passed: dissectCheck.ok,
+            detail: (dissectCheck.ok ? `${dissectCheck.report.passed}/${dissectCheck.report.cases} cases pass, precision ${fixed(dissectCheck.report.precision)}` : `${dissectCheck.reason}: ${dissectCheck.detail}`) + notSentNote(dissectNotSent),
+            notSent: dissectNotSent,
+            file: files.dissect,
+        },
+        abstract: {
+            passed: abstractCheck.ok,
+            detail: patternAbstractCheckLine(abstractCheck) + notSentNote(abstractNotSent),
+            notSent: abstractNotSent,
+            file: files.abstract,
+        },
+        gold: {
+            status: gold.status,
+            detail: `${gold.status}${gold.reasons.length > 0 ? ` (${gold.reasons.join(', ')})` : ''}; cases passed ${gold.totals.casesPassed} of ${gold.totals.cases}, excerpts graded ${gold.totals.graded} of ${gold.totals.excerpts}${notSentNote(goldNotSent)}`,
+            notSent: goldNotSent,
+            answersFile: files.goldAnswers,
+            reportFile: files.goldReport,
+        },
+        d53,
+        callFailures,
+    };
+}
+
+/**
+ * The abstraction record's line in the run's summary: a passing record's recovery, its precision and its variants (D99:
+ * the kept cores related to a seed and no seed's best match, counted in `kept` and never in `precise`), so the owner
+ * reads how much of a passing record was hedging; a refused one, its reason and the check's own detail (which names
+ * the variants too, for a record below the bar).
+ */
+export function patternAbstractCheckLine(check: PatternAbstractRecordCheck): string {
+    if (!check.ok) return `${check.reason}: ${check.detail}`;
+    const r = check.report;
+    return `recovery ${r.recovered}/${r.seeds}, precision ${r.precise}/${r.kept}, variants ${r.variants}`;
 }
 
 /**

@@ -107,6 +107,8 @@ describe('a locator is checked again, against what we hold', () => {
         ['a page we did not fetch that day', { ...items.web, locator: { ...items.web.locator, date: '2026-12-29' } }, 'PAGE_NOT_HELD'],
         ['a page whose hash is another', { ...items.web, locator: { ...items.web.locator, pageSha256: H('0') } }, 'PAGE_CHANGED'],
         ['a quote the page does not hold', { ...items.web, locator: { ...items.web.locator, quote: 'it wears out in a week' } }, 'QUOTE_NOT_FOUND'],
+        // 17.2: the author wrote down what a page says; nobody fetched it, so no check can pass it.
+        ['a page nobody fetched', { ...items.web, locator: { ...items.web.locator, pageSha256: null } }, 'PAGE_NOT_CHECKED'],
         ['a bundle we do not hold', { ...items.rea, locator: { ...items.rea.locator, bundleSha256: H('0') } }, 'BUNDLE_NOT_HELD'],
         ['an id the bundle does not hold', { ...items.rea, locator: { ...items.rea.locator, evidenceId: `ev_${H('0')}` } }, 'EVIDENCE_NOT_IN_BUNDLE'],
         ['a file the bundle is not about', { ...items.rea, locator: { ...items.rea.locator, fileSha256: H('0') } }, 'FILE_NOT_IN_BUNDLE'],
