@@ -12,6 +12,13 @@
 > [Inflect](https://github.com/RodnaPamet/inflect-compliance/blob/main/docs/reasoning/ROADMAP.md),
 > [Agrent](https://github.com/RodnaPamet/agri-saas/blob/main/docs/reasoning/ROADMAP.md)). What changed since round 5 is
 > in the section "Status, 24 December 2026".
+>
+> **Updated 31 December 2026:** two repositories now have a rule engine that draws on the same paper. Neither came from this
+> plan, and neither changes the decision by itself. Inkquisitor's (`src/lib/tensor-logic/`, its story-pattern work, not
+> released) has four truth values, strata and proofs. Agrent's
+> ([`src/lib/rules/engine.ts`](https://github.com/RodnaPamet/agri-saas/blob/main/src/lib/rules/engine.ts), in use for waiting
+> periods) joins facts, keeps the reasons and says when it was cut. They have not been compared, and no contract has been run
+> through both. If a shared operation is looked for again, start there.
 
 **Decision: do not build a shared RodnaPamet library yet.** Two operation families have shown a measured benefit in
 two repositories each, but the two implementations of each family have different contracts, so nothing has yet
