@@ -93,7 +93,7 @@ describe('the population of reviewed tables (D62)', () => {
             ['move-thread', '8.4'],
             ['substitutions', '8.6'],
         ]);
-        expect([...BUILT_TABLE_NAMES]).toEqual(['role-kinds', 'move-beat-function', 'tie-relation-type', 'role-fields']);
+        expect([...BUILT_TABLE_NAMES]).toEqual(['role-kinds', 'move-beat-function', 'tie-relation-type', 'role-fields', 'aliases', 'figures']);
         for (const t of REVIEWED_TABLES) expect(t.file).toBe(`${t.name}.json`);
     });
 
@@ -107,7 +107,7 @@ describe('the population of reviewed tables (D62)', () => {
     it('refuses a table outside the population, a later table not marked built, a subdirectory, and a built table missing', () => {
         const built = [...BUILT_TABLE_FILES];
         expect(directoryProblems([...built, 'stray.json'])).toEqual(['stray.json: not a reviewed table of the population']);
-        expect(directoryProblems([...built, 'aliases.json'])).toEqual(['aliases.json: aliases is not built yet (8.2); mark it built and load it']);
+        expect(directoryProblems([...built, 'move-thread.json'])).toEqual(['move-thread.json: move-thread is not built yet (8.4); mark it built and load it']);
         expect(directoryProblems([...built, 'old/role-kinds.json'])).toEqual(['old/role-kinds.json: a subdirectory of the reviewed tables']);
         expect(directoryProblems(built.slice(1))).toEqual([`${built[0]}: a built table with no file`]);
     });
@@ -341,7 +341,7 @@ describe('each table says whether the owner has reviewed it', () => {
         const tables = reviewedCopy('move-beat-function', '2026-12-28', LAUNCH_RECORD_OWNER);
         expect(reviewedTableProblems(tables)).toEqual([]);
         expect(tableReview('move-beat-function', tables)).toMatchObject({ reviewed: true, stale: false });
-        expect(unreviewedTables(tables)).toEqual(['role-kinds', 'tie-relation-type', 'role-fields']);
+        expect(unreviewedTables(tables)).toEqual(['role-kinds', 'tie-relation-type', 'role-fields', 'aliases', 'figures']);
         expect(staleReviews(tables)).toEqual([]);
     });
 

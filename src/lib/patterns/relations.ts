@@ -36,6 +36,8 @@ import { z } from 'zod';
 import { IDENTIFIER_MAX, IDENTIFIER_PATTERN } from '@/lib/bible/kinds';
 import { getFieldDef, getRelationType, relationAllowed } from '@/lib/bible/templates';
 import { LAUNCH_RECORD_OWNER } from '@/lib/launch/owner';
+import aliasesRaw from './relations/aliases.json';
+import figuresRaw from './relations/figures.json';
 import moveBeatFunctionRaw from './relations/move-beat-function.json';
 import roleFieldsRaw from './relations/role-fields.json';
 import roleKindsRaw from './relations/role-kinds.json';
@@ -79,8 +81,8 @@ export const REVIEWED_TABLES = [
     { name: 'move-beat-function', file: 'move-beat-function.json', subphase: '8.0', built: true, purpose: "Each move's PLOT_BEAT beat_function." },
     { name: 'tie-relation-type', file: 'tie-relation-type.json', subphase: '8.0', built: true, purpose: "Each tie's bible relation type." },
     { name: 'role-fields', file: 'role-fields.json', subphase: '8.0', built: true, purpose: 'The template fields a role needs of a bound element.' },
-    { name: 'aliases', file: 'aliases.json', subphase: '8.2', built: false, purpose: "The catalogue works' reviewed aliases of a name." },
-    { name: 'figures', file: 'figures.json', subphase: '8.2', built: false, purpose: 'Which entities of the two works are one figure.' },
+    { name: 'aliases', file: 'aliases.json', subphase: '8.2', built: true, purpose: "The catalogue works' reviewed aliases of a name." },
+    { name: 'figures', file: 'figures.json', subphase: '8.2', built: true, purpose: 'Which entities of the two works are one figure.' },
     { name: 'move-thread', file: 'move-thread.json', subphase: '8.4', built: false, purpose: "Each move's thread kind." },
     { name: 'substitutions', file: 'substitutions.json', subphase: '8.6', built: false, purpose: 'Graded substitution rows between moves.' },
 ] as const satisfies readonly ReviewedTableEntry[];
@@ -154,16 +156,43 @@ export const tieRelationTypeTableSchema = tableFile(
 
 export const roleFieldsTableSchema = tableFile('role-fields', z.object({ kind: roleKind, fields: z.array(identifier).min(1).max(8), reason }).strict());
 
+/** A name as a translation writes it: one line, no control character. */
+const tableName = z
+    .string()
+    .min(1)
+    .max(80)
+    .regex(/^[^\u0000-\u001f\u007f]+$/u);
+
+/**
+ * The translation a row of the catalogue's own tables is about, by its work (`translation`, never `work`: an object
+ * with an Odyssey `work` reads as a passage to the D53 scans).
+ */
+const catalogueWork = z.enum(['COMMEDIA', 'ODYSSEY']);
+
+export const aliasesTableSchema = tableFile(
+    'aliases',
+    z.object({ translation: z.enum(['COMMEDIA', 'ODYSSEY', 'BOTH']), name: tableName, aliases: z.array(tableName).min(1).max(8), reason }).strict(),
+);
+
+export const figuresTableSchema = tableFile(
+    'figures',
+    z.object({ figure: identifier, members: z.array(z.object({ translation: catalogueWork, name: tableName }).strict()).min(2).max(4), reason }).strict(),
+);
+
 export type RoleKindsTable = z.infer<typeof roleKindsTableSchema>;
 export type MoveBeatFunctionTable = z.infer<typeof moveBeatFunctionTableSchema>;
 export type TieRelationTypeTable = z.infer<typeof tieRelationTypeTableSchema>;
 export type RoleFieldsTable = z.infer<typeof roleFieldsTableSchema>;
+export type AliasesTable = z.infer<typeof aliasesTableSchema>;
+export type FiguresTable = z.infer<typeof figuresTableSchema>;
 
 export interface ReviewedTables {
     readonly 'role-kinds': RoleKindsTable;
     readonly 'move-beat-function': MoveBeatFunctionTable;
     readonly 'tie-relation-type': TieRelationTypeTable;
     readonly 'role-fields': RoleFieldsTable;
+    readonly aliases: AliasesTable;
+    readonly figures: FiguresTable;
 }
 
 /** The raw files, by table (exported for the tests, which plant broken copies). */
@@ -172,6 +201,8 @@ export const RAW_REVIEWED_TABLES: Readonly<Record<BuiltTableName, unknown>> = Ob
     'move-beat-function': moveBeatFunctionRaw,
     'tie-relation-type': tieRelationTypeRaw,
     'role-fields': roleFieldsRaw,
+    aliases: aliasesRaw,
+    figures: figuresRaw,
 });
 
 /** Parse every built table with its schema; a table that does not parse is refused by name. */
@@ -187,9 +218,11 @@ export function parseReviewedTables(raw: Readonly<Record<BuiltTableName, unknown
     const moveBeatFunction = parse('move-beat-function', moveBeatFunctionTableSchema);
     const tieRelationType = parse('tie-relation-type', tieRelationTypeTableSchema);
     const roleFields = parse('role-fields', roleFieldsTableSchema);
-    if (roleKinds === null || moveBeatFunction === null || tieRelationType === null || roleFields === null) return { tables: null, problems };
+    const aliases = parse('aliases', aliasesTableSchema);
+    const figures = parse('figures', figuresTableSchema);
+    if (roleKinds === null || moveBeatFunction === null || tieRelationType === null || roleFields === null || aliases === null || figures === null) return { tables: null, problems };
     return {
-        tables: { 'role-kinds': roleKinds, 'move-beat-function': moveBeatFunction, 'tie-relation-type': tieRelationType, 'role-fields': roleFields },
+        tables: { 'role-kinds': roleKinds, 'move-beat-function': moveBeatFunction, 'tie-relation-type': tieRelationType, 'role-fields': roleFields, aliases, figures },
         problems,
     };
 }
@@ -258,7 +291,14 @@ function reviewProblems(name: string, table: ReviewFields, owner: string | null)
  *   - tie-relation-type: exactly one row for every pair of kinds a tie's two ends accept, and none for any other pair;
  *     the relation type is one the kind at its `from` end may start towards the other end (a declared type of that
  *     kind's template, or the built-in related_to);
- *   - role-fields: exactly one row per role kind, every field one the kind's template declares, each once.
+ *   - role-fields: exactly one row per role kind, every field one the kind's template declares, each once;
+ *   - aliases (8.2, D111): every alias a name other than the row's own and other than each other, compared as
+ *     `tableNameKey` folds them (case, accents and spacing), and a name or alias of a work in no other row of that work
+ *     (a row of BOTH counts for each); its reason cites at least one passage, every citation written as
+ *     `passageLocator` writes one, at a real place (`citedPassageProblems`), in its row's work;
+ *   - figures (8.2): a figure once; at least two members, each name once in the table for its work and every member
+ *     not the same name of the same work as another; its reason cites, as aliases' do, at least one passage of every
+ *     work its members name and none of a work they do not.
  */
 export function reviewedTableProblems(tables: ReviewedTables, owner: string | null = LAUNCH_RECORD_OWNER): string[] {
     const out: string[] = [];
@@ -329,6 +369,113 @@ export function reviewedTableProblems(tables: ReviewedTables, owner: string | nu
     for (const kind of ROLE_KINDS) {
         const n = byKind.get(kind) ?? 0;
         if (n !== 1) out.push(`role-fields: ${kind} has ${n} rows, not one`);
+    }
+
+    out.push(...catalogueTableProblems(tables));
+    return out;
+}
+
+/**
+ * A name as the alias and figure tables compare it: NFKD with the combining marks dropped, lower case, every run of
+ * what is not a letter or a digit one space, trimmed. The tables are checked here, client-safe, so this is a fold of
+ * their own; a reading compares names by the bible's `nameKey` (`src/lib/patterns/dissect/catalogue-lookup.ts`).
+ */
+export function tableNameKey(name: string): string {
+    return name
+        .normalize('NFKD')
+        .replace(/\p{M}+/gu, '')
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .trim();
+}
+
+const CANTICA_OF_ABBREVIATION: Readonly<Record<string, Cantica>> = { Inf: 'INFERNO', Purg: 'PURGATORIO', Par: 'PARADISO' };
+const ROMAN_VALUE: Readonly<Record<string, number>> = { I: 1, V: 5, X: 10, L: 50 };
+
+function romanToNumber(numeral: string): number {
+    let total = 0;
+    for (let i = 0; i < numeral.length; i++) {
+        const v = ROMAN_VALUE[numeral[i]];
+        const next = ROMAN_VALUE[numeral[i + 1]] ?? 0;
+        total += v < next ? -v : v;
+    }
+    return total;
+}
+
+/** The passage a `REASON_LOCATOR` match names, read back into the shape `citedPassageProblems` judges. */
+export function locatorPassage(locator: string): PassageShape {
+    const range = (from: string, to: string | undefined): number[] => [Number(from), Number(to ?? from)];
+    const commedia = /^(Inf|Purg|Par)\.\s*(\d+)\.(\d+)(?:\s*[\u2013-]\s*(\d+))?$/.exec(locator);
+    if (commedia !== null) return { work: 'COMMEDIA', cantica: CANTICA_OF_ABBREVIATION[commedia[1]], canto: Number(commedia[2]), lines: range(commedia[3], commedia[4]) };
+    const odyssey = /^Butler\s+([IVXL]+)\s*\u00b6\s*(\d+)(?:\s*[\u2013-]\s*(\d+))?$/.exec(locator);
+    if (odyssey !== null) return { work: 'ODYSSEY', book: romanToNumber(odyssey[1]), paragraphs: range(odyssey[2], odyssey[3]) };
+    throw new Error(`not a passage locator: ${locator}`);
+}
+
+/** The works a reason's citations name, and its citation problems (none, another form, a place the work does not have). */
+function reasonCitations(where: string, reason: string): { readonly works: ReadonlySet<string>; readonly problems: string[] } {
+    const problems: string[] = [];
+    const works = new Set<string>();
+    const cited = reason.match(REASON_LOCATOR) ?? [];
+    if (cited.length === 0) problems.push(`${where}: its reason cites no passage (cite one as passageLocator writes it: Inf. 26.56, Butler XI ¶48)`);
+    for (const c of cited) {
+        const passage = locatorPassage(c);
+        const wrong = citedPassageProblems(`${where}: ${c}`, passage);
+        problems.push(...wrong);
+        if (wrong.length === 0) works.add(passage.work);
+    }
+    for (const c of citationsInAnotherForm(reason)) problems.push(`${where}: its reason cites ${c}, which is not written as passageLocator writes a passage (Purg. 3.100–102, Butler X ¶43–45)`);
+    return { works, problems };
+}
+
+/** The alias and figure tables' rules (`reviewedTableProblems`'s last two bullets). */
+function catalogueTableProblems(tables: Pick<ReviewedTables, 'aliases' | 'figures'>): string[] {
+    const out: string[] = [];
+    const owners = new Map<string, number>();
+    tables.aliases.rows.forEach((r, i) => {
+        const where = `aliases: ${r.translation} ${r.name}`;
+        const names = [r.name, ...r.aliases].map(tableNameKey);
+        if (names.some((k) => k === '')) out.push(`${where}: a name with no letter or digit`);
+        const self = names[0];
+        for (const [j, a] of r.aliases.entries()) {
+            if (names[j + 1] === self) out.push(`${where}: the alias ${a} is the row's own name`);
+            else if (names.slice(1, j + 1).includes(names[j + 1])) out.push(`${where}: the alias ${a} is listed twice`);
+        }
+        for (const work of r.translation === 'BOTH' ? ['COMMEDIA', 'ODYSSEY'] : [r.translation]) {
+            for (const k of new Set(names)) {
+                const key = `${work}:${k}`;
+                const prior = owners.get(key);
+                if (prior !== undefined && prior !== i) out.push(`${where}: ${k} is also in another row of ${work}`);
+                owners.set(key, i);
+            }
+        }
+        const { works, problems } = reasonCitations(where, r.reason);
+        out.push(...problems);
+        for (const w of works) if (r.translation !== 'BOTH' && w !== r.translation) out.push(`${where}: its reason cites the ${w === 'COMMEDIA' ? 'Commedia' : 'Odyssey'}, which the row is not about`);
+        if (r.translation === 'BOTH') for (const w of ['COMMEDIA', 'ODYSSEY']) if (problems.length === 0 && !works.has(w)) out.push(`${where}: a row of both works cites no passage of the ${w === 'COMMEDIA' ? 'Commedia' : 'Odyssey'}`);
+    });
+
+    const figures = new Set<string>();
+    const members = new Set<string>();
+    for (const r of tables.figures.rows) {
+        const where = `figures: ${r.figure}`;
+        if (figures.has(r.figure)) out.push(`${where}: a second row for the figure`);
+        figures.add(r.figure);
+        const seen = new Set<string>();
+        for (const m of r.members) {
+            const k = tableNameKey(m.name);
+            if (k === '') out.push(`${where}: a member with no letter or digit`);
+            const key = `${m.translation}:${k}`;
+            if (seen.has(key)) out.push(`${where}: ${m.translation} ${m.name} is a member twice`);
+            else if (members.has(key)) out.push(`${where}: ${m.translation} ${m.name} is a member of another figure`);
+            seen.add(key);
+            members.add(key);
+        }
+        const memberWorks = new Set(r.members.map((m) => m.translation));
+        const { works, problems } = reasonCitations(where, r.reason);
+        out.push(...problems);
+        for (const w of works) if (!memberWorks.has(w as 'COMMEDIA' | 'ODYSSEY')) out.push(`${where}: its reason cites the ${w === 'COMMEDIA' ? 'Commedia' : 'Odyssey'}, which no member is of`);
+        if (problems.length === 0) for (const w of memberWorks) if (!works.has(w)) out.push(`${where}: its reason cites no passage of the ${w === 'COMMEDIA' ? 'Commedia' : 'Odyssey'}, where a member is named`);
     }
     return out;
 }
