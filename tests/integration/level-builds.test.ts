@@ -226,7 +226,12 @@ describe('moved by hand', () => {
         // Accepted, it is where the layout has it; and nothing is left to change there.
         const accepted = await decideLayoutPin(ctx, game.gameId, game.levelId, { baseNumber: 3, id: CRATE, decision: 'ACCEPT' });
         expect(placeOf(accepted.layout!.pieces.find((p) => p.id === CRATE)!)!.position).toEqual([5, 0, 4]);
-        expect((await changesOf(await build(accepted))).filter(([, where]) => where!.includes(': '))).toEqual([]);
+        // The crate is not touched. Solving again with its new pin may move another thing out of its way: where that
+        // goes is the seed's taste over ids made afresh for each run, so a build of what moved is all that may change.
+        const wasSolved = new Map([...now.layout!.pieces, ...now.layout!.markers].map((t) => [t.id, JSON.stringify(t.solved)]));
+        const moved = [...accepted.layout!.pieces, ...accepted.layout!.markers].filter((t) => t.id !== CRATE && JSON.stringify(t.solved) !== wasSolved.get(t.id)).map((t) => `_${t.id.slice(-6)}`);
+        const changed = (await changesOf(await build(accepted))).filter(([, where]) => where!.includes(': '));
+        expect(changed.filter(([, where]) => !moved.some((tail) => where!.endsWith(tail)))).toEqual([]);
         expect(await bible()).toBe(before);
     });
 
