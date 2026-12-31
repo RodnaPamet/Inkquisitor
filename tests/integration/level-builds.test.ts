@@ -444,7 +444,7 @@ describe('an approval for one grey level (14.H, item 4, H5)', () => {
     });
 });
 
-describe('Blender or the runner killed at each file a build writes (14.H, item 5, H6): a level is one command, which writes three', () => {
+describe('Blender, the runner or the tool host killed at each file a build writes (14.H, item 5, H6): a level is one command, which writes three', () => {
     const project = async (): Promise<string[]> => {
         const files = (await readdir(root, { recursive: true, withFileTypes: true })).filter((e) => e.isFile() && !path.relative(root, e.parentPath).startsWith('.inkquisitor'));
         return Promise.all(files.map(async (e) => `${path.relative(root, path.join(e.parentPath, e.name))} ${(await readFile(path.join(e.parentPath, e.name))).length}:${(await readFile(path.join(e.parentPath, e.name))).toString('base64').slice(0, 64)}`)).then((l) => l.sort());
@@ -486,6 +486,48 @@ describe('Blender or the runner killed at each file a build writes (14.H, item 5
             expect((await receipts()).map((r) => r.documentId)).toEqual([view.documentId]);
         }
         expect(seen.files).toBe(3);
+        expect(new Set(runner.jobs).size).toBe(runner.jobs.length);
+        await build(wider);
+        expect(await project()).not.toEqual(before);
+        expect((await receipts()).map((r) => r.documentId)).toEqual([view.documentId, wider.documentId]);
+    });
+    it('the tool host stopped at each file, between the intent and the answer: UNKNOWN, nothing copied in, and read back it is settled', async () => {
+        const view = await furnished();
+        await build(view);
+        const wider = await save(view, (l) => ({ pieces: l.pieces.map((p) => (p.id === CRATE ? { ...p, size: [1.5, 1, 1] } : p)) }));
+        const before = await project();
+        for (let at = 0; at < 3; at++) {
+            const host = new AbortController();
+            const real = runner.start;
+            const start: typeof real = async (executable, place, o) => {
+                const builds = (JSON.parse(await readFile(path.join(place.jobFolder, 'job.json'), 'utf8')) as { commands: { name: string }[] }).commands.some((c) => c.name === 'blockout.build');
+                if (!builds) return real(executable, place, o);
+                runner.next = async (folder, said) => {
+                    for (const [made, out] of said.result.outputs.entries()) {
+                        if (made > at) await writeFile(path.join(folder, out.file), '');
+                        else if (made === at) await writeFile(path.join(folder, out.file), (await readFile(path.join(folder, out.file))).subarray(0, Math.floor(out.bytes / 2)));
+                    }
+                    await writeFile(path.join(folder, 'result.json'), '{"schema":"blender-res');
+                    said.asLeft = true;
+                    host.abort();
+                };
+                return real(executable, place, o);
+            };
+            const { id } = await ask(wider);
+            expect(await hostWorks()).toBe('WAITING_APPROVAL');
+            await yes(id);
+            await hostWorks(deps({ offer: offerTools(false, start), signal: host.signal }));
+            // The change was sent and its answer never came: UNKNOWN, never done, and nothing of the job was copied in.
+            expect([at, await callOf(id)]).toMatchObject([at, { status: 'UNKNOWN', done: false, needsLooking: true }]);
+            expect(await project()).toEqual(before);
+            expect((await receipts()).map((r) => r.documentId)).toEqual([view.documentId]);
+            // Nothing else is built on the project until it is settled; read back, it is settled, and still not done.
+            expect(await refusal(ask(wider))).toBe('CALL_UNSETTLED');
+            await checkUnknownCall(ctx, game.gameId, id, (await callOf(id)).id);
+            await hostWorks();
+            expect([at, await callOf(id)]).toMatchObject([at, { done: false, needsLooking: false }]);
+            expect(await project()).toEqual(before);
+        }
         expect(new Set(runner.jobs).size).toBe(runner.jobs.length);
         await build(wider);
         expect(await project()).not.toEqual(before);

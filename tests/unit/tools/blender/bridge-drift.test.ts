@@ -17,7 +17,8 @@ const ROOT = process.cwd();
 const LINUX: RecordSystem = { system: 'LINUX', arch: 'X64' };
 const records = readRecords(ROOT).flatMap((r) => (r.record ? [r.record] : []));
 type ToolRecord = Exclude<EngineRecord, { tool: 'desktop' }>;
-const blender = records.filter((r): r is ToolRecord => r.tool === 'BLENDER');
+/** The landed Linux record of 5.2.6; a record of another system that lands later stands beside it and changes nothing here. */
+const blender = records.filter((r): r is ToolRecord => r.tool === 'BLENDER' && r.version === '5.2.6' && r.os.system === 'LINUX' && r.os.arch === 'X64');
 const passed = (r: ToolRecord): CommandId[] => (Object.entries(r.commands) as [CommandId, { result: string }][]).filter(([, l]) => l.result === 'PASS').map(([id]) => id);
 
 /** The records and the contract as they are, and the runner of another place. */
@@ -34,8 +35,8 @@ describe('the runner as shipped, and with one byte changed', () => {
     });
     afterEach(() => rmSync(copy, { recursive: true, force: true }));
 
-    it('the landed Linux record is one, of 5.2.6, and holds for the folder as it is', () => {
-        expect(blender.map((r) => [r.version, r.os.system, r.os.arch])).toEqual([['5.2.6', 'LINUX', 'X64']]);
+    it('the landed Linux record of 5.2.6 holds for the folder as it is', () => {
+        expect(blender).toHaveLength(1);
         expect(passed(blender[0]!).length).toBeGreaterThan(0);
         expect(bridgeHashOf(copy, 'BLENDER')).toBe(blender[0]!.bridgeSha256);
         expect(states(factsOver(copy)).every((s) => s === 'CURRENT')).toBe(true);

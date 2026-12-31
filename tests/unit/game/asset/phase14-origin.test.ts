@@ -5,7 +5,8 @@
  * only one where these routes are offered, a request naming another host than the server's own is refused too, the
  * preview's reads among them. The routes are found from the folders, so a new one is held as soon as it is written. (That
  * the preview's files cannot be embedded by another origin is the proxy's `Cross-Origin-Resource-Policy: same-origin`,
- * held by `tests/local/local-edition.test.ts` on the built server.)
+ * held in `SECURITY_HEADERS` by `tests/unit/security/security-headers.test.ts` and on the hosted build by
+ * `tests/e2e/security-headers.spec.ts`; no test reads it on a built local server.)
  */
 import { readdirSync } from 'node:fs';
 import path from 'node:path';

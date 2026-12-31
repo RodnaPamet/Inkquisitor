@@ -2,14 +2,15 @@
  * THE DISK FILLS AS A JOB FOLDER IS WRITTEN (Phase 14.H, item 6, H7). Before 14.H a full disk while the inputs or `job.json`
  * were written came out of `runBlenderJob` as a bare error, which the channel took for a LOST answer: a look that was never
  * sent read as unknown, and a change as UNKNOWN, holding the project up until a read-back, though nothing had started. Now
- * it is a refusal, TOOL_ERROR NO_ROOM, and the program is never started. A folder that is there already is still
- * JOB_FOLDER_USED.
+ * it is a refusal, TOOL_ERROR NO_ROOM, and the program is never started; any other write that fails before the start (a
+ * folder it may not write in, no file handle left) is TOOL_ERROR JOB_NOT_WRITTEN, for the same reason. A folder that is
+ * there already is still JOB_FOLDER_USED.
  */
-const full = { file: null as null | string };
+const full = { file: null as null | string, code: 'ENOSPC' };
 jest.mock('node:fs/promises', () => {
     const real = jest.requireActual<typeof import('node:fs/promises')>('node:fs/promises');
     const { basename } = jest.requireActual<typeof import('node:path')>('node:path');
-    const fill = () => Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
+    const fill = () => Object.assign(new Error('the write failed'), { code: full.code });
     return {
         ...real,
         mkdir: async (...args: Parameters<typeof real.mkdir>) => {
@@ -36,6 +37,7 @@ describe('a full disk as the job folder is written', () => {
     beforeEach(() => (top = mkdtempSync(path.join(os.tmpdir(), 'job-full-'))));
     afterEach(() => {
         full.file = null;
+        full.code = 'ENOSPC';
         rmSync(top, { recursive: true, force: true });
     });
     const asked = (folder: string): JobAsked => ({ folder, executable: '/not/started', inputs: [{ file: 'in/model.glb', bytes: boxGlb([1, 1, 1]) }], commands: [{ id: 'c1', name: 'asset.import', version: 2, params: { file: 'in/model.glb' } }] as never, seconds: 60, signal: new AbortController().signal });
@@ -46,6 +48,15 @@ describe('a full disk as the job folder is written', () => {
         const err = await runBlenderJob(start, asked(path.join(top, 'job'))).catch((e: unknown) => e);
         expect(err).toBeInstanceOf(ToolRefusal);
         expect((err as ToolRefusal).error).toMatchObject({ code: 'TOOL_ERROR', detail: 'NO_ROOM' });
+        expect(start).not.toHaveBeenCalled();
+    });
+
+    it.each([['EACCES', 'job.json'], ['EMFILE', 'model.glb'], ['EROFS', 'in']])('any other failed write before the start (%s at %s) is a refusal too, and nothing is started', async (code, file) => {
+        Object.assign(full, { file, code });
+        const start = jest.fn();
+        const err = await runBlenderJob(start, asked(path.join(top, 'job'))).catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(ToolRefusal);
+        expect((err as ToolRefusal).error).toMatchObject({ code: 'TOOL_ERROR', detail: 'JOB_NOT_WRITTEN' });
         expect(start).not.toHaveBeenCalled();
     });
 

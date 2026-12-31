@@ -115,8 +115,9 @@ export async function runBlenderJob(start: StartRunner, asked: JobAsked): Promis
         ended = await start(asked.executable, { jobFolder: folder, privateFolder }, { seconds: job.budget.seconds, signal });
     } catch (err) {
         if (signal.aborted) throw new ToolGone(true, 'CONNECTION_LOST');
-        // The disk filled as the job was written (14.H, H7): nothing was started, so this is a refusal, never a lost answer.
-        if (!started && isDiskFull(err)) return refuse('TOOL_ERROR', 'NO_ROOM');
+        // The job could not be written (14.H, H7: a full disk; or a folder it may not write in, or no file left to open):
+        // nothing was started, so this is a refusal, never a lost answer.
+        if (!started) return refuse('TOOL_ERROR', isDiskFull(err) ? 'NO_ROOM' : 'JOB_NOT_WRITTEN');
         if (err instanceof ToolSlotTakenError) return refuse('BUSY', 'ANOTHER_PROGRAM');
         if (err instanceof StartRefusedError) return refuse('NOT_INSTALLED', 'NOT_SIGNED');
         if (err instanceof LaunchRefusedError) return refuse('NOT_INSTALLED', err.reason);
