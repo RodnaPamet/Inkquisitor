@@ -43,7 +43,9 @@ const GATE_SCRIPTS = {
     'test:e2e': 'playwright test',
     lint: 'eslint .',
     'lint:shell': "git ls-files -z '*.sh' | xargs -0 shellcheck -S warning",
-    typecheck: 'tsc --noEmit && tsc --noEmit -p packages/ui/tsconfig.json',
+    // The heap: the whole project's types passed Node's default (about 4 GB on CI's runner) on 2026-12-31, and the
+    // gate ran out of memory; the owner chose 8 GB, as for `next build`'s own check (next.config.mjs). Same check.
+    typecheck: 'node --max-old-space-size=8192 node_modules/typescript/bin/tsc --noEmit && tsc --noEmit -p packages/ui/tsconfig.json',
     build: 'next build --webpack',
     'build:check': 'node scripts/check-build.js',
     'build:worker': 'node scripts/build-worker.mjs',
