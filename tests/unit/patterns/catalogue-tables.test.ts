@@ -114,7 +114,9 @@ describe('locatorPassage and tableNameKey', () => {
 
 describe('the catalogue lookup (D111)', () => {
     it('refuses while either table is unreviewed, and names only the one still waiting', () => {
-        const reasons = catalogueTablesRefusal(reviewed(rawCopy(), 'aliases'));
+        const raw = rawCopy();
+        Object.assign(raw.figures, { reviewedAt: null, reviewedBy: null, reviewedHash: null });
+        const reasons = catalogueTablesRefusal(reviewed(raw, 'aliases'));
         expect(reasons).toHaveLength(1);
         expect(reasons[0]).toMatch(/^figures: not reviewed/);
     });

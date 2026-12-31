@@ -347,7 +347,7 @@ describe('each table says whether the owner has reviewed it', () => {
         const tables = reviewedCopy('move-beat-function', '2026-12-28', LAUNCH_RECORD_OWNER);
         expect(reviewedTableProblems(tables)).toEqual([]);
         expect(tableReview('move-beat-function', tables)).toMatchObject({ reviewed: true, stale: false });
-        expect(unreviewedTables(tables)).toEqual(['role-kinds', 'tie-relation-type', 'role-fields', 'aliases', 'figures']);
+        expect(unreviewedTables(tables)).toEqual(['role-kinds', 'tie-relation-type', 'role-fields']);
         expect(staleReviews(tables)).toEqual([]);
     });
 
@@ -397,7 +397,12 @@ describe('each table says whether the owner has reviewed it', () => {
 
     it('a reviewer who is not the owner is refused, and with no owner configured nobody may review', () => {
         expect(reviewedTableProblems(reviewedCopy('role-fields', '2026-12-28', 'Somebody Else'))).toEqual([`role-fields: reviewedBy must be the owner (${LAUNCH_RECORD_OWNER})`]);
-        expect(reviewedTableProblems(reviewedCopy('role-fields', '2026-12-28', 'Anyone'), null)).toEqual(['role-fields: reviewedBy must be the owner (not configured)']);
+        // The alias and figure tables carry the owner's review (D111), so with no owner configured they are refused too.
+        expect(reviewedTableProblems(reviewedCopy('role-fields', '2026-12-28', 'Anyone'), null)).toEqual([
+            'role-fields: reviewedBy must be the owner (not configured)',
+            'aliases: reviewedBy must be the owner (not configured)',
+            'figures: reviewedBy must be the owner (not configured)',
+        ]);
     });
 
     it('a review date that is not a date is refused', () => {

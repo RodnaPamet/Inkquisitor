@@ -97,13 +97,15 @@ describe('the budget', () => {
 describe('the catalogue reading under a model (8.2; D90, D111)', () => {
     const EVALS = { GITHUB_ACTIONS: 'true', GITHUB_WORKFLOW: 'Evals', GITHUB_RUN_ID: '123' };
 
-    it('waits for the owner’s review of the alias and figure tables (D111): refused before anything is read, provisioned or sent', () => {
-        const out = path.join(dir, 'unreviewed.json');
+    it('passes the owner’s review of the alias and figure tables (D111, reviewed 2026-12-31) and stops only at a text it cannot read', () => {
+        // The refusal itself (an unreviewed or stale table) is catalogueTablesRefusal's, tested in catalogue-tables.test.ts;
+        // its place before anything is read is the next test's. Here the committed tables pass, so the reading goes on
+        // to the pinned texts, which this directory does not hold.
+        const out = path.join(dir, 'reviewed.json');
         const r = run(['--work', 'commedia', '--sources', dir, '--budget-usd', '20', '--generator', 'model', '--out', out], EVALS);
         expect([r.status, r.stdout]).toEqual([2, '']);
-        expect(r.stderr).toContain("the catalogue reading waits for the owner's review of the alias and figure tables (D111): aliases: not reviewed by the owner");
-        expect(r.stderr).toContain('figures: not reviewed by the owner');
-        expect(r.stderr).toContain('Nothing was sent');
+        expect(r.stderr).not.toContain("waits for the owner's review");
+        expect(r.stderr).toContain('1004.txt is not in');
         expect(fs.existsSync(out)).toBe(false);
     });
 
