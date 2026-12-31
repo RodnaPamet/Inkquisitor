@@ -14,6 +14,7 @@ import { addRelation } from '@/app-layer/usecases/bible-relations';
 import { acceptProposal, getSessionReview } from '@/app-layer/usecases/enrichment-review';
 import { readGameSnapshot } from '@/app-layer/usecases/game-snapshot';
 import { prisma } from '@/lib/db';
+import { decodeFieldValue } from '@/lib/bible/field-values';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import type { EnrichmentDeps } from '@/app-layer/usecases/enrichment-reconcile';
 import { buildGameSpec } from '@/lib/game/spec/build';
@@ -114,6 +115,13 @@ it('a condition on a quest reads on the review page by the names of its entries'
     const review = await getSessionReview(ctx, seeded.gameId, r.sessionId);
     expect(review.fields.map((p) => [p.field.key, p.proposedValue])).toEqual([['needs', { any: [{ is: 'HAS', id: seeded.itemId, atLeast: 1 }, { is: 'HAS', id: seeded.abilityId, atLeast: 1 }] }]]);
     expect(review.conditionEntries?.map((e) => e.name).sort()).toEqual(['Bell Key', 'Deep Breath']);
+    // Accepted, it is the quest's condition, through the bible's own writer, in one version naming its answers.
+    const p = review.fields[0]!;
+    await acceptProposal(ctx, seeded.gameId, r.sessionId, p.id, { baseVersion: p.currentVersion });
+    const stored = await runInWorkspaceContext(ctx, (db) => db.bibleField.findFirstOrThrow({ where: { elementId: questId, key: 'needs' } }));
+    expect(decodeFieldValue(stored.value)).toEqual({ any: [{ is: 'HAS', id: seeded.itemId, atLeast: 1 }, { is: 'HAS', id: seeded.abilityId, atLeast: 1 }] });
+    const newest = await prisma.bibleEntryVersion.findFirstOrThrow({ where: { elementId: questId }, orderBy: { versionNumber: 'desc' } });
+    expect(newest).toMatchObject({ source: 'INTERVIEW', sourceAnswerIds: p.citedAnswerIds });
 });
 
 it('a call over its budget sends nothing: REFUSED CALL_OVER_BUDGET, the answers kept, the review says so', async () => {

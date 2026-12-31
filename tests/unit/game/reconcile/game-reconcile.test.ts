@@ -13,7 +13,7 @@ import { gameReconcileProfile } from '@/lib/game/reconcile/profile';
 import { gameReconcileWorstCase } from '@/lib/game/reconcile/cost';
 import { GAME_RECONCILE_LIVE } from '@/lib/game/reconcile/live';
 import { gameReconcileGate } from '@/lib/game/reconcile/record-gate';
-import { gameReconcileCallsPerRound } from '@/lib/game/reconcile/evals/evaluation';
+import { evaluateGameReconcile, gameReconcileCallsPerRound, gameReferenceReconciler, GAME_REFERENCE_RECONCILER_ID } from '@/lib/game/reconcile/evals/evaluation';
 import { gameReconcileSets } from '@/lib/game/reconcile/evals/eval-set';
 
 const QUEST = { id: 'q-vault', name: 'Into the Vault' };
@@ -136,6 +136,22 @@ describe('conditions: the join the author said, over entries the call was shown 
         expect(unlinked.refused).toEqual(['ATOM_NOT_LINKED']);
     });
 
+    it('an entry opened by a link this same output proposes is linked: the condition is kept beside its link', async () => {
+        const output = answering([op(QUEST.id, 'needs', { join: 'all', atoms: [{ is: 'HAS', elementId: DASH.id, atLeast: 1 }] })], {
+            newRelations: [{ fromElementId: DASH.id, toElementId: QUEST.id, type: 'opens', note: null, fields: [], cites: ['a1'] }],
+        });
+        const input = { ...round({ kind: 'QUEST', subject: QUEST, scope: ['needs'], answer: 'The Air Dash opens it, so you need the Air Dash.' }), relationEnds: [
+            { elementId: QUEST.id, kind: 'QUEST' as const, name: QUEST.name },
+            { elementId: DASH.id, kind: 'ABILITY' as const, name: DASH.name },
+        ] };
+        const { kept, refused } = await reconcileGame(input, output);
+        expect(refused).toEqual([]);
+        expect(kept.map((p) => p.kind).sort()).toEqual(['FIELD', 'NEW_RELATION']);
+        // Without the proposed link, the same condition opens nothing here.
+        const alone = await reconcileGame(input, answering([op(QUEST.id, 'needs', { join: 'all', atoms: [{ is: 'HAS', elementId: DASH.id, atLeast: 1 }] })]));
+        expect(alone.refused).toEqual(['ATOM_NOT_LINKED']);
+    });
+
     it('a condition the answer never spoke of is refused, never invented', async () => {
         const { kept, refused } = await reconcileGame(quest('It is the hardest quest in the game.'), answering([op(QUEST.id, 'needs', both('all'))]));
         expect(kept).toEqual([]);
@@ -207,6 +223,11 @@ describe('the set and the switch', () => {
         const sets = gameReconcileSets();
         expect(sets.game.length + sets.adversarial.length).toBeGreaterThanOrEqual(40);
         expect(sets.adversarial.length).toBeGreaterThanOrEqual(10);
+    });
+
+    it('the reference reconciler passes EVERY case: the pass bar is the model’s, and a rule that refuses a right answer fails here', async () => {
+        const { grades } = await evaluateGameReconcile(gameReferenceReconciler(), { kind: 'structural', id: GAME_REFERENCE_RECONCILER_ID }, new Date(0));
+        expect(grades.filter((g) => !g.passed).map((g) => [g.caseId, g.failures])).toEqual([]);
     });
 
     it('a game is handed to its reconcile only once production would run it on the committed record', async () => {

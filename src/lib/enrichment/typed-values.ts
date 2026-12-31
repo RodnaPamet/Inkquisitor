@@ -8,7 +8,8 @@
  * A figure counts as STATED only when it is said as itself:
  *
  *   hedged     a hedge in the three words before it ("about", "around", "roughly", "maybe", "perhaps", "nearly",
- *              "at least", "no more than", …) or right after it ("or so", "ish", "give or take"), or one of two
+ *              "at least", "no more than", "I guess", …) or right after it, a comma or a dash between or not ("or so",
+ *              "ish", "give or take", ", maybe more", ", I think"), or one of two
  *              figures offered side by side ("three or four", "three to four", "3 4"), is not stated; but a
  *              condition's count, which means "at least" by what it is, is stated by "at least five" (`atLeast`);
  *   taken back a figure followed, later in the same answer, by a correction ("No", "Actually", "Make that", "I mean",
@@ -21,7 +22,7 @@
  *
  * JOINS (`joinStated`). A condition of several atoms says how they combine only when a cited answer does: "either",
  * "any" (and, weaker, "or") for ANY; "both", "all" (and, weaker, "and") for ALL. A strong word decides; a weak word
- * counts only when no strong word of either side is there.
+ * counts only when no strong word of either side is there, and only alone: "or" with an "and" beside it says neither.
  *
  * PLAYER TEXT (`verbatimIn`). Words a player reads are the author's own: the value must be one unbroken run of a cited
  * answer's words, quotation marks aside, every letter and its case kept. A sentence made from an answer is not the
@@ -125,8 +126,10 @@ export interface FigureMention {
     takenBack: boolean;
 }
 
-const HEDGE_BEFORE = new Set(['about', 'around', 'roughly', 'approximately', 'approx', 'maybe', 'perhaps', 'probably', 'possibly', 'nearly', 'almost', 'circa', 'somewhere']);
+const HEDGE_BEFORE = new Set(['about', 'around', 'roughly', 'approximately', 'approx', 'maybe', 'perhaps', 'probably', 'possibly', 'nearly', 'almost', 'circa', 'somewhere', 'guess', 'reckon', 'suppose']);
 const HEDGE_AFTER = new Set(['ish', 'odd', 'maybe', 'perhaps', 'probably', 'roughly', 'approximately']);
+/** Two words after a comma that hedge the figure before it ("forty, I think"; "twelve, or so"). */
+const HEDGE_TAIL_PAIRS = new Set(['i think', 'i guess', 'i suppose', 'i reckon', 'i believe', 'or so', 'or more', 'or less', 'or fewer', 'more or']);
 /** Words that open a correction ("no" only when a mark or a figure follows it: "No one" and "No more" correct nothing). */
 const CORRECTIONS = new Set(['no', 'actually', 'sorry', 'wait', 'rather', 'correction', 'nope']);
 /** Two-word corrections, opening a clause. */
@@ -158,27 +161,42 @@ function numberAt(ts: readonly Token[], i: number): { value: number; length: num
     return wordsNumber(ts, i, 0);
 }
 
-/** A number in words from `i` ("twenty five", "two thousand five hundred", "hundred and twenty" after "a"). */
+/**
+ * A number in words from `i` ("twenty five", "two thousand five hundred", "hundred and twenty" after "a"). It reads as
+ * English writes one number and stops where a second begins: a ones word after a ones word or a teen ("three four"),
+ * a tens word after a ones or a tens word ("five twenty"), and an "and" anywhere but after "hundred" or "thousand"
+ * ("three and four" is two figures, never seven).
+ */
 function wordsNumber(ts: readonly Token[], i: number, initial: number): { value: number; length: number } | null {
     let total = 0;
     let current = initial;
     let length = 0;
-    let seen = initial > 0;
+    // What the last word read was: a ones word (1-9), a teen or zero, a tens word, a scale word, or "and" after a scale.
+    let last: 'start' | 'one' | 'teen' | 'tens' | 'scale' | 'and' = initial > 0 ? 'one' : 'start';
     for (let j = i; j < ts.length; j++) {
         const w = ts[j]!.t;
-        if (UNITS_WORDS[w] !== undefined) current += UNITS_WORDS[w];
-        else if (TENS_WORDS[w] !== undefined) current += TENS_WORDS[w];
-        else if (SCALE_WORDS[w] !== undefined && seen) {
-            current = (current === 0 ? 1 : current) * SCALE_WORDS[w];
-            if (SCALE_WORDS[w] >= 1_000) {
+        const units = UNITS_WORDS[w];
+        const tens = TENS_WORDS[w];
+        const scale = SCALE_WORDS[w];
+        if (units !== undefined && (last === 'start' || last === 'scale' || last === 'and' || (last === 'tens' && units >= 1 && units <= 9))) {
+            current += units;
+            last = units >= 1 && units <= 9 ? 'one' : 'teen';
+        } else if (tens !== undefined && (last === 'start' || last === 'scale' || last === 'and')) {
+            current += tens;
+            last = 'tens';
+        } else if (scale !== undefined && (last === 'one' || last === 'teen' || last === 'tens' || (last === 'scale' && scale > 100))) {
+            current = (current === 0 ? 1 : current) * scale;
+            if (scale >= 1_000) {
                 total += current;
                 current = 0;
             }
-        } else if (!(w === 'and' && seen && j + 1 < ts.length && (UNITS_WORDS[ts[j + 1]!.t] !== undefined || TENS_WORDS[ts[j + 1]!.t] !== undefined))) break;
-        seen = true;
+            last = 'scale';
+        } else if (w === 'and' && last === 'scale' && j + 1 < ts.length && (UNITS_WORDS[ts[j + 1]!.t] !== undefined || TENS_WORDS[ts[j + 1]!.t] !== undefined)) {
+            last = 'and';
+        } else break;
         length = j - i + 1;
     }
-    return length > 0 ? { value: total + current, length } : null;
+    return length > 0 && last !== 'and' ? { value: total + current, length } : null;
 }
 
 /** Every figure the text states, with its unit word and whether it is hedged or taken back (the header's rules). */
@@ -213,6 +231,12 @@ export function figuresIn(text: string): FigureMention[] {
         if (HEDGE_AFTER.has(firstAfter) || HEDGE_AFTER.has(afterUnit[0] ?? '')) hedged = true;
         const two = afterUnit.slice(0, 2).join(' ');
         if (two === 'or so' || two === 'or more' || two === 'or less' || two === 'or fewer' || afterUnit.join(' ') === 'give or take') hedged = true;
+        // The same hedges after a comma or a dash: "twelve minutes, maybe more", "forty, I think".
+        if (afterUnit[0] === ',' || afterUnit[0] === '—' || afterUnit[0] === '–') {
+            const tail = ts.slice(f.end + skip + 1, f.end + skip + 4).map((x) => x.t);
+            const tailTwo = tail.slice(0, 2).join(' ');
+            if (HEDGE_AFTER.has(tail[0] ?? '') || HEDGE_TAIL_PAIRS.has(tailTwo) || tail.join(' ') === 'give or take' || tail.join(' ') === 'more or less') hedged = true;
+        }
         // Side by side: "three or four", "three to four", or two figures in digits with only a dash between ("3-4").
         const next = found[k + 1];
         const gapAt = f.end + skip;
@@ -270,7 +294,10 @@ export function joinStated(join: 'all' | 'any', answers: readonly string[]): boo
     const anyStrong = [...ANY_STRONG].some((w) => words.has(w));
     const allStrong = [...ALL_STRONG].some((w) => words.has(w));
     if (anyStrong || allStrong) return join === 'any' ? anyStrong && !allStrong : allStrong && !anyStrong;
-    return join === 'any' ? words.has('or') : words.has('and');
+    // A weak word decides only alone: "the key or the hook, and it opens the door" says neither.
+    const or = words.has('or');
+    const and = words.has('and');
+    return join === 'any' ? or && !and : and && !or;
 }
 
 // ─── Player text ────────────────────────────────────────────────────

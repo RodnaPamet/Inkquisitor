@@ -11,10 +11,22 @@ describe('figuresIn', () => {
         expect(figuresIn('A hundred and twenty metres long.').map((f) => [f.value, f.unit])).toEqual([[120, 'metre']]);
         expect(figuresIn('2.5 seconds').map((f) => f.value)).toEqual([2.5]);
         expect(figuresIn('1,200 coins').map((f) => f.value)).toEqual([1200]);
+        expect(figuresIn('Two thousand five hundred points.').map((f) => f.value)).toEqual([2500]);
+        expect(figuresIn('Ninety-nine.').map((f) => f.value)).toEqual([99]);
+    });
+
+    it('two numbers in words are two figures, never their sum', () => {
+        expect(figuresIn('three and four').map((f) => f.value)).toEqual([3, 4]);
+        expect(figuresIn('Levels three four.').map((f) => [f.value, f.hedged])).toEqual([
+            [3, true],
+            [4, true],
+        ]);
+        expect(figuresIn('five twenty').map((f) => f.value)).toEqual([5, 20]);
+        expect(figureVerdict(7, 'count', ['three and four'])).toBe('NUMBER_NOT_STATED');
     });
 
     it('a hedge before or after, two side by side, and a range are hedged', () => {
-        for (const text of ['About three minutes', 'roughly 40 metres', 'five seconds or so', 'twenty-ish minutes', 'three or four minutes', '3-4 seconds', 'three to four minutes', 'up to ten metres']) {
+        for (const text of ['About three minutes', 'roughly 40 metres', 'five seconds or so', 'twenty-ish minutes', 'three or four minutes', '3-4 seconds', 'three to four minutes', 'up to ten metres', 'Twelve minutes, maybe more.', 'Around forty, I think.', 'Forty, I think.', 'I guess twelve.', 'Thirty seconds, more or less.']) {
             expect([text, figuresIn(text).every((f) => f.hedged)]).toEqual([text, true]);
         }
         expect(figuresIn('at least five keys').map((f) => [f.hedged, f.leastOnly])).toEqual([[true, true]]);
@@ -67,6 +79,9 @@ describe('joinStated', () => {
         expect(joinStated('any', ['The hook or the jump.'])).toBe(true);
         expect(joinStated('all', ['The hook and the jump.'])).toBe(true);
         expect(joinStated('all', ['The hook.'])).toBe(false);
+        // Both weak words: neither join is said, whichever the model picked.
+        expect(joinStated('all', ['The hook or the jump, and then the door opens.'])).toBe(false);
+        expect(joinStated('any', ['The hook or the jump, and then the door opens.'])).toBe(false);
     });
 });
 
