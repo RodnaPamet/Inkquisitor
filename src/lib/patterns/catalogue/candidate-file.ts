@@ -24,6 +24,37 @@ export function candidatePath(work: CatalogueReviewWork, root: string = catalogu
 /** A unit text's bound: a canto is a few kilobytes, the longest book of the Odyssey under 100 KB. */
 const UNIT_TEXT_MAX_BYTES = 512 * 1024;
 
+/**
+ * A file read through ONE open handle: it is opened once, its kind and size are asked of that handle, and at most
+ * `max + 1` bytes are read from it, so nothing can replace the file between the check and the read (CodeQL
+ * js/file-system-race). Answers `MISSING` for a path that is not a regular file, `TOO_LARGE` past `max`.
+ */
+function readBoundedFile(file: string, max: number): Buffer | 'MISSING' | 'TOO_LARGE' {
+    let fd: number;
+    try {
+        fd = fs.openSync(file, 'r');
+    } catch {
+        return 'MISSING';
+    }
+    try {
+        const stat = fs.fstatSync(fd);
+        if (!stat.isFile()) return 'MISSING';
+        if (stat.size > max) return 'TOO_LARGE';
+        const buffer = Buffer.alloc(Math.min(stat.size, max) + 1);
+        let length = 0;
+        for (;;) {
+            const read = fs.readSync(fd, buffer, length, buffer.length - length, null);
+            if (read === 0) break;
+            length += read;
+            if (length > max) return 'TOO_LARGE';
+            if (length === buffer.length) break;
+        }
+        return buffer.subarray(0, length);
+    } finally {
+        fs.closeSync(fd);
+    }
+}
+
 interface TextsIndexEntry {
     readonly unit: string;
     readonly file: string;
@@ -49,14 +80,8 @@ export function unitTextReader(work: CatalogueReviewWork, root: string = catalog
         let text: string | null = null;
         if (entry !== undefined && /^works\/[a-z]+\/text\/[a-z]+\.\d{1,3}\.txt$/.test(entry.file)) {
             const file = path.join(root, entry.file);
-            try {
-                if (fs.statSync(file).size <= UNIT_TEXT_MAX_BYTES) {
-                    const bytes = fs.readFileSync(file);
-                    if (createHash('sha256').update(bytes).digest('hex') === entry.sha256) text = bytes.toString('utf8');
-                }
-            } catch {
-                text = null;
-            }
+            const bytes = readBoundedFile(file, UNIT_TEXT_MAX_BYTES);
+            if (typeof bytes !== 'string' && createHash('sha256').update(bytes).digest('hex') === entry.sha256) text = bytes.toString('utf8');
         }
         cache.set(unit, text);
         return text;
@@ -70,16 +95,9 @@ const PARSED_CACHE_MAX = 4;
 
 /** A work's committed reading, or `present: false` when none is committed; a file past the bound is TOO_LARGE, unread. */
 export function readCatalogueCandidate(work: CatalogueReviewWork, file: string = candidatePath(work), root: string = catalogueRoot()): CandidateRead {
-    let size: number;
-    try {
-        const stat = fs.statSync(file);
-        if (!stat.isFile()) return { present: false };
-        size = stat.size;
-    } catch {
-        return { present: false };
-    }
-    if (size > CANDIDATE_FILE_MAX_BYTES) return { present: true, ok: false, reason: 'TOO_LARGE' };
-    const bytes = fs.readFileSync(file);
+    const bytes = readBoundedFile(file, CANDIDATE_FILE_MAX_BYTES);
+    if (bytes === 'MISSING') return { present: false };
+    if (bytes === 'TOO_LARGE') return { present: true, ok: false, reason: 'TOO_LARGE' };
     const key = `${work}:${sha256Of(bytes)}`;
     const hit = parsed.get(key);
     if (hit !== undefined) return { present: true, ...hit };

@@ -3,7 +3,9 @@
  * candidate as the review reads it (and every refusal), a correction's slot rules, the citation, the export, and the
  * gloss rules a rewritten gloss is held to (the reading's own, `judgeGlossOutsideACall`).
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { readCatalogueCandidate, unitTextReader } from '@/lib/patterns/catalogue/candidate-file';
 import { correctionProblem, occurrenceCitation, occurrenceContentHash, parseCatalogueCandidate, reviewFileOf, type ReviewEntity } from '@/lib/patterns/catalogue/review';
@@ -59,6 +61,52 @@ describe('the candidate as the review reads it', () => {
 
     it('reads nothing when no reading is committed', () => {
         expect(readCatalogueCandidate('odyssey', path.join(process.cwd(), 'tests/fixtures/patterns/catalogue-review/none.json'))).toEqual({ present: false });
+    });
+
+    it('reads the committed file through one handle: the fixture as parsed, a directory as none, past the bound as TOO_LARGE unread', () => {
+        expect(readCatalogueCandidate('commedia', FIXTURE)).toEqual({ present: true, ...parseCatalogueCandidate('commedia', fixtureBytes(), texts) });
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'catalogue-candidate-'));
+        try {
+            expect(readCatalogueCandidate('commedia', dir)).toEqual({ present: false });
+            const big = path.join(dir, 'candidate.json');
+            fs.closeSync(fs.openSync(big, 'w'));
+            fs.truncateSync(big, 32 * 1024 * 1024 + 1);
+            expect(readCatalogueCandidate('commedia', big)).toEqual({ present: true, ok: false, reason: 'TOO_LARGE' });
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it('holds a unit text to its recorded hash and its bound', () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'catalogue-texts-'));
+        try {
+            fs.mkdirSync(path.join(root, 'works/commedia/text'), { recursive: true });
+            const text = 'Midway upon the journey of our life';
+            const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
+            fs.writeFileSync(path.join(root, 'works/commedia/text/inf.1.txt'), text);
+            fs.writeFileSync(path.join(root, 'works/commedia/text/inf.2.txt'), 'changed since it was recorded');
+            const huge = 'x'.repeat(512 * 1024 + 1);
+            fs.writeFileSync(path.join(root, 'works/commedia/text/inf.3.txt'), huge);
+            fs.writeFileSync(
+                path.join(root, 'texts.json'),
+                JSON.stringify({
+                    commedia: [
+                        { unit: 'inf.1', file: 'works/commedia/text/inf.1.txt', sha256: sha(text) },
+                        { unit: 'inf.2', file: 'works/commedia/text/inf.2.txt', sha256: sha('the recorded text') },
+                        { unit: 'inf.3', file: 'works/commedia/text/inf.3.txt', sha256: sha(huge) },
+                        { unit: 'inf.4', file: 'works/commedia/text/inf.4.txt', sha256: sha('') },
+                    ],
+                }),
+            );
+            const read = unitTextReader('commedia', root);
+            expect(read('inf.1')).toBe(text);
+            expect(read('inf.2')).toBeNull();
+            expect(read('inf.3')).toBeNull();
+            expect(read('inf.4')).toBeNull();
+            expect(read('inf.5')).toBeNull();
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
     });
 
     it.each([
