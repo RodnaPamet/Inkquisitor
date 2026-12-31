@@ -14,10 +14,10 @@
  * case's new facts, scaled to integers (`semantic-make.ts`, `npm run continuity:embeddings`). The fixture names the
  * model revision, the TEI image, the case set's digest and the statements' digest; `assertScoresCurrent` refuses it
  * when either digest is not that of the set asked for (`ScoreSet`: the FIRST set, or the FRESH holdout), so an edited
- * case set cannot be scored with stale similarities, nor one set with the other's. Only FIRST's fixture is committed;
- * FRESH's is not made yet (docs/reasoning/ROADMAP.md). This arm is a
- * NEW candidate, added after the frozen arms (`arms.ts`), on a holdout already used: its figures are reported beside
- * TYPED's and nothing is tuned on them.
+ * case set cannot be scored with stale similarities, nor one set with the other's. Both fixtures are committed
+ * (`scores.json`, `fresh-scores.json`; what they showed: docs/reasoning/ROADMAP.md). This arm is a NEW candidate, added
+ * after the frozen arms (`arms.ts`), on holdouts already used by them: its figures are reported beside TYPED's and
+ * nothing is tuned on them.
  *
  * WITHOUT SIMILARITIES IT IS TYPED, EXACTLY (`usableScores`): a fixture of another model, revision, size or prefix than
  * the one asked for, a case with no row, or a row missing any older fact's score. Never a partial ranking: a fact with

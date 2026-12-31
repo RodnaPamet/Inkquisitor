@@ -12,6 +12,13 @@
 > [Inflect](https://github.com/RodnaPamet/inflect-compliance/blob/main/docs/reasoning/ROADMAP.md),
 > [Agrent](https://github.com/RodnaPamet/agri-saas/blob/main/docs/reasoning/ROADMAP.md)). What changed since round 5 is
 > in the section "Status, 24 December 2026".
+>
+> **Updated 31 December 2026:** two repositories now have a rule engine that draws on the same paper. Neither came from this
+> plan, and neither changes the decision by itself. Inkquisitor's (`src/lib/tensor-logic/`, its story-pattern work, not
+> released) has four truth values, strata and proofs. Agrent's
+> ([`src/lib/rules/engine.ts`](https://github.com/RodnaPamet/agri-saas/blob/main/src/lib/rules/engine.ts), in use for waiting
+> periods) joins facts, keeps the reasons and says when it was cut. They have not been compared, and no contract has been run
+> through both. If a shared operation is looked for again, start there.
 
 **Decision: do not build a shared RodnaPamet library yet.** Two operation families have shown a measured benefit in
 two repositories each, but the two implementations of each family have different contracts, so nothing has yet
@@ -183,8 +190,9 @@ What happened after round 5, in one place. The figures are each repository's own
 - **Inflect, depth bound:** the two reports that carry the marker have pages, and say so when the walk stopped at its
   bound: a requirement's Traceability sheet and "Compare with another framework".
 - **Inkquisitor, I2:** similarity ranking was measured as a benchmark arm, and production is unchanged. By the plan's own
-  rule it is **not promoted**: on the development books it recovers no pair more than plain word overlap (0 of 30), and
-  it has not been run on the fresh holdout, whose similarities are not made yet.
+  rule it is **not promoted**: on the development books it recovers no pair more than plain word overlap (0 of 30, which
+  already shows them all). On the fresh holdout, run once on 31 December, it shows 47 of 60 older pairs against 36 for the live
+  selector, and leaves out twice as many of the recent facts newest-first would send. No model has read what it chooses. Whether to go on is the owner's decision.
 - **Inkquisitor, I4.H:** the explanation can be dismissed, and names each fact's source.
 - **A review of all three** on 24 December found about 95 separate defects, several of them claims that were not true.
   Inkquisitor's are repaired and merged, except what waits for a measurement or a model run; they are listed in
@@ -207,7 +215,8 @@ the model against 9. The reviews since then have made that evidence weaker in fo
    to find, neither raised a false flag. That is one run on one kind of entry; `ROADMAP.md`, "The run over 60 clean cases".)
 3. **No simpler method was in the comparison the owner saw.** On the fresh holdout the typed selector shows 36 of the 60 older
    pairs, plain word overlap 25 (a lead that is not certain) and newest-first none. It also loses seven of 30 recent pairs
-   that newest-first keeps.
+   that newest-first keeps. (Since 31 December: filling the rest of the call by similarity shows 47. That is
+   a benchmark figure; no model has been put to it.)
 4. **There is no reading from a real book.** Nothing says how often an entry has more facts than one check holds. The report
    that would say it is built (`npm run continuity:report`, counts only) and has nothing to read before books are live.
 
