@@ -174,7 +174,7 @@ What it says, both ways:
 - **It loses in-window pairs, which the first set could not show.** Seven of 30, all in entries with 25 or 60 new facts:
   the older half of the pair was recent, and its place went to another fact's witnesses. Newest-first keeps all thirty.
   In all, the typed selector shows 59 of the 90 pairs and newest-first 30. **Open, the owner's decision:** whether to
-  keep part of a call for the newest older facts. It must not be tuned on this set.
+  keep part of a call for the newest older facts. It must not be tuned on this set. The fourth holdout is there to judge it.
 
 **Why this method was kept.** The plan's rule keeps the simplest arm that recovers at least 6 more of 60 pairs than
 newest-first and raises no more false flags, and the existing one on a tie. Counting pairs, the same-predicate arm and
@@ -619,6 +619,41 @@ What it does not show:
 **What follows.** The owner's rule decides it: search by meaning becomes the way the rest of an oversized entry's call is filled. It needs
 each fact's stored vector. Where one is missing, or no embedder is set, the check must choose exactly as it does now. That includes every
 oversized entry with a fact read from the draft, which never gets a vector. It is built: "Search by meaning in the nightly check".
+
+### The fourth holdout (1 January 2027)
+
+**Unused as of 1 January 2027.** No arm, no selector, no similarity and no model was run on it. It is ready for the next change to what the
+nightly check sends. Nobody has proposed one, so no rule is written for it.
+
+The set is `fourth-cases.ts`, in two parts, each with a digest of its own. They are reported apart, never as one figure.
+
+- **The core** (`a6af12c3…`): 120 cases in the third holdout's shape, with sixty new pairs, ten of each kind. So its figures can be read
+  beside the earlier sets'. It shares no name, no sentence and no content word with them, but for 17 plain words such as "never".
+- **The recent part** (`21793262…`): 30 more recent pairs, all in entries with 25 or 60 new facts. That is where the live selector loses most: 7 of
+  14 on the fresh holdout and 6 of 15 on the third. The core has 15 of them too, which is too few: with about seven to win back, a change that won
+  back five and lost one could not be told from chance. Together there are 45, and about twenty to win back.
+
+**How many pairs are beyond chance** (the whole 95% interval of the paired difference above zero):
+
+| Pairs lost by the change | Gained, of the 45 recent pairs | Gained, of the core's 15 alone | Gained, of the 60 older pairs |
+|---|---|---|---|
+| None | 4 | 4 | 4 |
+| One | 7 | 6 | 7 |
+| Two | 9 | 9 | 9 |
+
+A change that keeps recent facts takes places from the older facts a new one could contradict. So it must be read on both sides, and say how many
+older pairs it lost. Half of the 60 older pairs are in entries with 25 or 60 new facts.
+
+**The rules of its use** (in full in the head of the file):
+
+1. It judges one change, already finished and committed. It is not for tuning, examples or prices.
+2. The rule that judges the change is written and committed before the run.
+3. Once, and every arm together: the change, the selector live that day, and newest-first at least.
+4. The commit that uses it removes the test that refuses every import of it, and writes the date, the arms and the result here, whatever they are.
+
+**What is known against it.** It is not independent: its author knew the selectors and their results, and added the recent part because of
+them. One more reading of the sixty pairs, by somebody else, is worth having before the set is used; a changed word is a new digest, and is
+allowed only while nothing has been run. A skill or a habit with no date is taken to hold, as in the older sets.
 
 ### Later (unchanged in intent, corrected in detail)
 
@@ -1070,20 +1105,17 @@ $2.09. The second was made on 1 January 2027 and cost $1.73. About $38 of the $5
 **Done.** The two frozen case sets and their baselines (I0). The live selector, its repairs and its rollback. The explanation
 on the page, with sources, times, reasons, keyboard and a narrow screen (I4). The fact-loss fix. The `reach` port. The
 recovery drill. The pilot report. The run over 60 clean cases. The run over the FRESH sample. The run over the third holdout. Search by meaning, built into the
-nightly check. The blank sheets for
+nightly check. A fourth holdout, frozen and unused. The blank sheets for
 the two readers and the fiction editor, with their instructions ("What the readers get"). Every defect in the table of "Review and hardening", but for what is listed next.
 
-**Can be done now**, by an engineer, asking nobody:
-
-| What | Why |
-|---|---|
-| Another holdout, frozen and unseen | Any change to the selector needs one: all three sets are used |
+**Can be done now**, by an engineer, asking nobody: nothing is left. The last item was another holdout, which any change to the selector needs,
+because three sets are used. It is made and unused ("The fourth holdout").
 
 **Blocked**, and by whom:
 
 | What | Waits for |
 |---|---|
-| Seven of 30 recent pairs lost when many facts are new | The owner's decision, then another holdout. The FRESH run says what it costs: of ten such pairs the typed selector left out four, and the check found all four when newest-first showed them |
+| Seven of 30 recent pairs lost when many facts are new | The owner's decision. The holdout that would judge the change is ready ("The fourth holdout"). The FRESH run says what it costs: of ten such pairs the typed selector left out four, and the check found all four when newest-first showed them |
 | A resolution shown with the facts it explains | The owner's decision |
 | The first holdout's other 75 cases and the same-predicate arm, never put to a model | Nobody has asked for them. The owner, and a wider run prepared first |
 | The embedding service's memory on the Mac Mini (K3.8); measured on the amd64 image alone | The Mac Mini: its arm64 image cannot run here. Before the first deployment there |
