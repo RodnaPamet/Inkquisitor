@@ -27,7 +27,8 @@ calls a night.
   were never sent, and four of them were recent pairs that newest-first does send. In the first run it was 25 of 40 against 9.
 - **Search by meaning, measured beside it.** On the same holdout, filling the rest of a call by similarity shows 47 of the 60, and
   leaves out twice as many of the recent facts newest-first would send. It is a benchmark arm, not promoted under the plan's rule, and no model has read what it chooses.
-  One more test of it is prepared and not run ("The third holdout, prepared").
+  On a third set, unseen until then, it shows 45 of 60 against 38, and as many recent pairs. What a model finds of them is the next
+  step: a paid run that is allowed and not yet made ("The third holdout").
 - **False flags.** On 60 invented entries with nothing to find, neither way of choosing facts raised one ("The run over 60 clean cases").
 - **What is not known.** How often a real entry is too large; whether the check raises more false flags on a real book; what authors
   make of a pair. No real book has been read.
@@ -514,11 +515,10 @@ rule was fixed before the set exists. The arm is adopted only if all three hold 
 If one fails, the arm stays a benchmark. This rule is for the new test alone. It does not change what the plan's own rule said of the arm on the
 sets already used: not promoted.
 
-### The third holdout, prepared (31 December 2026): nothing run
+### The third holdout (31 December 2026): the free comparison is made, the paid run is not
 
-The set, the sample and the way each part of the rule is counted are fixed. The set (`third-cases.ts`) has sixty new pairs, in books with
-names, places and goods of their own, and the fresh holdout's sizes. Its digest is `9e7b220d…`. No arm has been run on it, no similarity
-has been made for it, and no model has seen it.
+The set, the sample and the way each part of the rule is counted were fixed before anything was run. The set (`third-cases.ts`) has sixty new pairs, in books with
+names, places and goods of their own, and the fresh holdout's sizes. Its digest is `9e7b220d…`. No model has seen it yet.
 
 How the three parts are counted (`third-rule.ts`):
 
@@ -561,6 +561,25 @@ or fewer than 35 of the 42 paid cases have calls that differ.
 4. if the pre-check allows it, Evals with `selection_detection: THIRD` and `budget_usd: 15`;
 5. if the verdict is withheld: `npm run continuity:labels -- third-make --record <file> --out <folder>`, the sheet and its rubric to one
    person who has not read the report or the record, then `third-apply --record <file> --sheet <file>`.
+
+**The free comparison,** made once, on 31 December 2026, after the set and the rule were on `main`
+(`selection-third-scores.test.ts` replays it from the committed similarities):
+
+| | The live selector | Search by meaning |
+|---|---|---|
+| Older pairs shown, of 60 | 38 | 45 (7 gained, 0 lost: 0.12, interval 0.05 to 0.20) |
+| Recent pairs shown, of 30 | 24 | 24 |
+| Recent facts of the entry left out | 3,319 | 6,556 |
+| Pairs worded with no word in common, of 10 | 0 | 3 |
+| In the 42 paid cases: older pairs, of 30 | 20 | 27 |
+| In the 42 paid cases: recent pairs, of 6 | 6 | 6 |
+
+- The second part of the rule holds: no recent pair fewer, where one is allowed.
+- The two arms' calls differ in all 42 paid cases, so the pre-check allows the paid run.
+- All seven pairs it gains are among the 36 paid ones. The first part of the rule can therefore hold only if the model finds most of
+  what it is shown.
+- It gains less here than on the fresh set (47 against 36). It still leaves out about twice as many recent facts.
+- The similarities are 106,824 statements from the production model, made in 3 hours 13 minutes on a temporary container.
 
 ### Later (unchanged in intent, corrected in detail)
 
@@ -942,8 +961,8 @@ the two readers and the fiction editor, with their instructions ("What the reade
 
 | What | Why |
 |---|---|
-| The similarities of the third holdout, then the free comparison | The next step of the test of search by meaning ("The third holdout, prepared") |
-| Another holdout, frozen and unseen | Any change to the selector needs one: the first two sets are used, and the third is kept for search by meaning |
+| The paid run over the third holdout, once, at most $15 | The free comparison allows it and the owner has approved it ("The third holdout") |
+| Another holdout, frozen and unseen | Any change to the selector needs one: all three sets are used |
 
 **Blocked**, and by whom:
 
@@ -952,7 +971,6 @@ the two readers and the fiction editor, with their instructions ("What the reade
 | Seven of 30 recent pairs lost when many facts are new | The owner's decision, then another holdout. The FRESH run says what it costs: of ten such pairs the typed selector left out four, and the check found all four when newest-first showed them |
 | A resolution shown with the facts it explains | The owner's decision |
 | The first holdout's other 75 cases and the same-predicate arm, never put to a model | Nobody has asked for them. The owner, and a wider run prepared first |
-| The paid run of the semantic arm | The similarities of the third holdout, committed, and a free comparison that allows it |
 | The embedding service's memory on the Mac Mini (K3.8); measured on the amd64 image alone | The Mac Mini: its arm64 image cannot run here. Before the first deployment there |
 | Labels for the pairs the model proposed | People: two readers, who do not see each other's labels. Their sheets are ready |
 | The twelve pairs of the predicate relation, read | A person who edits fiction. The sheet is ready |
