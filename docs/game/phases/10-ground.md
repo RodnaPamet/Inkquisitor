@@ -1,6 +1,6 @@
 # Phase 10 — Ground
 
-*Status: 10.0, 10.1 and 10.3 are built (2026-12-29); the rest is planned. Part of [the game and desktop roadmap](../ROADMAP.md); where the two disagree that file wins, and `docs/ROADMAP.md`'s decisions win over both.*
+*Status: 10.0, 10.1 and 10.3 are built (2026-12-29), and 10.4 (2026-12-31); the rest is planned. A launch check of `AI_MODEL_*` overrides is left for 10.H (owner, 2026-12-31). Part of [the game and desktop roadmap](../ROADMAP.md); where the two disagree that file wins, and `docs/ROADMAP.md`'s decisions win over both.*
 
 **Goal.** Nothing new for an author yet. The owner's answers are on record, the slow letters are sent, the checks read every folder that will hold code, one code base can run as two editions, and the riskiest guess (a desktop window on our own server) has been tried on Windows and macOS.
 
