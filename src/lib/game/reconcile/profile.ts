@@ -26,7 +26,11 @@ export interface GameProfileOptions {
 
 /** The game's request for this round, cut to its budget. */
 export function fittedGameRequest(input: ReconcileRoundInput, options: GameProfileOptions = {}): FittedGameReconcile {
-    return fitGameReconcile((limit) => reconcileRequestFor(input, gameRequestShape(limit)), input.bookElements.length, options.worst, options.budgetMicroUsd);
+    const subjectIds = [
+        ...input.elements.flatMap((e) => (e.relation ? [e.relation.fromElementId, e.relation.toElementId] : e.pending || e.scene ? [] : [e.elementId])),
+        ...(input.relationEnds ?? []).map((e) => e.elementId),
+    ];
+    return fitGameReconcile((limit) => reconcileRequestFor(input, gameRequestShape(limit, input.links ?? [], subjectIds)), input.bookElements.length, options.worst, options.budgetMicroUsd);
 }
 
 /** The game's rules over what this round's call was shown (`namesShown` of the names block). */

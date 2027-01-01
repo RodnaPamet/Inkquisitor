@@ -8,13 +8,13 @@
       "hash": "sha256:c89dba3ffd5523ab888510bf681f9285eecb10e9499d7aef1623289a3e70dea4"
     }
   },
-  "promptVersion": "game-reconcile.12.5.0",
-  "promptHash": "sha256:cd59ef136b48f851e3af651afbf5b7050b7c1242443c3aafa2f04d455858ab6f",
+  "promptVersion": "game-reconcile.12.5.1",
+  "promptHash": "sha256:989b451e722d56d28abc5b9319005d9291397ba02941184959cce082d58248c9",
   "generator": {
     "kind": "structural",
     "id": "game-reference-reconciler.1"
   },
-  "ranAt": "2026-12-31T23:38:49.885Z",
+  "ranAt": "2027-01-01T14:21:16.655Z",
   "answers": [
     {
       "caseId": "gm-01",
