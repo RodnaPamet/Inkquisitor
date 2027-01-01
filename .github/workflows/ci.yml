@@ -116,8 +116,10 @@ jobs:
     # Ten minutes more than before 2.0: a cold cache compiles gosu and
     # pgvector in the Postgres image build. Fifteen more on 27 December 2026:
     # the job took 25.5 minutes on a usual runner, and one a third slower
-    # reached 30 with the integration tests still running.
-    timeout-minutes: 45
+    # reached 30 with the integration tests still running. Twenty more on
+    # 1 January 2027: 33 to 43 minutes on a usual runner, and three of main's
+    # last eight runs were stopped at 45 with every test so far passed.
+    timeout-minutes: 65
     # Postgres is not a service here: see "POSTGRES IS BUILT, NOT PULLED" at
     # the top. The readiness probe and the job worker's integration tests
     # need a real Redis (they use logical database 14).
