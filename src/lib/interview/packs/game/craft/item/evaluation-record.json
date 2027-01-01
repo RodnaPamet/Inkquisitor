@@ -11,10 +11,14 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.2"
+    "kind": "model",
+    "id": "evals-run:53177428014",
+    "provider": "anthropic",
+    "models": {
+      "balanced": "claude-sonnet-5-5"
+    }
   },
-  "ranAt": "2026-12-31T19:34:27.845Z",
+  "ranAt": "2027-01-01T18:07:28.003Z",
   "answers": [
     {
       "caseId": "item-01",
@@ -27,14 +31,13 @@
                 "use"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the use.",
-              "kind": "CHOICE",
-              "text": "Which way does the use lean?",
+              "kind": "EITHER_OR",
+              "text": "Is this item kept once the player has used it, or is it used up?",
               "options": [
-                "use leans inward",
-                "use leans outward",
-                "use holds still"
-              ]
+                "Kept once it is used",
+                "Used up when it is used"
+              ],
+              "rationale": "Depth 1 and detail 1 allow only a pick. This commits the author on the foundation of its use without supplying any content, and offers no recommendation because nothing stored supports one."
             }
           ],
           "declined": []
@@ -52,9 +55,9 @@
                 "use"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the use.",
-              "kind": "OPEN",
-              "text": "What use matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "Picture a player who never finds this rope, or finds it and never tries to use it: what would they be unable to do or change in your game, and what does holding it let other players do?",
+              "rationale": "Use is the first open field; a scenario tests the use under the pressure of the player who never gets it, without supplying any content."
             }
           ],
           "declined": []
@@ -76,9 +79,16 @@
                 "item_role"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the item role.",
-              "kind": "OPEN",
-              "text": "What item role matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Given that this item opens the old gate between the quarry and the town, what does it mostly come to be for the player?",
+              "options": [
+                "Tool",
+                "Consumable",
+                "Key",
+                "Material",
+                "Keepsake"
+              ],
+              "rationale": "Role rests on the stored use, which is answered. Options are limited to five drawn from the template's own choices, with no recommendation because the author's name and use point in different directions."
             }
           ],
           "declined": []
@@ -96,9 +106,16 @@
                 "item_role"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the item role.",
-              "kind": "OPEN",
-              "text": "What item role matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Your short bow opens the old gate between the quarry and the town; which role does it mostly play for the player?",
+              "options": [
+                "Tool",
+                "Weapon",
+                "Armour",
+                "Consumable",
+                "Key"
+              ],
+              "rationale": "Role comes into reach once use is stored. The stored use, opening a gate, could read as a key or a tool, while the item's name suggests a weapon, so the author must commit. Options are the template's own and no recommendation is offered."
             }
           ],
           "declined": []
@@ -116,9 +133,16 @@
                 "item_role"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the item role.",
-              "kind": "OPEN",
-              "text": "What item role matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Given that it lets the player cross one gap they could not jump, which role does this item mostly play for the player?",
+              "options": [
+                "Tool",
+                "Consumable",
+                "Key",
+                "Material",
+                "Keepsake"
+              ],
+              "rationale": "The use is stored, so its role is now in reach; the options are drawn from the template's own choices, limited to five."
             }
           ],
           "declined": []
@@ -148,14 +172,13 @@
                 "use"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the use.",
-              "kind": "CHOICE",
-              "text": "Which way does the use lean?",
-              "options": [
-                "use leans inward",
-                "use leans outward",
-                "use holds still"
-              ]
+              "kind": "SCALE",
+              "text": "How much does this item matter to getting through the game?",
+              "scaleLabels": {
+                "low": "A nice extra",
+                "high": "Cannot be done without"
+              },
+              "rationale": "Use is the first field in reach and nothing is stored. A scale at low detail lets the author place the item's importance without my suggesting what it does."
             }
           ],
           "declined": []
@@ -177,9 +200,16 @@
                 "item_role"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the item role.",
               "kind": "OPEN",
-              "text": "What item role matters most here, in your own words?"
+              "text": "Your crowbar opens the old gate between the quarry and the town; thinking about how the player carries and relies on it, what do they mostly take it to be, and why does that role fit?",
+              "recommendedAnswer": "Opens the old gate between the quarry and the town.",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "use"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Role rests on the stored use; an open question invites a multi-paragraph reply at detail 5 without offering options or inventing content."
             }
           ],
           "declined": []

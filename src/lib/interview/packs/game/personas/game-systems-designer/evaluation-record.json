@@ -11,10 +11,14 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.2"
+    "kind": "model",
+    "id": "evals-run:53177428014",
+    "provider": "anthropic",
+    "models": {
+      "balanced": "claude-sonnet-5-5"
+    }
   },
-  "ranAt": "2026-12-31T17:54:20.858Z",
+  "ranAt": "2027-01-01T18:09:50.402Z",
   "answers": [
     {
       "caseId": "game-systems-designer-01",
@@ -27,9 +31,9 @@
                 "rules"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the rules.",
               "kind": "OPEN",
-              "text": "What rules matters most here, in your own words?"
+              "text": "Weather exists so your player plans around storms instead of fighting through them. What rules decide when a storm builds, how long it lasts, and what it changes for the player?",
+              "rationale": "Rules depend on purpose, which is stored. The question restates the author's purpose and asks for the rules in their own words without suggesting any."
             }
           ],
           "declined": []
@@ -47,9 +51,9 @@
                 "purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the purpose.",
               "kind": "OPEN",
-              "text": "What purpose matters most here, in your own words?"
+              "text": "Lamp oil has to come from somewhere and go somewhere. What is it for: what does spending it let the player do, and what do they give up by spending it?",
+              "rationale": "Purpose is the only allowed target and nothing is stored yet. The question asks for both use and cost without suggesting any content."
             }
           ],
           "declined": []
@@ -67,9 +71,9 @@
                 "return_reason"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the return reason.",
               "kind": "OPEN",
-              "text": "What return reason matters most here, in your own words?"
+              "text": "Each round ends when the player surfaces with what they cut loose. What does that return give them, and how does it make them want to dive into the wreck again?",
+              "rationale": "return_reason depends on repeated_action, which is stored. The question asks what flows out of one round and into the next, and invents no rewards."
             }
           ],
           "declined": []
@@ -87,9 +91,9 @@
                 "player_action"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the player action.",
               "kind": "OPEN",
-              "text": "What player action matters most here, in your own words?"
+              "text": "Grapple is the first part of this design, and the rule will rest on it. What does the player do to use it, described in one sentence as you would tell a new player?",
+              "rationale": "Nothing is stored yet, so the action comes first; the rule field depends on it. No recommendation is offered because nothing the author wrote supports one."
             }
           ],
           "declined": []
@@ -107,9 +111,9 @@
                 "counter"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the counter.",
               "kind": "OPEN",
-              "text": "What counter matters most here, in your own words?"
+              "text": "Your sentry walks a fixed round and stops to listen at every door. What does the player have to notice about that pattern, and what do they do with it to beat this enemy?",
+              "rationale": "Counter depends on behaviour, which is stored. The question restates the author's own behaviour value and asks how the player turns it into a win, without suggesting a counter."
             }
           ],
           "declined": []
@@ -127,9 +131,15 @@
                 "steps"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the steps.",
               "kind": "OPEN",
-              "text": "What steps matters most here, in your own words?"
+              "text": "Your goal is to get the doctor to the village before the fever spreads. What does the player do, step by step and in order, to reach that goal, and what does each step hand on to the next?",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "goal"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Steps depend on the stored goal. The question restates it and asks for the author's own ordered steps, with no step or reward proposed."
             }
           ],
           "declined": []
@@ -147,9 +157,23 @@
                 "item_role"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the item role.",
-              "kind": "OPEN",
-              "text": "What item role matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Your rope lets the player cross one gap they could not jump. Which role does it mostly play for the player among the other items they carry?",
+              "options": [
+                "Tool",
+                "Consumable",
+                "Key",
+                "Material",
+                "Keepsake"
+              ],
+              "recommendedAnswer": "Tool",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "use"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Role rests on the stored use; the options are drawn from the template's own choices, cut to five, and the recommendation restates that the rope is used to cross a gap."
             }
           ],
           "declined": []
@@ -167,9 +191,9 @@
                 "effect"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the effect.",
               "kind": "OPEN",
-              "text": "What effect matters most here, in your own words?"
+              "text": "Blink is an ability the player reaches for, and everything else about it rests on what it does. From the moment the player uses it to the moment its effect ends, what does it let them do that they could not do before?",
+              "rationale": "The effect is the only open field and has no prerequisites. Figures such as cooldown, reach and power depend on it, so it comes first. No recommendation is offered because nothing is stored to support one."
             }
           ],
           "declined": []

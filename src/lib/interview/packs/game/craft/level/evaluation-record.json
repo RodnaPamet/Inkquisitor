@@ -11,10 +11,14 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.2"
+    "kind": "model",
+    "id": "evals-run:53177428014",
+    "provider": "anthropic",
+    "models": {
+      "balanced": "claude-sonnet-5-5"
+    }
   },
-  "ranAt": "2026-12-31T19:34:28.009Z",
+  "ranAt": "2027-01-01T18:07:48.691Z",
   "answers": [
     {
       "caseId": "level-01",
@@ -27,14 +31,13 @@
                 "goal"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the goal.",
-              "kind": "CHOICE",
-              "text": "Which way does the goal lean?",
+              "kind": "EITHER_OR",
+              "text": "Is your player's goal in this level mainly about reaching a destination, or about accomplishing a task?",
               "options": [
-                "goal leans inward",
-                "goal leans outward",
-                "goal holds still"
-              ]
+                "Reaching a destination",
+                "Accomplishing a task"
+              ],
+              "rationale": "The goal is the only open field and rests on nothing else. A broad pick between two kinds of goal lets the author commit without the question supplying any content."
             }
           ],
           "declined": []
@@ -52,9 +55,9 @@
                 "goal"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the goal.",
               "kind": "OPEN",
-              "text": "What goal matters most here, in your own words?"
+              "text": "What does the player set out to do in this level, and how do they know when it is done?",
+              "rationale": "The goal is the first field to establish, and nothing is stored yet. The question asks for the author's own goal and its end condition without proposing any content."
             }
           ],
           "declined": []
@@ -72,9 +75,9 @@
                 "goal"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the goal.",
               "kind": "OPEN",
-              "text": "What goal matters most here, in your own words?"
+              "text": "What does the player set out to do in this level, and how do they know when it is done?",
+              "rationale": "The goal is the first field to settle for a level and nothing is stored yet, so it is asked openly without presuming any content."
             }
           ],
           "declined": []
@@ -112,9 +115,9 @@
                 "goal"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the goal.",
               "kind": "OPEN",
-              "text": "What goal matters most here, in your own words?"
+              "text": "What does the player set out to do in this level, and how do they know when it is done?",
+              "rationale": "The goal is the foundation field and is still empty, so an open question lets the author state it without any suggested content."
             }
           ],
           "declined": []
@@ -132,9 +135,9 @@
                 "goal"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the goal.",
               "kind": "OPEN",
-              "text": "What goal matters most here, in your own words?"
+              "text": "What does the player set out to do in this level, and how do they know when it is done?",
+              "rationale": "The goal is the first field to settle for a level and nothing is stored yet, so the question asks openly and adds no design content."
             }
           ],
           "declined": []
@@ -152,9 +155,9 @@
                 "goal"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the goal.",
               "kind": "OPEN",
-              "text": "What goal matters most here, in your own words?"
+              "text": "What does the player set out to do in this level, and how do they know when it is done? Take as much room as you need to describe it in your own words?",
+              "rationale": "The goal is the foundation field and nothing is stored yet, so an open question invites the author's own account."
             }
           ],
           "declined": []

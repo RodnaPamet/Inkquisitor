@@ -11,10 +11,14 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.2"
+    "kind": "model",
+    "id": "evals-run:53177428014",
+    "provider": "anthropic",
+    "models": {
+      "balanced": "claude-sonnet-5-5"
+    }
   },
-  "ranAt": "2026-12-31T19:34:27.076Z",
+  "ranAt": "2027-01-01T18:06:13.203Z",
   "answers": [
     {
       "caseId": "ability-01",
@@ -27,14 +31,16 @@
                 "effect"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the effect.",
               "kind": "CHOICE",
-              "text": "Which way does the effect lean?",
+              "text": "Which of these is the chief job of this ability in play?",
               "options": [
-                "effect leans inward",
-                "effect leans outward",
-                "effect holds still"
-              ]
+                "It deals harm",
+                "It protects the player",
+                "It moves the player",
+                "It reveals something",
+                "It changes the ground"
+              ],
+              "rationale": "The effect is the only open field and has no stored value. A low-detail pick of effect kind lets the author commit without writing anything and without me supplying content."
             }
           ],
           "declined": []
@@ -52,9 +58,9 @@
                 "effect"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the effect.",
               "kind": "OPEN",
-              "text": "What effect matters most here, in your own words?"
+              "text": "Describe what this ability lets the player do that they could not do before, from the moment they use it to the moment its effect ends, and what the player sees and meets along the way?",
+              "rationale": "The effect is the only open field and every later figure depends on it, so it is asked first and in open terms without suggesting any content."
             }
           ],
           "declined": []
@@ -72,9 +78,9 @@
                 "effect"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the effect.",
               "kind": "OPEN",
-              "text": "What effect matters most here, in your own words?"
+              "text": "What does this ability let the player do that they could not do before, from the moment it is used to the moment its effect ends?",
+              "rationale": "The effect is the only open field and every later figure depends on it, so it is asked first and in the author's own terms."
             }
           ],
           "declined": []
@@ -112,9 +118,9 @@
                 "effect"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the effect.",
               "kind": "OPEN",
-              "text": "What effect matters most here, in your own words?"
+              "text": "What can the player do with this ability, from the moment they use it to the moment its effect ends, that they could not do before?",
+              "rationale": "The effect is the only open field and every later figure depends on it, so it is asked in open terms with no content supplied."
             }
           ],
           "declined": []
@@ -132,9 +138,9 @@
                 "effect"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the effect.",
               "kind": "OPEN",
-              "text": "What effect matters most here, in your own words?"
+              "text": "What can the player do with this ability that they could not do before, from the moment they use it to the moment its effect ends, and what do they meet in play as a result?",
+              "rationale": "The effect is the only open field and every figure depends on it; the question is neutral and supplies no effect of its own."
             }
           ],
           "declined": []
@@ -152,9 +158,9 @@
                 "effect"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the effect.",
               "kind": "OPEN",
-              "text": "What effect matters most here, in your own words?"
+              "text": "What does this ability let the player do that they could not do before, from the moment they use it to the moment its effect ends, and what do they see or meet in play while it happens?",
+              "rationale": "Effect rests on no other field and must come before any figure; the question is open and neutral, and invents no content."
             }
           ],
           "declined": []

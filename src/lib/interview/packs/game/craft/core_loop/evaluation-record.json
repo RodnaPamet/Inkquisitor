@@ -11,10 +11,14 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.2"
+    "kind": "model",
+    "id": "evals-run:53177428014",
+    "provider": "anthropic",
+    "models": {
+      "balanced": "claude-sonnet-5-5"
+    }
   },
-  "ranAt": "2026-12-31T19:34:27.398Z",
+  "ranAt": "2027-01-01T18:06:44.868Z",
   "answers": [
     {
       "caseId": "core_loop-01",
@@ -27,14 +31,16 @@
                 "repeated_action"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the repeated action.",
               "kind": "CHOICE",
-              "text": "Which way does the repeated action lean?",
+              "text": "Which describes the heart of the action your player repeats in one round of this loop?",
               "options": [
-                "repeated action leans inward",
-                "repeated action leans outward",
-                "repeated action holds still"
-              ]
+                "Gathering",
+                "Building",
+                "Fighting",
+                "Exploring",
+                "Choosing"
+              ],
+              "rationale": "Foundation-level pick for the repeated action at low detail; options are generic kinds of action and add no story content."
             }
           ],
           "declined": []
@@ -52,9 +58,9 @@
                 "repeated_action"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the repeated action.",
               "kind": "OPEN",
-              "text": "What repeated action matters most here, in your own words?"
+              "text": "Walk me through one round of this loop as the player lives it: what do they do first, what comes next, and what do they do last before the round begins again?",
+              "rationale": "Nothing is stored yet, so this asks for the repeated action as ordered steps, in the author's own words, without suggesting any content."
             }
           ],
           "declined": []
@@ -76,9 +82,9 @@
                 "return_reason"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the return reason.",
               "kind": "OPEN",
-              "text": "What return reason matters most here, in your own words?"
+              "text": "Once a player has surfaced with what they cut loose from the wreck, what makes them want to dive again?",
+              "rationale": "The action is stored, so the reason to return now rests directly on it. An open question keeps the answer in the author's words and adds no content."
             }
           ],
           "declined": []
@@ -96,9 +102,15 @@
                 "return_reason"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the return reason.",
               "kind": "OPEN",
-              "text": "What return reason matters most here, in your own words?"
+              "text": "Once a player has surfaced with what they cut loose, what does that moment give them that makes them want to dive into the wreck again?",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "repeated_action"
+                ],
+                "answerIds": []
+              },
+              "rationale": "The return reason depends on the stored action, which is restated in a few words. It asks for the author's own reason and supplies no reward content."
             }
           ],
           "declined": []
@@ -116,9 +128,15 @@
                 "return_reason"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the return reason.",
               "kind": "OPEN",
-              "text": "What return reason matters most here, in your own words?"
+              "text": "Once the player has sold the best of what they sorted at the dock, what does that end of the round give them that makes them want to start the next one?",
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": [
+                  "a1"
+                ]
+              },
+              "rationale": "The action is stated in a1, so the return reason is now in reach. An open wording avoids proposing any reward the author has not given."
             }
           ],
           "declined": []
@@ -148,14 +166,16 @@
                 "repeated_action"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the repeated action.",
               "kind": "CHOICE",
-              "text": "Which way does the repeated action lean?",
+              "text": "Which describes the heart of what the player repeats in one round of this loop?",
               "options": [
-                "repeated action leans inward",
-                "repeated action leans outward",
-                "repeated action holds still"
-              ]
+                "Gathering",
+                "Building",
+                "Fighting",
+                "Exploring",
+                "Choosing"
+              ],
+              "rationale": "The repeated action is the root field and nothing is stored yet. A pick between generic kinds of action at low detail asks for no story content."
             }
           ],
           "declined": []
@@ -177,9 +197,15 @@
                 "return_reason"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the return reason.",
               "kind": "OPEN",
-              "text": "What return reason matters most here, in your own words?"
+              "text": "When your player surfaces at the end of a round, what does that moment give them that makes them want to dive again, and how does it connect to the dive, the cutting loose and the surfacing you described?",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "repeated_action"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Return reason rests on the stored repeated action; an open question invites the author's own account without suggesting any reward."
             }
           ],
           "declined": []

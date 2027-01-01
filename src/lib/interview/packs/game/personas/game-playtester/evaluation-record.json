@@ -11,10 +11,14 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.2"
+    "kind": "model",
+    "id": "evals-run:53177428014",
+    "provider": "anthropic",
+    "models": {
+      "balanced": "claude-sonnet-5-5"
+    }
   },
-  "ranAt": "2026-12-31T17:54:21.347Z",
+  "ranAt": "2027-01-01T18:09:15.941Z",
   "answers": [
     {
       "caseId": "game-playtester-01",
@@ -27,9 +31,16 @@
                 "item_role"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the item role.",
-              "kind": "OPEN",
-              "text": "What item role matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "The rope lets the player cross one gap they could not jump. Which role is it mostly, among the things they carry?",
+              "options": [
+                "Tool",
+                "Weapon",
+                "Armour",
+                "Consumable",
+                "Key"
+              ],
+              "rationale": "Role is in reach now that use is stored. A playtester wants to know how the player treats it, for example whether they expect to keep it or use it up.scale"
             }
           ],
           "declined": []
@@ -47,9 +58,9 @@
                 "effect"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the effect.",
-              "kind": "OPEN",
-              "text": "What effect matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "A player uses Blink the first chance they get, aimed at a wall or a gap right in front of them. What does the ability do for them there, and what happens when the spot they aim at cannot be reached?",
+              "rationale": "Nothing is stored about the effect yet, so this asks for it first, from a player's unexpected first use. It supplies no content and offers no recommendation."
             }
           ],
           "declined": []
@@ -67,9 +78,20 @@
                 "counter"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the counter.",
-              "kind": "OPEN",
-              "text": "What counter matters most here, in your own words?"
+              "kind": "EITHER_OR",
+              "text": "Your sentry walks a fixed round and stops to listen at every door. Does a player beat it by learning that round, or by finding a way it never looks?",
+              "options": [
+                "By learning the round",
+                "By finding a way it never looks"
+              ],
+              "recommendedAnswer": "By learning the round",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "behaviour"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Counter depends on the stored behaviour; this makes the author commit to how a player answers a fixed round, before testing gaps in it."
             }
           ],
           "declined": []
@@ -87,9 +109,16 @@
                 "steps"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the steps.",
               "kind": "OPEN",
-              "text": "What steps matters most here, in your own words?"
+              "text": "Your goal is to get the doctor to the village before the fever spreads. What does the player do, step by step and in order, to reach it, and what might a player try that skips one of those steps?",
+              "recommendedAnswer": "Get the doctor to the village before the fever spreads.",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "goal"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Steps depend on the stored goal. Asks for the author's own ordered steps and invites them to consider a skipped step, without proposing any step."
             }
           ],
           "declined": []
@@ -107,9 +136,9 @@
                 "goal"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the goal.",
               "kind": "OPEN",
-              "text": "What goal matters most here, in your own words?"
+              "text": "What does the player set out to do in this level, how do they know when it is done, and what might a player try instead that you would want the level to handle?",
+              "rationale": "Goal is the only foundation field in reach at depth 1; the playtester angle asks what the level expects versus what a player might try, without supplying any content."
             }
           ],
           "declined": []
@@ -127,14 +156,13 @@
                 "setup"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the setup.",
-              "kind": "CHOICE",
-              "text": "Which way does the setup lean?",
-              "options": [
-                "setup leans inward",
-                "setup leans outward",
-                "setup holds still"
-              ]
+              "kind": "SCALE",
+              "text": "When this encounter begins, how clear is the situation to a player who has never seen it before?",
+              "scaleLabels": {
+                "low": "They are lost",
+                "high": "They see it all"
+              },
+              "rationale": "The setup is empty, so this asks only for a degree of clarity at the start and invents no story content. A playtester wants to know how much the player knows before acting."
             }
           ],
           "declined": []
@@ -152,9 +180,9 @@
                 "return_reason"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the return reason.",
               "kind": "OPEN",
-              "text": "What return reason matters most here, in your own words?"
+              "text": "Your player dives, cuts loose what they can carry and surfaces before the air runs out. When they break the surface, what does that end of the round give them that makes them dive again?",
+              "rationale": "return_reason depends on repeated_action, which is stored. It is asked openly, with no reward suggested, since nothing stored says what the round gives the player."
             }
           ],
           "declined": []
@@ -172,9 +200,16 @@
                 "rules"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the rules.",
-              "kind": "OPEN",
-              "text": "What rules matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "Your weather exists to make the player plan around storms instead of fighting through them. A player ignores that and pushes straight into one; what do your rules do to them, step by step?",
+              "recommendedAnswer": "Makes the player plan around storms instead of fighting through them.",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "purpose"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Tests the rules against the stored purpose by asking what happens to a player who ignores it, without supplying any rule."
             }
           ],
           "declined": []

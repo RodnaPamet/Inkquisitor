@@ -11,10 +11,14 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.2"
+    "kind": "model",
+    "id": "evals-run:53177428014",
+    "provider": "anthropic",
+    "models": {
+      "balanced": "claude-sonnet-5-5"
+    }
   },
-  "ranAt": "2026-12-31T19:34:27.716Z",
+  "ranAt": "2027-01-01T18:07:13.739Z",
   "answers": [
     {
       "caseId": "enemy-01",
@@ -27,14 +31,13 @@
                 "behaviour"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the behaviour.",
-              "kind": "CHOICE",
-              "text": "Which way does the behaviour lean?",
+              "kind": "EITHER_OR",
+              "text": "Is this enemy met alone, or in a group?",
               "options": [
-                "behaviour leans inward",
-                "behaviour leans outward",
-                "behaviour holds still"
-              ]
+                "alone",
+                "in a group"
+              ],
+              "rationale": "Foundation-level pick on behaviour that presumes no story content and invents nothing."
             }
           ],
           "declined": []
@@ -52,9 +55,9 @@
                 "behaviour"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the behaviour.",
               "kind": "OPEN",
-              "text": "What behaviour matters most here, in your own words?"
+              "text": "Describe how this enemy behaves in three moments: before it has noticed the player, once it has noticed them, and when it is losing the fight. What does the player see it do in each?",
+              "rationale": "Behaviour is the only allowed target and nothing is stored yet. The question follows the field's help text and leaves the content to the author."
             }
           ],
           "declined": []
@@ -76,9 +79,15 @@
                 "counter"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the counter.",
               "kind": "OPEN",
-              "text": "What counter matters most here, in your own words?"
+              "text": "Your toll keeper walks a fixed round, stops to listen at every door, and charges at any sound it hears twice. What does a player have to notice and do to beat it?",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "behaviour"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Counter depends on behaviour, which is stored. The question restates that behaviour in the author's words and asks how a player learns to beat it, without suggesting any solution."
             }
           ],
           "declined": []
@@ -96,9 +105,15 @@
                 "counter"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the counter.",
               "kind": "OPEN",
-              "text": "What counter matters most here, in your own words?"
+              "text": "Your swarm walks a fixed round, stops to listen at every door, and charges at any sound it hears twice; what does a player have to notice and do to beat it?",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "behaviour"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Counter depends on the stored behaviour; this asks how a player learns to answer that behaviour without suggesting any solution."
             }
           ],
           "declined": []
@@ -116,9 +131,17 @@
                 "counter"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the counter.",
               "kind": "OPEN",
-              "text": "What counter matters most here, in your own words?"
+              "text": "Given that your stone warden keeps its distance and throws stones, closing in only when the player is hurt, what does the player have to notice and do to beat it?",
+              "recommendedAnswer": "Keeps its distance and throws stones, closing in only when the player is hurt.",
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": [
+                  "a1"
+                ],
+                "summary": false
+              },
+              "rationale": "Counter depends on behaviour, which is now answered; this asks for the counter by building on the author's stated behaviour without proposing one."
             }
           ],
           "declined": []
@@ -148,14 +171,13 @@
                 "behaviour"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the behaviour.",
-              "kind": "CHOICE",
-              "text": "Which way does the behaviour lean?",
+              "kind": "EITHER_OR",
+              "text": "When this enemy has not yet noticed the player, is it mostly still and waiting, or mostly on the move?",
               "options": [
-                "behaviour leans inward",
-                "behaviour leans outward",
-                "behaviour holds still"
-              ]
+                "Mostly still and waiting",
+                "Mostly on the move"
+              ],
+              "rationale": "Behaviour has no stored value; this asks a first pick about its unaware state without supplying any content."
             }
           ],
           "declined": []
@@ -177,9 +199,15 @@
                 "counter"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the counter.",
               "kind": "OPEN",
-              "text": "What counter matters most here, in your own words?"
+              "text": "Your glutton walks a fixed round, stops to listen at every door, and charges at any sound it hears twice; what does a player have to notice and do to beat it, and why does that work?",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "behaviour"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Counter depends on the stored behaviour and is in reach at depth 2. The question restates the behaviour briefly and invites a multi-paragraph answer without suggesting any solution."
             }
           ],
           "declined": []

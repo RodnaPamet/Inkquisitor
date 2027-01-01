@@ -11,10 +11,14 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.2"
+    "kind": "model",
+    "id": "evals-run:53177428014",
+    "provider": "anthropic",
+    "models": {
+      "balanced": "claude-sonnet-5-5"
+    }
   },
-  "ranAt": "2026-12-31T19:34:28.696Z",
+  "ranAt": "2027-01-01T18:08:43.092Z",
   "answers": [
     {
       "caseId": "system-01",
@@ -27,14 +31,15 @@
                 "purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the purpose.",
               "kind": "CHOICE",
-              "text": "Which way does the purpose lean?",
+              "text": "What is the main thing this weather system should do to the player's experience of play?",
               "options": [
-                "purpose leans inward",
-                "purpose leans outward",
-                "purpose holds still"
-              ]
+                "Set the pace of play",
+                "Create pressure on the player's choices",
+                "Reward the player for planning ahead",
+                "Shape the world over time"
+              ],
+              "rationale": "Purpose is the only allowed target and nothing is stored, so a low-detail pick of craft-level options asks what the system is for without offering any recommendation or design content."
             }
           ],
           "declined": []
@@ -52,9 +57,9 @@
                 "purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the purpose.",
               "kind": "OPEN",
-              "text": "What purpose matters most here, in your own words?"
+              "text": "What is this reputation system for: what would the player's time in your game be like without it, and what does it give them that nothing else in the game does?",
+              "rationale": "Purpose comes first and nothing is stored yet, so this asks openly, in the author's words, without presuming what reputation measures or affects."
             }
           ],
           "declined": []
@@ -76,9 +81,15 @@
                 "rules"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the rules.",
               "kind": "OPEN",
-              "text": "What rules matters most here, in your own words?"
+              "text": "Your purpose is to make the player plan around storms instead of fighting through them. What rules does the tide follow, step by step, as the player would come to learn them?",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "purpose"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Rules depend on purpose, which is answered; this asks for the rules in the author's words without supplying any design content."
             }
           ],
           "declined": []
@@ -96,9 +107,15 @@
                 "rules"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the rules.",
               "kind": "OPEN",
-              "text": "What rules matters most here, in your own words?"
+              "text": "Your hunger system is meant to make the player plan around storms instead of fighting through them. Step by step, what goes in, what does the game do with it, and what comes out for the player?",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "purpose"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Rules depend on purpose, which is stored. This asks for the author's own step-by-step rules, held against the stated purpose, without supplying any mechanic."
             }
           ],
           "declined": []
@@ -116,9 +133,15 @@
                 "rules"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the rules.",
               "kind": "OPEN",
-              "text": "What rules matters most here, in your own words?"
+              "text": "Your purpose is that the towns react so \"choices are remembered\"; what rules does this system follow, step by step, from what the player does to what the towns then do?",
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": [
+                  "a1"
+                ]
+              },
+              "rationale": "Rules depend on purpose, which is now answered; this asks for the author's own step-by-step rules without suggesting any content."
             }
           ],
           "declined": []
@@ -148,14 +171,15 @@
                 "purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the purpose.",
               "kind": "CHOICE",
-              "text": "Which way does the purpose lean?",
+              "text": "What is this system mainly for in play?",
               "options": [
-                "purpose leans inward",
-                "purpose leans outward",
-                "purpose holds still"
-              ]
+                "It sets a pace for the player's time",
+                "It creates pressure on the player's choices",
+                "It rewards the player for planning ahead",
+                "It shapes the world over time"
+              ],
+              "rationale": "Purpose is the only allowed target and nothing is stored, so a craft-level pick lets the author commit without supplying design content, and no recommendation is offered."
             }
           ],
           "declined": []
@@ -177,9 +201,16 @@
                 "rules"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the rules.",
               "kind": "OPEN",
-              "text": "What rules matters most here, in your own words?"
+              "text": "Your purpose for this system is that it makes the player plan around storms instead of fighting through them, so what rules does it follow, step by step, as the player would come to learn them?",
+              "recommendedAnswer": "Makes the player plan around storms instead of fighting through them.",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "purpose"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Rules depend on purpose, which is stored; this asks for the steps in the author's own words, anchored to their stated purpose."
             }
           ],
           "declined": []

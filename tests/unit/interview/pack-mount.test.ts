@@ -80,13 +80,13 @@ describe('the shipped packs (D11)', () => {
         }
     });
 
-    it('a game\u2019s sixteen packs carry structural records (12.5a): development and test mount them, production does not', async () => {
+    it('a game\u2019s sixteen packs carry real-model records (Evals run 53177428014, 2027-01-01): production and development mount them', async () => {
         const game = Object.values(shipped.files).filter((f) => f.dir.startsWith(`game${path.sep}`));
         expect(game).toHaveLength(16);
         const names = game.map((f) => f.name);
-        for (const f of game) expect((f.record as { raw: PackEvaluationRecord }).raw.generator).toEqual({ kind: 'structural', id: STRUCTURAL_GENERATOR_ID });
+        for (const f of game) expect((f.record as { raw: PackEvaluationRecord }).raw.generator).toMatchObject({ kind: 'model', id: 'evals-run:53177428014' });
         const prod = await packMounts(shipped, 'model', names);
-        expect([...prod.values()].every((v) => !v.ok && v.reason === 'STRUCTURAL_RECORD_REFUSED')).toBe(true);
+        expect([...prod].filter(([, v]) => !v.ok)).toEqual([]);
         const dev = await packMounts(shipped, 'structural', names);
         expect([...dev].filter(([, v]) => !v.ok)).toEqual([]);
     });

@@ -11,10 +11,14 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.2"
+    "kind": "model",
+    "id": "evals-run:53177428014",
+    "provider": "anthropic",
+    "models": {
+      "balanced": "claude-sonnet-5-5"
+    }
   },
-  "ranAt": "2026-12-31T19:34:28.339Z",
+  "ranAt": "2027-01-01T18:08:17.079Z",
   "answers": [
     {
       "caseId": "quest-01",
@@ -27,14 +31,13 @@
                 "goal"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the goal.",
-              "kind": "CHOICE",
-              "text": "Which way does the goal lean?",
-              "options": [
-                "goal leans inward",
-                "goal leans outward",
-                "goal holds still"
-              ]
+              "kind": "SCALE",
+              "text": "How much of the game does this quest take up, from a short task to a long stretch of play?",
+              "scaleLabels": {
+                "low": "A few minutes",
+                "high": "Most of the game"
+              },
+              "rationale": "The goal is the foundation field and has no stored value. A scale question lets the author commit to the quest's size without writing anything or inventing content."
             }
           ],
           "declined": []
@@ -52,9 +55,9 @@
                 "goal"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the goal.",
               "kind": "OPEN",
-              "text": "What goal matters most here, in your own words?"
+              "text": "Once the player has finished this quest, what is different in your game, and how does the player come to know that it is different?",
+              "rationale": "The goal is empty and the steps depend on it, so this asks for the end state in the author's own terms without suggesting any content."
             }
           ],
           "declined": []
@@ -76,9 +79,16 @@
                 "steps"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the steps.",
               "kind": "OPEN",
-              "text": "What steps matters most here, in your own words?"
+              "text": "Your goal is to return the ledger to the harbour master before the ships sail at dawn. What steps does the player take to reach it, one by one and in order?",
+              "recommendedAnswer": "Return the ledger to the harbour master before the ships sail at dawn.",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "goal"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Steps depend on the stored goal; this asks for the author's own ordered steps without proposing any."
             }
           ],
           "declined": []
@@ -96,9 +106,9 @@
                 "steps"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the steps.",
               "kind": "OPEN",
-              "text": "What steps matters most here, in your own words?"
+              "text": "Your goal is to return the ledger to the harbour master before the ships sail at dawn. What steps does the player take to reach it, one by one, in the order they happen?",
+              "rationale": "Steps depend on the stored goal, which is answered. This asks for the author's own steps without proposing any, and keeps the goal's deadline as context only."
             }
           ],
           "declined": []
@@ -116,9 +126,9 @@
                 "steps"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the steps.",
               "kind": "OPEN",
-              "text": "What steps matters most here, in your own words?"
+              "text": "Your goal is to get the doctor to the village before the fever spreads. What does the player do, step by step and in order, to reach that goal?",
+              "rationale": "The goal is stored and the steps depend on it. This asks for the author's own steps, restating their goal and proposing none.."
             }
           ],
           "declined": []
@@ -148,14 +158,13 @@
                 "goal"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the goal.",
-              "kind": "CHOICE",
-              "text": "Which way does the goal lean?",
-              "options": [
-                "goal leans inward",
-                "goal leans outward",
-                "goal holds still"
-              ]
+              "kind": "SCALE",
+              "text": "Once this quest is done, how much does it change the state of the game world for the player?",
+              "scaleLabels": {
+                "low": "Almost nothing changes",
+                "high": "The game is transformed"
+              },
+              "rationale": "The goal is empty, so a scale lets the author pick a degree of change without writing content or inventing any."
             }
           ],
           "declined": []
@@ -177,9 +186,9 @@
                 "steps"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the steps.",
               "kind": "OPEN",
-              "text": "What steps matters most here, in your own words?"
+              "text": "Your goal is to return the ledger to the harbour master before the ships sail at dawn. What does the player do, step by step and in order, from the moment the quest opens until that goal is reached?",
+              "rationale": "Steps rest on the stored goal, which is in reach at depth 2. The question asks for the author's own steps without proposing any."
             }
           ],
           "declined": []
