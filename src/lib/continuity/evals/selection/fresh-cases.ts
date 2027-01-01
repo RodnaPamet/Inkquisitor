@@ -145,7 +145,7 @@ export interface ErrandWorld {
 
 /** What one holdout's books are made of, so another one is the same book in other words (`third-cases.ts`). */
 export interface HoldoutWorld extends ErrandWorld {
-    readonly split: 'fresh' | 'third';
+    readonly split: 'fresh' | 'third' | 'fourth';
     readonly names: readonly string[];
     readonly beats: readonly string[];
 }

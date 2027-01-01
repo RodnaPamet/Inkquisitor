@@ -155,7 +155,7 @@ const SEED = 0x20261231;
  * A size and a new-fact count for each of `n` cases (their kind is `i % KINDS.length`): of every kind's cases every other
  * one has few new facts, which of them drawn, and sizes and counts are an even mix within the few and within the many.
  */
-function shapes(seed: number, n: number): Array<readonly [number, number]> {
+export function shapes(seed: number, n: number): Array<readonly [number, number]> {
     const r = mulberry32(seed);
     const mix = (counts: readonly number[]) => {
         const grid = FRESH_ENTRY_SIZES.flatMap((s) => counts.map((k) => [s, k] as const));
