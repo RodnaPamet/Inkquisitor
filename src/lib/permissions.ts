@@ -107,6 +107,8 @@ export interface PermissionSet {
     interview: { ask: boolean };
     /** Phase 13.2 (D77, Q31): the engine work of a game. */
     game: { run: boolean; study: boolean };
+    /** Phase 8.2 (D65): reading the built-in story-pattern catalogue. Every member and every collaborator, on every plan. */
+    patterns: { view: boolean };
 }
 
 /** `'members.manage'`, … — every leaf of `PermissionSet`, compile-time exhaustive. */
@@ -126,6 +128,7 @@ const ROLE_PERMISSIONS: Readonly<Record<WorkspaceRole, PermissionSet>> = {
         comments: { view: true, write: true, resolve: true, moderate: true },
         interview: { ask: true },
         game: { run: true, study: true },
+        patterns: { view: true },
     },
     EDITOR: {
         workspace: { view: true, manage: false, export: false, delete: false, billing: false, shared: true },
@@ -138,6 +141,7 @@ const ROLE_PERMISSIONS: Readonly<Record<WorkspaceRole, PermissionSet>> = {
         comments: { view: true, write: true, resolve: true, moderate: false },
         interview: { ask: true },
         game: { run: true, study: true },
+        patterns: { view: true },
     },
     READER: {
         workspace: { view: true, manage: false, export: false, delete: false, billing: false, shared: true },
@@ -150,6 +154,7 @@ const ROLE_PERMISSIONS: Readonly<Record<WorkspaceRole, PermissionSet>> = {
         comments: { view: true, write: false, resolve: false, moderate: false },
         interview: { ask: false },
         game: { run: false, study: false },
+        patterns: { view: true },
     },
 };
 
@@ -190,6 +195,8 @@ export function permissionsFor(role: WorkspaceRole, collaboratorKind: Collaborat
         // What a tool changes is on this computer, and belongs to no one book (Q31).
         // Nor does a collaborator study a game here: the evidence room is the workspace's own (17.1).
         game: { run: false, study: false },
+        // The catalogue is public-domain works and our own wording: nothing of the workspace's (8.2, D65).
+        patterns: { view: base.patterns.view },
     };
 }
 

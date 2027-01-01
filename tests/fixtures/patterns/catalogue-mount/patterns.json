@@ -1,0 +1,45 @@
+{
+    "$comment": "A SYNTHETIC patterns file for the mount gate's tests (Phase 8.2): test fixture wording, never the catalogue's patterns, which are written by hand from the owner's reviewed occurrences (src/lib/patterns/catalogue/patterns.json, not committed yet).",
+    "format": "inkquisitor-pattern-catalogue-patterns/1",
+    "patterns": [
+        {
+            "name": "FixtureDescentWithAGuide",
+            "label": "a guide offered, then a descent among the dead",
+            "definition": "One figure offers to lead another, and later the two go down among the dead together.",
+            "roles": [
+                { "key": "traveller", "label": "the traveller" },
+                { "key": "guide", "label": "the one who leads" },
+                { "key": "realm", "label": "the realm of the dead" }
+            ],
+            "steps": [
+                { "key": "offer", "move": "GUIDE", "slots": { "guide": "guide", "ward": "traveller" }, "label": "the offer to lead" },
+                { "key": "descent", "move": "GO_DOWN_AMONG_THE_DEAD", "slots": { "traveller": "traveller", "realm": "realm", "guide": "guide" }, "label": "the descent" }
+            ],
+            "constraints": [
+                { "kind": "BEFORE", "a": "offer", "b": "descent", "order": "TELLING" },
+                { "kind": "DISTINCT", "a": "traveller", "b": "guide" }
+            ]
+        },
+        {
+            "name": "FixtureEscortOfTheDead",
+            "label": "the dead led to their place",
+            "definition": "A figure leads the dead to where they belong.",
+            "roles": [
+                { "key": "escort", "label": "the one who leads them" },
+                { "key": "dead", "label": "the dead" }
+            ],
+            "steps": [{ "key": "escort", "move": "ESCORT_THE_DEAD", "slots": { "escort": "escort", "dead": "dead" }, "label": "the leading of the dead" }]
+        },
+        {
+            "name": "FixtureLeading",
+            "label": "one figure leads another",
+            "definition": "One figure takes another through a place the other could not pass alone.",
+            "roles": [
+                { "key": "guide", "label": "the one who leads" },
+                { "key": "ward", "label": "the one led" }
+            ],
+            "steps": [{ "key": "lead", "move": "GUIDE", "slots": { "guide": "guide", "ward": "ward" }, "label": "the leading" }],
+            "constraints": [{ "kind": "DISTINCT", "a": "guide", "b": "ward" }]
+        }
+    ]
+}

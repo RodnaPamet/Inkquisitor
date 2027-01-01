@@ -2,7 +2,7 @@
 
 *Written 2026-12-27. Status: 8.0 built; 8.1 built, its real-model evaluation records landed (the second paid run's, re-graded under D104); 8.2 onward planned. This is Phase 8 of the product roadmap.*
 
-[`docs/ROADMAP.md`](../ROADMAP.md) holds Phase 8's summary, its decisions (D51–D67 and D88–D111, section 2; D68–D87 between them are the desktop and game work's), its hazards (5–12, section 1.3) and its place in the sequence (section 5). This file holds what a build session needs beyond that: the full prompt for each subphase, the design, and why the phase sits where it does. Give a session the prompt for its subphase from here, with the roadmap's rules (section 3). Where this file and the roadmap disagree, the roadmap's decisions win and this file is the bug.
+[`docs/ROADMAP.md`](../ROADMAP.md) holds Phase 8's summary, its decisions (D51–D67 and D88–D112, section 2; D68–D87 between them are the desktop and game work's), its hazards (5–12, section 1.3) and its place in the sequence (section 5). This file holds what a build session needs beyond that: the full prompt for each subphase, the design, and why the phase sits where it does. Give a session the prompt for its subphase from here, with the roadmap's rules (section 3). Where this file and the roadmap disagree, the roadmap's decisions win and this file is the bug.
 
 ## The feature
 
@@ -61,6 +61,7 @@ The owner answered twelve of the seventeen decisions on 27 December 2026, and co
 | D109 | The reading holds a gloss sentence only the fold grounds in its window to the window's negations too (`windowPolarityChanged`), refused POLARITY_CHANGED; the reading stays 30 of 35, and the gold report loses one faithful Dante reading (kept 78 to 77) |
 | D110 | The Bartle entry of the launch's list and the pattern copy gains a closing boundary: the surname and its possessives are refused, Bartlett, Bartleby, Bartlemas and Bartlesville are not; MDA unchanged. No record moved |
 | D111 | The catalogue reading uses the alias and figure tables only once the owner has reviewed both; a model run of `npm run patterns:dissect` is refused while either is unreviewed or stale ("review first, then run") |
+| D112 | The mount gate asks the alias and figure tables only (ties are not mounted; `tie-relation-type` rejoins with them); coverage is per unit (NOT_FOUND over a wholly covered work, NOT_FOUND_IN_REVIEWED when not found over the covered units alone, UNKNOWN when none is covered); a witnessless pattern refuses the whole catalogue; citations keep the review page's form |
 
 Open, with a recommended default, to be confirmed when the subphase that needs it starts: D59 (code words the PATTERNS questions, 8.4) and D63 (CHAIN and OVERLAY first, 8.3).
 
@@ -337,7 +338,7 @@ The texts:
 
 Goal: break works of fiction, and later non-fiction, into reusable building blocks: roles, moves, ties and constraints, with every occurrence citing its text. Then an author can recombine blocks from several works into their own book's structure, as proposals they accept one by one. The model only proposes occurrences. A deterministic engine, built on Tensor Logic's semantics, decides what holds, and it never reports an absence it cannot prove.
 
-The phase is built dark behind the `PATTERNS` switch and released only after 8.H closes, 7.H items 1 and 12 have closed, and counsel has signed off the pattern wording (D51, D65). The owner's decisions are D51–D67 and D88–D111 (docs/ROADMAP.md, section 2; D68–D87 are the desktop and game work's). Where a subphase adds an enum value or a long job, it ships in two deploys, readers first (7.H item 10 for an enum value; `docs/deployment.md`, "Releasing", for a job and its queue), as two pull requests: 8.3 and 8.4, and 8.5a and 8.5b.
+The phase is built dark behind the `PATTERNS` switch and released only after 8.H closes, 7.H items 1 and 12 have closed, and counsel has signed off the pattern wording (D51, D65). The owner's decisions are D51–D67 and D88–D112 (docs/ROADMAP.md, section 2; D68–D87 are the desktop and game work's). Where a subphase adds an enum value or a long job, it ships in two deploys, readers first (7.H item 10 for an enum value; `docs/deployment.md`, "Releasing", for a job and its queue), as two pull requests: 8.3 and 8.4, and 8.5a and 8.5b.
 
 ### 8.0 Vocabulary, reviewed tables and the logic engine (D52, D61, D62, D64, D65)
 
@@ -756,7 +757,7 @@ THE PATTERNS PAGE (`/w/[workspaceSlug]/patterns`). It needs `patterns.view` (eve
 - each pattern's roles, steps and constraints, in our words;
 - where it occurs in each work: the passage around the quote, as bounded plain text, with the translator and the citation named on it ("Longfellow's translation, Inferno 5.4–15"). Our labels and glosses are kept visually distinct from the translator's words;
 - which patterns both works share;
-- a work whose coverage is partial says so. An absence reads "not found in the reviewed dissection" (NOT_FOUND) only over covered units, and "not checked: these units were not fully reviewed" (UNKNOWN) elsewhere (hazard 12).
+- a work whose coverage is partial says so. Coverage is judged per unit (D112): an absence reads "not found in the reviewed dissection" (NOT_FOUND) over a wholly covered work, "not found in the units reviewed so far" with how many are left (NOT_FOUND_IN_REVIEWED) when it is not found over the covered units alone, and "not checked" (UNKNOWN) when no unit is covered or the evaluation was cut otherwise (hazard 12).
 
 Nothing on it is the author's, and nothing on it writes anything. Its messages are `messages/patterns/en.json`, merged under `patterns` (D51). It is EXEMPT in the help-site test until 8.H. Its bundle-budget entry comes from the pull request's artifact, and it gets its `.zap/seeds.txt` line and its ClientMessages namespaces.
 

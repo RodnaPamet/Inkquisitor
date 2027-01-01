@@ -87,6 +87,10 @@ What the library sends is checked like a file of your own, and each file must be
 licence, the address it came from and the day, as they were recorded when the asset was brought in. Assets whose licence
 asks for a credit come first.
 
+It also lists an earlier version of an asset that went into a project, if that change was not undone there, even after
+you approved a newer version: its file may still be in the game, and its licence may still ask for a credit. Such a
+version says so on a line of its own.
+
 The file says what was written down. It does not say who owns anything, and it is not legal advice. Read it before you
 hand it on, and correct what was recorded wrongly by adding the same file again with the right answers and approving
 that version.

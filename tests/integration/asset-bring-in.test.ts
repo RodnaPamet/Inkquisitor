@@ -30,6 +30,7 @@ import { sha256Of } from '@/lib/tools/command';
 import { crateGlb } from '../helpers/asset-files';
 import { exrBytes, fakeLibrary, hdrBytes, libraryFileOf, type FakeLibrary } from '../helpers/asset-intake';
 import { runInLocalLane } from '../helpers/edition';
+import { seedEngineRows } from '../helpers/engine-rows';
 import { assetEntry, makeAsset } from '../helpers/game-assets';
 import { hostDeps } from '../helpers/tool-host';
 import { makeGame } from '../helpers/tool-runs';
@@ -516,9 +517,31 @@ describe('the credits', () => {
             expect(text.indexOf(keys[0]!.split('_').join('\\_'))).toBeLessThan(text.indexOf('## Other assets'));
             expect(text.toLowerCase()).not.toContain('you own');
             expect(text).not.toContain(folder);
-            expect((await prisma.auditLog.findMany({ where: { entityId: game, action: 'GAME_ASSET_CREDITS_EXPORTED' }, select: { detailsJson: true } }))[0]).toEqual({ detailsJson: { assets: 2, cut: false } });
+            expect((await prisma.auditLog.findMany({ where: { entityId: game, action: 'GAME_ASSET_CREDITS_EXPORTED' }, select: { detailsJson: true } }))[0]).toEqual({ detailsJson: { assets: 2, inProjectOnly: 0, cut: false } });
         } finally {
             game = save;
         }
+    });
+
+    it('also lists a version that went into a project and was not taken back there, though it is no longer approved (owner, 2026-12-31)', async () => {
+        const fresh = await makeGame(ctx);
+        const rows = await seedEngineRows(ctx, fresh, 'credits-in-project');
+        const key = (await prisma.gameAssetVersion.findUniqueOrThrow({ where: { id: rows.versionId }, select: { state: true, asset: { select: { key: true } } } }));
+        expect(key.state).not.toBe('APPROVED');
+        const heading = `### ${key.asset.key.split('_').join('\\_')}`;
+
+        const text = (await exportAssetCredits(ctx, fresh)).bytes.toString('utf8');
+        expect(text).toContain(heading);
+        expect(text).toContain('- No longer the approved version: listed because a receipt says it went into a project and it was not taken back there');
+        expect(text).toContain('It also lists each earlier version that went into a project');
+        expect(text).toContain('- Maker: Ana of credits\\-in\\-project');
+        const trail = await prisma.auditLog.findMany({ where: { entityId: fresh, action: 'GAME_ASSET_CREDITS_EXPORTED' }, orderBy: { createdAt: 'asc' }, select: { detailsJson: true } });
+        expect(trail.at(-1)).toEqual({ detailsJson: { assets: 1, inProjectOnly: 1, cut: false } });
+
+        // Taken back there, it is in no project, and the credits leave it out.
+        await prisma.engineReceipt.updateMany({ where: { bookId: fresh, assetVersionId: rows.versionId }, data: { rolledBackAt: new Date() } });
+        const after = (await exportAssetCredits(ctx, fresh)).bytes.toString('utf8');
+        expect(after).not.toContain(heading);
+        expect(after).toContain('No asset has been approved yet.');
     });
 });

@@ -38,6 +38,7 @@
     "secret-scan": "bash scripts/detect-secrets.sh",
     "packs:evaluate": "tsx scripts/evaluate-packs.ts",
     "patterns:dissect": "tsx scripts/patterns-dissect.ts",
+    "patterns:catalogue-record": "tsx scripts/patterns/build-catalogue-record.ts",
     "prose:usefulness": "tsx scripts/prose-usefulness.ts",
     "continuity:selection": "SKIP_ENV_VALIDATION=1 LOG_LEVEL=silent tsx scripts/continuity-selection.ts --",
     "continuity:report": "SKIP_ENV_VALIDATION=1 LOG_LEVEL=silent tsx scripts/continuity-report.ts",
