@@ -82,6 +82,5 @@ transaction's ten seconds, so there is no bound past which the check falls back;
   shuffled similarities the arm still shows 27 to 31 of the 36 paid pairs (33 with real ones, 26 typed).
 - **Found on the way, and not changed:** the product embeds a fact as `name: statement`, the case sets as the statement alone
   (`readEmbeddingItems` in `fact-layer-dispatch.ts`). Changing the product's text would mean embedding every fact again and
-  would change retrieval elsewhere. **[TO BE FILLED IN: the case sets' similarities made again in the product's form, and the free
-  comparison repeated. Being measured on 1 January 2027; no result yet.]**
+  would change retrieval elsewhere. Measured on 1 January 2027 over the third set: the same pairs are shown, none gained or lost (`selection-third-scores.test.ts`).
 - **Nothing is stored that was not.** No migration: the counts are two more keys in the run's metrics.

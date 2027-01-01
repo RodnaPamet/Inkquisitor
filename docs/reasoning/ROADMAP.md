@@ -34,8 +34,8 @@ calls a night.
 - **False flags.** On 60 invented entries with nothing to find, neither way of choosing facts raised one ("The run over 60 clean cases").
 - **What is not known.** How often a real entry is too large; whether the check raises more false flags on a real book; what authors
   make of a pair. No real book has been read.
-- **Is the plan complete? No.** Of the ten steps in the register, six pass (I0, I1, I4, the fact-loss fix, the `reach` port and the
-  live selector), the owner replaced one (I3), two are open (the model run, made, with the labels of two people still to come, and I2, tested and built, with one measurement left), and one is
+- **Is the plan complete? No.** Of the ten steps in the register, seven pass (I0, I1, I2, I4, the fact-loss fix, the `reach` port and
+  the live selector), the owner replaced one (I3), one is open (the model run, made, with the labels of two people still to come), and one is
   blocked (I5). The last two sections say what was replaced, and what each open thing waits for. The register is [Review.csv](Review.csv).
 
 Below, what was measured comes first, then what was found wrong and repaired, then what is left.
@@ -891,12 +891,14 @@ step (`fillByMeaning: false`) and holds the two calls equal. Taking `selectOvers
 older facts and 50 new ones it takes 0.1 seconds. The worst a night can ask, 2,000 and 2,000, takes 2 seconds, inside the
 transaction's ten.
 
+**The product's own text, measured.** The product embeds a fact as its subject's name, a colon and the statement; the case sets were
+embedded as the statement alone. On 1 January 2027 the 60 cases of the third set where similarity decides anything were embedded again in
+the product's form, with the same model on another runner (`tests/fixtures/selection-semantic/third-scores-named.json`; over statements
+alone that runner gives the committed scores to within 0.001). A score moves by 0.025 on average, and the calls show exactly the same
+pairs: 45 of 60 older, 24 of 30 recent, and the same 33 of the 36 paid ones. No model was asked about those calls.
+
 **What is not known:**
 
-- **The stored vectors are of slightly different text from the tested ones.** The product embeds a fact as its subject's name, a colon
-  and the statement. The case sets were embedded as the statement alone. The name is nearly the same for all of one entry's facts, so
-  the order should hardly change. **[TO BE FILLED IN: the case sets' similarities made again in the product's form, and the free
-  comparison repeated. Being measured on 1 January 2027; no result yet.]**
 - Production's embedding model runs from the arm64 build of its server. The tests used the amd64 build of the same model.
 - No real book has been read, and the paid cases all had one or six new facts.
 
