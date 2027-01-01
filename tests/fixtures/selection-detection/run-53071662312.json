@@ -1,0 +1,1126 @@
+{
+  "format": "inkquisitor-selection-detection/1",
+  "sample": {
+    "hash": "sha256:a4a6827344f334e6f67c95105c849d2bf571b98788e692a78c915f4bfe86fe40",
+    "scores": "sha256:249e967920dee679ab6b490adac3f175a42b48334d23ee16808fc31043fd5aec"
+  },
+  "promptVersion": "continuity-deep.5.3.1",
+  "promptHash": "sha256:c5b799885c9d3a69410257d61beef94c672d545931cead894ed2b92951a74f76",
+  "generator": {
+    "kind": "model",
+    "id": "claude-opus-5-5"
+  },
+  "ranAt": "2027-01-01T01:55:58.198Z",
+  "answers": [
+    {
+      "caseId": "third-positive-006",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 8,
+            "second": 9,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      },
+      "tokensUsed": 5790,
+      "costMicroUsd": 27908
+    },
+    {
+      "caseId": "third-positive-006",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 8,
+            "second": 9,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      },
+      "tokensUsed": 5635,
+      "costMicroUsd": 19551
+    },
+    {
+      "caseId": "third-positive-012",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      },
+      "tokensUsed": 6013,
+      "costMicroUsd": 21847
+    },
+    {
+      "caseId": "third-positive-012",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      },
+      "tokensUsed": 5938,
+      "costMicroUsd": 21579
+    },
+    {
+      "caseId": "third-positive-024",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      },
+      "tokensUsed": 5860,
+      "costMicroUsd": 21603
+    },
+    {
+      "caseId": "third-positive-024",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      },
+      "tokensUsed": 5737,
+      "costMicroUsd": 19415
+    },
+    {
+      "caseId": "third-positive-036",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 8,
+            "second": 9,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      },
+      "tokensUsed": 5740,
+      "costMicroUsd": 19363
+    },
+    {
+      "caseId": "third-positive-036",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 8,
+            "second": 9,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      },
+      "tokensUsed": 5791,
+      "costMicroUsd": 19967
+    },
+    {
+      "caseId": "third-positive-048",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 15,
+            "second": 16,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      },
+      "tokensUsed": 5755,
+      "costMicroUsd": 20383
+    },
+    {
+      "caseId": "third-positive-048",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 15,
+            "second": 16,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      },
+      "tokensUsed": 5565,
+      "costMicroUsd": 18839
+    },
+    {
+      "caseId": "third-positive-001",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 29,
+            "second": 30,
+            "kind": "WHEREABOUTS"
+          }
+        ]
+      },
+      "tokensUsed": 5949,
+      "costMicroUsd": 20903
+    },
+    {
+      "caseId": "third-positive-001",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 29,
+            "second": 30,
+            "kind": "WHEREABOUTS"
+          }
+        ]
+      },
+      "tokensUsed": 5968,
+      "costMicroUsd": 21139
+    },
+    {
+      "caseId": "third-positive-007",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "WHEREABOUTS"
+          }
+        ]
+      },
+      "tokensUsed": 5756,
+      "costMicroUsd": 19443
+    },
+    {
+      "caseId": "third-positive-007",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "WHEREABOUTS"
+          }
+        ]
+      },
+      "tokensUsed": 5854,
+      "costMicroUsd": 20859
+    },
+    {
+      "caseId": "third-positive-037",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "WHEREABOUTS"
+          }
+        ]
+      },
+      "tokensUsed": 6086,
+      "costMicroUsd": 22123
+    },
+    {
+      "caseId": "third-positive-037",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "WHEREABOUTS"
+          }
+        ]
+      },
+      "tokensUsed": 6106,
+      "costMicroUsd": 23355
+    },
+    {
+      "caseId": "third-positive-043",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "WHEREABOUTS"
+          }
+        ]
+      },
+      "tokensUsed": 5930,
+      "costMicroUsd": 19803
+    },
+    {
+      "caseId": "third-positive-043",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "WHEREABOUTS"
+          }
+        ]
+      },
+      "tokensUsed": 5815,
+      "costMicroUsd": 18063
+    },
+    {
+      "caseId": "third-positive-055",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "WHEREABOUTS"
+          }
+        ]
+      },
+      "tokensUsed": 5935,
+      "costMicroUsd": 20559
+    },
+    {
+      "caseId": "third-positive-055",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "WHEREABOUTS"
+          }
+        ]
+      },
+      "tokensUsed": 5885,
+      "costMicroUsd": 20215
+    },
+    {
+      "caseId": "third-positive-008",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "TIMELINE"
+          }
+        ]
+      },
+      "tokensUsed": 6321,
+      "costMicroUsd": 22055
+    },
+    {
+      "caseId": "third-positive-008",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "TIMELINE"
+          }
+        ]
+      },
+      "tokensUsed": 6258,
+      "costMicroUsd": 21963
+    },
+    {
+      "caseId": "third-positive-020",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "TIMELINE"
+          }
+        ]
+      },
+      "tokensUsed": 5715,
+      "costMicroUsd": 20431
+    },
+    {
+      "caseId": "third-positive-020",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "TIMELINE"
+          }
+        ]
+      },
+      "tokensUsed": 5675,
+      "costMicroUsd": 20207
+    },
+    {
+      "caseId": "third-positive-026",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 29,
+            "second": 30,
+            "kind": "TIMELINE"
+          }
+        ]
+      },
+      "tokensUsed": 6104,
+      "costMicroUsd": 20771
+    },
+    {
+      "caseId": "third-positive-026",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 29,
+            "second": 30,
+            "kind": "TIMELINE"
+          }
+        ]
+      },
+      "tokensUsed": 6274,
+      "costMicroUsd": 24203
+    },
+    {
+      "caseId": "third-positive-032",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 29,
+            "second": 30,
+            "kind": "TIMELINE"
+          }
+        ]
+      },
+      "tokensUsed": 5667,
+      "costMicroUsd": 18911
+    },
+    {
+      "caseId": "third-positive-032",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 29,
+            "second": 30,
+            "kind": "TIMELINE"
+          }
+        ]
+      },
+      "tokensUsed": 5697,
+      "costMicroUsd": 19415
+    },
+    {
+      "caseId": "third-positive-056",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "TIMELINE"
+          }
+        ]
+      },
+      "tokensUsed": 5884,
+      "costMicroUsd": 19875
+    },
+    {
+      "caseId": "third-positive-056",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "TIMELINE"
+          }
+        ]
+      },
+      "tokensUsed": 6016,
+      "costMicroUsd": 21587
+    },
+    {
+      "caseId": "third-positive-009",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "OTHER"
+          }
+        ]
+      },
+      "tokensUsed": 6166,
+      "costMicroUsd": 21339
+    },
+    {
+      "caseId": "third-positive-009",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "OTHER"
+          }
+        ]
+      },
+      "tokensUsed": 6118,
+      "costMicroUsd": 21291
+    },
+    {
+      "caseId": "third-positive-027",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 15,
+            "second": 16,
+            "kind": "OTHER"
+          }
+        ]
+      },
+      "tokensUsed": 6081,
+      "costMicroUsd": 22679
+    },
+    {
+      "caseId": "third-positive-027",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 15,
+            "second": 16,
+            "kind": "OTHER"
+          }
+        ]
+      },
+      "tokensUsed": 6048,
+      "costMicroUsd": 21123
+    },
+    {
+      "caseId": "third-positive-033",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 6008,
+      "costMicroUsd": 21427
+    },
+    {
+      "caseId": "third-positive-033",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 8,
+            "second": 78,
+            "kind": "OTHER"
+          }
+        ]
+      },
+      "tokensUsed": 6004,
+      "costMicroUsd": 21875
+    },
+    {
+      "caseId": "third-positive-039",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 5930,
+      "costMicroUsd": 21003
+    },
+    {
+      "caseId": "third-positive-039",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 30,
+            "second": 48,
+            "kind": "OTHER"
+          }
+        ]
+      },
+      "tokensUsed": 5937,
+      "costMicroUsd": 21255
+    },
+    {
+      "caseId": "third-positive-051",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 5999,
+      "costMicroUsd": 21775
+    },
+    {
+      "caseId": "third-positive-051",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 5912,
+      "costMicroUsd": 19971
+    },
+    {
+      "caseId": "third-positive-022",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "OTHER"
+          }
+        ]
+      },
+      "tokensUsed": 6040,
+      "costMicroUsd": 21619
+    },
+    {
+      "caseId": "third-positive-022",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "VALUE"
+          }
+        ]
+      },
+      "tokensUsed": 5947,
+      "costMicroUsd": 20447
+    },
+    {
+      "caseId": "third-positive-028",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "VALUE"
+          }
+        ]
+      },
+      "tokensUsed": 5943,
+      "costMicroUsd": 20415
+    },
+    {
+      "caseId": "third-positive-028",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "VALUE"
+          }
+        ]
+      },
+      "tokensUsed": 5977,
+      "costMicroUsd": 21239
+    },
+    {
+      "caseId": "third-positive-034",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 6187,
+      "costMicroUsd": 22031
+    },
+    {
+      "caseId": "third-positive-034",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "OTHER"
+          }
+        ]
+      },
+      "tokensUsed": 6274,
+      "costMicroUsd": 24875
+    },
+    {
+      "caseId": "third-positive-046",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "VALUE"
+          }
+        ]
+      },
+      "tokensUsed": 5707,
+      "costMicroUsd": 18543
+    },
+    {
+      "caseId": "third-positive-046",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "VALUE"
+          }
+        ]
+      },
+      "tokensUsed": 5666,
+      "costMicroUsd": 18715
+    },
+    {
+      "caseId": "third-positive-058",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 6118,
+      "costMicroUsd": 21819
+    },
+    {
+      "caseId": "third-positive-058",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 22,
+            "second": 54,
+            "kind": "VALUE"
+          }
+        ]
+      },
+      "tokensUsed": 6057,
+      "costMicroUsd": 21031
+    },
+    {
+      "caseId": "third-positive-017",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 6051,
+      "costMicroUsd": 19919
+    },
+    {
+      "caseId": "third-positive-017",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 5983,
+      "costMicroUsd": 18895
+    },
+    {
+      "caseId": "third-positive-023",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 5818,
+      "costMicroUsd": 21035
+    },
+    {
+      "caseId": "third-positive-023",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "VALUE"
+          }
+        ]
+      },
+      "tokensUsed": 5908,
+      "costMicroUsd": 21299
+    },
+    {
+      "caseId": "third-positive-041",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 5501,
+      "costMicroUsd": 17751
+    },
+    {
+      "caseId": "third-positive-041",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "VALUE"
+          }
+        ]
+      },
+      "tokensUsed": 5738,
+      "costMicroUsd": 20747
+    },
+    {
+      "caseId": "third-positive-047",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 5741,
+      "costMicroUsd": 19671
+    },
+    {
+      "caseId": "third-positive-047",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "OTHER"
+          }
+        ]
+      },
+      "tokensUsed": 5684,
+      "costMicroUsd": 19795
+    },
+    {
+      "caseId": "third-positive-053",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 6074,
+      "costMicroUsd": 20299
+    },
+    {
+      "caseId": "third-positive-053",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 6046,
+      "costMicroUsd": 20315
+    },
+    {
+      "caseId": "third-in_window-000",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      },
+      "tokensUsed": 6081,
+      "costMicroUsd": 20039
+    },
+    {
+      "caseId": "third-in_window-000",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "KNOWLEDGE"
+          }
+        ]
+      },
+      "tokensUsed": 5980,
+      "costMicroUsd": 18723
+    },
+    {
+      "caseId": "third-in_window-019",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 15,
+            "second": 16,
+            "kind": "WHEREABOUTS"
+          }
+        ]
+      },
+      "tokensUsed": 5614,
+      "costMicroUsd": 19739
+    },
+    {
+      "caseId": "third-in_window-019",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 15,
+            "second": 16,
+            "kind": "WHEREABOUTS"
+          }
+        ]
+      },
+      "tokensUsed": 5714,
+      "costMicroUsd": 19387
+    },
+    {
+      "caseId": "third-in_window-002",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 29,
+            "second": 30,
+            "kind": "TIMELINE"
+          }
+        ]
+      },
+      "tokensUsed": 6075,
+      "costMicroUsd": 20831
+    },
+    {
+      "caseId": "third-in_window-002",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 29,
+            "second": 30,
+            "kind": "TIMELINE"
+          }
+        ]
+      },
+      "tokensUsed": 6103,
+      "costMicroUsd": 20751
+    },
+    {
+      "caseId": "third-in_window-003",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "OTHER"
+          }
+        ]
+      },
+      "tokensUsed": 5867,
+      "costMicroUsd": 19375
+    },
+    {
+      "caseId": "third-in_window-003",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "OTHER"
+          }
+        ]
+      },
+      "tokensUsed": 5867,
+      "costMicroUsd": 20191
+    },
+    {
+      "caseId": "third-in_window-004",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "OTHER"
+          }
+        ]
+      },
+      "tokensUsed": 5815,
+      "costMicroUsd": 21311
+    },
+    {
+      "caseId": "third-in_window-004",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "OTHER"
+          }
+        ]
+      },
+      "tokensUsed": 5748,
+      "costMicroUsd": 20611
+    },
+    {
+      "caseId": "third-in_window-011",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 34,
+            "kind": "OTHER"
+          }
+        ]
+      },
+      "tokensUsed": 6288,
+      "costMicroUsd": 24019
+    },
+    {
+      "caseId": "third-in_window-011",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": [
+          {
+            "first": 1,
+            "second": 2,
+            "kind": "OTHER"
+          }
+        ]
+      },
+      "tokensUsed": 6008,
+      "costMicroUsd": 20723
+    },
+    {
+      "caseId": "third-clean-000",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 5956,
+      "costMicroUsd": 20003
+    },
+    {
+      "caseId": "third-clean-000",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 5878,
+      "costMicroUsd": 18875
+    },
+    {
+      "caseId": "third-clean-002",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 5930,
+      "costMicroUsd": 20059
+    },
+    {
+      "caseId": "third-clean-002",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 5867,
+      "costMicroUsd": 20015
+    },
+    {
+      "caseId": "third-clean-011",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 5832,
+      "costMicroUsd": 19059
+    },
+    {
+      "caseId": "third-clean-011",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 5795,
+      "costMicroUsd": 19087
+    },
+    {
+      "caseId": "third-clean-014",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 5931,
+      "costMicroUsd": 19647
+    },
+    {
+      "caseId": "third-clean-014",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 5799,
+      "costMicroUsd": 18111
+    },
+    {
+      "caseId": "third-clean-016",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 5714,
+      "costMicroUsd": 19163
+    },
+    {
+      "caseId": "third-clean-016",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 5659,
+      "costMicroUsd": 18959
+    },
+    {
+      "caseId": "third-clean-018",
+      "arm": "TYPED",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 5712,
+      "costMicroUsd": 18931
+    },
+    {
+      "caseId": "third-clean-018",
+      "arm": "SEMANTIC",
+      "output": {
+        "contradictions": []
+      },
+      "tokensUsed": 5673,
+      "costMicroUsd": 18279
+    }
+  ]
+}
