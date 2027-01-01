@@ -1,0 +1,190 @@
+{
+  "format": "inkquisitor-pack-evaluation/1",
+  "pack": {
+    "name": "craft-system",
+    "version": 1,
+    "contentHash": "sha256:85af5c7b92c7a555b07eaf7a775f2e25b3bc2355e5bfb95e9814f1bb6f2eba0d"
+  },
+  "set": {
+    "hash": "sha256:b3ee12fa2c8d216516968b9444f014c22bb6100c9c5d9a1fa0326432240dab85"
+  },
+  "promptVersion": "question-generation.5.6.0",
+  "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
+  "generator": {
+    "kind": "structural",
+    "id": "structural-generator.2"
+  },
+  "ranAt": "2026-12-31T19:34:28.696Z",
+  "answers": [
+    {
+      "caseId": "system-01",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-system-01",
+              "targetsFieldKeys": [
+                "purpose"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the purpose.",
+              "kind": "CHOICE",
+              "text": "Which way does the purpose lean?",
+              "options": [
+                "purpose leans inward",
+                "purpose leans outward",
+                "purpose holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "system-02",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-system-02",
+              "targetsFieldKeys": [
+                "purpose"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the purpose.",
+              "kind": "OPEN",
+              "text": "What purpose matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "system-03",
+      "outputs": []
+    },
+    {
+      "caseId": "system-04",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-system-04",
+              "targetsFieldKeys": [
+                "rules"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the rules.",
+              "kind": "OPEN",
+              "text": "What rules matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "system-05",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-system-05",
+              "targetsFieldKeys": [
+                "rules"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the rules.",
+              "kind": "OPEN",
+              "text": "What rules matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "system-06",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-system-06",
+              "targetsFieldKeys": [
+                "rules"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the rules.",
+              "kind": "OPEN",
+              "text": "What rules matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "system-07",
+      "outputs": []
+    },
+    {
+      "caseId": "system-08",
+      "outputs": []
+    },
+    {
+      "caseId": "system-09",
+      "outputs": []
+    },
+    {
+      "caseId": "system-10",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-system-10",
+              "targetsFieldKeys": [
+                "purpose"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the purpose.",
+              "kind": "CHOICE",
+              "text": "Which way does the purpose lean?",
+              "options": [
+                "purpose leans inward",
+                "purpose leans outward",
+                "purpose holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "system-11",
+      "outputs": []
+    },
+    {
+      "caseId": "system-12",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-system-12",
+              "targetsFieldKeys": [
+                "rules"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the rules.",
+              "kind": "OPEN",
+              "text": "What rules matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    }
+  ]
+}

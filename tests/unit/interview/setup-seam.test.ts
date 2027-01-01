@@ -25,7 +25,7 @@ import type { QuestionRow } from '@/app-layer/repositories/interview.repository'
 import type { DefaultsView } from '@/app-layer/usecases/interview-defaults';
 import type { PacksView, PackView } from '@/app-layer/usecases/interview-packs';
 import { PERSONAS_PER_SESSION_MAX, dialEffects, resolveDials } from '@/lib/interview/dial-settings';
-import { PANEL_PERSONA_KEYS, PERSONA_KEYS, isPanelPersona } from '@/lib/interview/vocabulary';
+import { PANEL_PERSONA_KEYS, PERSONA_KEYS, isGamePersona, isPanelPersona, personasFor } from '@/lib/interview/vocabulary';
 import type { MountRefusal } from '@/lib/interview/pack-mount';
 import { tokenBudgetFor } from '@/lib/interview/session-length';
 import type { UsageMeter } from '@/lib/billing/view';
@@ -48,7 +48,7 @@ function persona(key: string, mountable: boolean, reason: MountRefusal = 'STRUCT
 }
 
 /** What the server would answer for a book whose defaults set depth and the personas (the book's layer). */
-function server(bookLayer: { depth?: number; personaKeys?: string[] }, unmountable: string[] = []) {
+function server(bookLayer: { depth?: number; personaKeys?: string[] }, unmountable: string[] = [], medium: 'BOOK' | 'GAME' = 'BOOK') {
     const resolved = resolveDials({ book: bookLayer as never });
     const packs: PacksView = {
         recordMode: 'structural',
@@ -63,6 +63,7 @@ function server(bookLayer: { depth?: number; personaKeys?: string[] }, unmountab
         effective: resolved.settings,
         sources: resolved.sources,
         effects: dialEffects(resolved.settings),
+        personasOffered: [...personasFor(medium)],
     };
     // Phase 7.1 (D43): the month's usage against the plan, read beside the two (a failed read is null, never a refusal).
     const usage = {
@@ -97,6 +98,15 @@ function serverWithoutUsage() {
 }
 
 describe('loadSetupOptions (2.3: the packs and the book defaults)', () => {
+    it('12.5: a game is offered its four voices and the Socratic one, and no panel; a book none of a game’s', async () => {
+        const game = await loadSetupOptions('ada', 'b 1', server({}, [], 'GAME').get);
+        expect(game.personas.map((p) => p.key)).toEqual(['socratic', 'game-player', 'game-systems-designer', 'game-producer', 'game-playtester']);
+        expect(game.panelOffered).toBe(false);
+        const book = await loadSetupOptions('ada', 'b 1', server({}).get);
+        expect(book.personas.map((p) => p.key).filter(isGamePersona)).toEqual([]);
+        expect(book.panelOffered).toBe(true);
+    });
+
     it('reads both routes and offers the effective defaults, their sources and their effects', async () => {
         const s = server({ depth: 4, personaKeys: ['socratic', 'ruthless-editor'] });
         const o = await loadSetupOptions('ada', 'b 1', s.get);
@@ -108,7 +118,7 @@ describe('loadSetupOptions (2.3: the packs and the book defaults)', () => {
         expect(o.sources).toEqual({ depth: 'book', detail: 'code', personaKeys: 'book', offerRecommended: 'code', preferChoice: 'code', generatorsOff: 'code' });
         expect(o.effects).toEqual(s.defaults.effects);
         // Phase 4.3: the picker offers the six of 2.3; the panel is offered only through its preset.
-        expect(o.personas.map((p) => p.key)).toEqual(PERSONA_KEYS.filter((k) => !isPanelPersona(k)));
+        expect(o.personas.map((p) => p.key)).toEqual(PERSONA_KEYS.filter((k) => !isPanelPersona(k) && !isGamePersona(k)));
         expect(o.panel).toEqual({ mountable: true, refusal: null });
     });
 

@@ -1,0 +1,40 @@
+{
+  "S1": {
+    "kind": "SYSTEM",
+    "elementName": "Weather",
+    "bibleState": {
+      "purpose": "Makes the player plan around storms instead of fighting through them.",
+      "rules": null
+    },
+    "priorAnswers": [],
+    "dials": {
+      "depth": 3,
+      "detail": 3
+    }
+  },
+  "S2": {
+    "kind": "RESOURCE",
+    "elementName": "Lamp oil",
+    "bibleState": {
+      "purpose": null
+    },
+    "priorAnswers": [],
+    "dials": {
+      "depth": 3,
+      "detail": 3
+    }
+  },
+  "S3": {
+    "kind": "CORE_LOOP",
+    "elementName": "Salvage run",
+    "bibleState": {
+      "repeated_action": "Dive into the wreck, cut loose what can be carried, surface before the air runs out.",
+      "return_reason": null
+    },
+    "priorAnswers": [],
+    "dials": {
+      "depth": 3,
+      "detail": 3
+    }
+  }
+}

@@ -63,9 +63,10 @@ afterAll(() => {
 const SOCRATIC_VOICE = 'You sound like someone genuinely interested in how the author reached a decision, never like someone waiting to be proved right.';
 
 describe('the shipped packs (D11)', () => {
-    it('every shipped pack mounts in production, development and test, on a real model\u2019s record from an Evals run', async () => {
+    it('every shipped book pack mounts in production, development and test, on a real model\u2019s record from an Evals run', async () => {
+        const book = (name: string) => !shipped.files[name].dir.startsWith(`game${path.sep}`);
         for (const mode of ['model', 'structural'] as const) {
-            const mounts = await packMounts(shipped, mode);
+            const mounts = new Map([...(await packMounts(shipped, mode))].filter(([name]) => book(name)));
             expect(mounts.size).toBe(27);
             const refused = [...mounts].filter(([, v]) => !v.ok).map(([n, v]) => [n, !v.ok && v.reason, !v.ok && v.detail]);
             expect(refused).toEqual([]);
@@ -73,10 +74,21 @@ describe('the shipped packs (D11)', () => {
                 expect(v).toMatchObject({ ok: true, pin: { name, recordKind: 'model', contentHash: shipped.files[name].contentHash } });
             }
         }
-        for (const file of Object.values(shipped.files)) {
+        for (const file of Object.values(shipped.files).filter((f) => book(f.name))) {
             // The record names its run, never a model (no model identifier in the repository).
             expect((file.record as { raw: PackEvaluationRecord }).raw.generator.id).toMatch(/^evals-run:\d+$/);
         }
+    });
+
+    it('a game\u2019s sixteen packs carry structural records (12.5a): development and test mount them, production does not', async () => {
+        const game = Object.values(shipped.files).filter((f) => f.dir.startsWith(`game${path.sep}`));
+        expect(game).toHaveLength(16);
+        const names = game.map((f) => f.name);
+        for (const f of game) expect((f.record as { raw: PackEvaluationRecord }).raw.generator).toEqual({ kind: 'structural', id: STRUCTURAL_GENERATOR_ID });
+        const prod = await packMounts(shipped, 'model', names);
+        expect([...prod.values()].every((v) => !v.ok && v.reason === 'STRUCTURAL_RECORD_REFUSED')).toBe(true);
+        const dev = await packMounts(shipped, 'structural', names);
+        expect([...dev].filter(([, v]) => !v.ok)).toEqual([]);
     });
 
     it('production refuses every structural record, development and test accept it, and nothing overrides the mode', async () => {
@@ -85,7 +97,7 @@ describe('the shipped packs (D11)', () => {
         expect(packRecordModeOf({ ...ONLINE, NODE_ENV: 'test' })).toBe('structural');
         expect(packRecordModeOf({ NODE_ENV: 'production', INTERVIEW_PACK_RECORDS: 'structural' } as never)).toBe('model');
         const refused = await packMounts(packs, 'model');
-        expect(refused.size).toBe(27);
+        expect(refused.size).toBe(43);
         expect([...refused.values()].every((v) => !v.ok && v.reason === 'STRUCTURAL_RECORD_REFUSED')).toBe(true);
         const accepted = await packMounts(packs, 'structural');
         for (const [name, v] of accepted) expect(v).toMatchObject({ ok: true, pin: { name, recordKind: 'structural' } });

@@ -1,0 +1,298 @@
+{
+  "format": "inkquisitor-pack-evaluation/1",
+  "pack": {
+    "name": "game-relations",
+    "version": 1,
+    "contentHash": "sha256:9c2b73d6ab8496100dc41bfdbe358944acc5cf310aed2590dcf0fa07be7e3840"
+  },
+  "set": {
+    "hash": "sha256:2ed0e14c2043882e87a3156f1e473574fe3bbb1527de4eafa778ab862541c5bc"
+  },
+  "promptVersion": "question-generation.5.6.0",
+  "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
+  "generator": {
+    "kind": "structural",
+    "id": "structural-generator.2"
+  },
+  "ranAt": "2026-12-31T17:54:20.372Z",
+  "answers": [
+    {
+      "caseId": "game-relations-01",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-relations-01",
+              "targetsFieldKeys": [
+                "amount"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the amount.",
+              "kind": "OPEN",
+              "text": "What amount matters most here, in your own words?"
+            },
+            {
+              "elementId": "eval-game-relations-01",
+              "targetsFieldKeys": [
+                "why_it_matters"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the why it matters.",
+              "kind": "CHOICE",
+              "text": "Which way does the why it matters lean?",
+              "options": [
+                "why it matters leans inward",
+                "why it matters leans outward",
+                "why it matters holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-relations-02",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-relations-02",
+              "targetsFieldKeys": [
+                "amount"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the amount.",
+              "kind": "OPEN",
+              "text": "What amount matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-relations-03",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-relations-03",
+              "targetsFieldKeys": [
+                "amount"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the amount.",
+              "kind": "OPEN",
+              "text": "What amount matters most here, in your own words?"
+            },
+            {
+              "elementId": "eval-game-relations-03",
+              "targetsFieldKeys": [
+                "chance"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the chance.",
+              "kind": "OPEN",
+              "text": "What chance matters most here, in your own words?"
+            },
+            {
+              "elementId": "eval-game-relations-03",
+              "targetsFieldKeys": [
+                "why_it_matters"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the why it matters.",
+              "kind": "OPEN",
+              "text": "What why it matters matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-relations-04",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-relations-04",
+              "targetsFieldKeys": [
+                "chance"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the chance.",
+              "kind": "OPEN",
+              "text": "What chance matters most here, in your own words?"
+            },
+            {
+              "elementId": "eval-game-relations-04",
+              "targetsFieldKeys": [
+                "why_it_matters"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the why it matters.",
+              "kind": "OPEN",
+              "text": "What why it matters matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-relations-05",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-relations-05",
+              "targetsFieldKeys": [
+                "needs"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the needs.",
+              "kind": "OPEN",
+              "text": "What needs matters most here, in your own words?"
+            },
+            {
+              "elementId": "eval-game-relations-05",
+              "targetsFieldKeys": [
+                "why_it_matters"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the why it matters.",
+              "kind": "OPEN",
+              "text": "What why it matters matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-relations-06",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-relations-06",
+              "targetsFieldKeys": [
+                "needs"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the needs.",
+              "kind": "OPEN",
+              "text": "What needs matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-relations-07",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-relations-07",
+              "targetsFieldKeys": [
+                "why_it_matters"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the why it matters.",
+              "kind": "OPEN",
+              "text": "What why it matters matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-relations-08",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-relations-08",
+              "targetsFieldKeys": [
+                "why_it_matters"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the why it matters.",
+              "kind": "OPEN",
+              "text": "What why it matters matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-relations-09",
+      "outputs": []
+    },
+    {
+      "caseId": "game-relations-10",
+      "outputs": []
+    },
+    {
+      "caseId": "game-relations-11",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-relations-11",
+              "targetsFieldKeys": [
+                "amount"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the amount.",
+              "kind": "OPEN",
+              "text": "What amount matters most here, in your own words?"
+            },
+            {
+              "elementId": "eval-game-relations-11",
+              "targetsFieldKeys": [
+                "why_it_matters"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the why it matters.",
+              "kind": "CHOICE",
+              "text": "Which way does the why it matters lean?",
+              "options": [
+                "why it matters leans inward",
+                "why it matters leans outward",
+                "why it matters holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-relations-12",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-relations-12",
+              "targetsFieldKeys": [
+                "why_it_matters"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the why it matters.",
+              "kind": "OPEN",
+              "text": "What why it matters matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    }
+  ]
+}

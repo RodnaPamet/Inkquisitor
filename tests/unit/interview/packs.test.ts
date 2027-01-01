@@ -6,18 +6,18 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { BOOK_KINDS } from '@/lib/bible/kinds';
+import { BOOK_KINDS, INTERVIEWABLE_GAME_KINDS, INTERVIEWABLE_KINDS } from '@/lib/bible/kinds';
 import { getTemplate } from '@/lib/bible/templates';
 import { PACKS_DIR, PACK_MAX_BYTES, getPacks, packDirOf, parseCraftEvals, parseCraftPack, parseExampleLine, parsePersonaPack } from '@/lib/interview/packs';
-import { PERSONA_KEYS } from '@/lib/interview/vocabulary';
+import { PERSONA_KEYS, isGamePersona } from '@/lib/interview/vocabulary';
 
 const read = (...p: string[]) => fs.readFileSync(path.join(PACKS_DIR, ...p), 'utf8');
 const character = read('craft', 'character', 'PACK.md');
 const socratic = read('personas', 'socratic', 'PACK.md');
 
-it('loads every pack and evaluation set: fifteen craft packs, six personas', () => {
+it('loads every pack and evaluation set: a craft pack a kind a project may be asked about (12.5: a game’s eleven too), every persona', () => {
     const packs = getPacks();
-    expect(Object.keys(packs.craft)).toEqual([...BOOK_KINDS]);
+    expect(Object.keys(packs.craft).sort()).toEqual([...INTERVIEWABLE_KINDS].sort());
     expect(Object.keys(packs.personas)).toEqual([...PERSONA_KEYS]);
     for (const kind of BOOK_KINDS) {
         const core = getTemplate(kind).fields.filter((f) => f.required).map((f) => f.key);
@@ -30,7 +30,10 @@ it('loads every pack and evaluation set: fifteen craft packs, six personas', () 
 
 it('every file stays within the 8,192-byte bound', () => {
     for (const kind of BOOK_KINDS) expect(Buffer.byteLength(read('craft', packDirOf(kind), 'PACK.md'))).toBeLessThanOrEqual(PACK_MAX_BYTES);
-    for (const key of PERSONA_KEYS) expect(Buffer.byteLength(read('personas', key, 'PACK.md'))).toBeLessThanOrEqual(PACK_MAX_BYTES);
+    for (const key of PERSONA_KEYS) expect(Buffer.byteLength(read(...(isGamePersona(key) ? ['game', 'personas'] : ['personas']), key, 'PACK.md'))).toBeLessThanOrEqual(PACK_MAX_BYTES);
+    // 12.5: a game's packs are held to the same bound.
+    for (const kind of INTERVIEWABLE_GAME_KINDS) expect(Buffer.byteLength(read('game', 'craft', packDirOf(kind), 'PACK.md'))).toBeLessThanOrEqual(PACK_MAX_BYTES);
+    expect(Buffer.byteLength(read('game', 'relations', 'PACK.md'))).toBeLessThanOrEqual(PACK_MAX_BYTES);
 });
 
 describe('example questions', () => {

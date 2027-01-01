@@ -37,7 +37,7 @@ export default async function InterviewReviewPage({ params }: { params: Promise<
                 'enrichment',
                 'game.condition',
                 'game.number',
-                'interview.personas',
+                'game.personas', 'interview.personas',
                 'richtext',
                 'ui.combobox',
                 'ui.recordStepper',

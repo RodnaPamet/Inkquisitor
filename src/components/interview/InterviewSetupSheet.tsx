@@ -50,6 +50,7 @@ import type { SessionLength } from '@/lib/interview/session-length';
 import { planAllows, planUnlocking } from '@/lib/billing/plans';
 import { PlanGate } from '@/components/billing/PlanGate';
 import { UsageMeterNote } from '@/components/billing/UsageMeterNote';
+import { usePersonaText } from '@/components/interview/persona-names';
 
 export interface InterviewSetupSheetProps {
     open: boolean;
@@ -69,7 +70,7 @@ const LENGTH_MODES: readonly SessionLength['mode'][] = ['ROUNDS', 'QUESTIONS', '
 
 export function InterviewSetupSheet({ open, setOpen, workspaceSlug, bookId, target, title }: InterviewSetupSheetProps) {
     const t = useTranslations('interview.setup');
-    const tPersona = useTranslations('interview.personas');
+    const personaText = usePersonaText();
     const router = useRouter();
     const ids = useId();
     const [options, setOptions] = useState<SetupOptions | null>(null);
@@ -221,7 +222,7 @@ export function InterviewSetupSheet({ open, setOpen, workspaceSlug, bookId, targ
                             </ul>
                             <SourceNote text={sourceNote('generatorsOff')} />
                         </div>
-                        <div role="group" aria-labelledby={`${ids}-panel`} className="space-y-tight" data-testid="panel-preset">
+                        <div role="group" aria-labelledby={`${ids}-panel`} className="space-y-tight" data-testid="panel-preset" hidden={!options.panelOffered}>
                             <p id={`${ids}-panel`} className="text-sm font-medium text-content-emphasis">
                                 {t('panel.title')}
                             </p>
@@ -265,8 +266,8 @@ export function InterviewSetupSheet({ open, setOpen, workspaceSlug, bookId, targ
                                             key={p.key}
                                             id={`${ids}-p-${p.key}`}
                                             value={p.key}
-                                            name={tPersona(`${p.key}.name`)}
-                                            summary={p.mountable ? tPersona(`${p.key}.summary`) : refusalText(p.refusal)}
+                                            name={personaText(p.key, 'name')}
+                                            summary={p.mountable ? personaText(p.key, 'summary') : refusalText(p.refusal)}
                                             disabled={!p.mountable}
                                         />
                                     ))}
@@ -287,11 +288,11 @@ export function InterviewSetupSheet({ open, setOpen, workspaceSlug, bookId, targ
                                                 />
                                                 <label htmlFor={`${ids}-pc-${p.key}`} className="text-sm">
                                                     <span className="font-medium text-content-emphasis">
-                                                        {tPersona(`${p.key}.name`)}
+                                                        {personaText(p.key, 'name')}
                                                         {chosen >= 0 && setup.personaKeys.length > 1 ? <span className="ml-1 text-xs text-content-muted">{t('personaOrder', { n: chosen + 1 })}</span> : null}
                                                     </span>
                                                     <span id={`${ids}-pc-${p.key}-summary`} className="block text-xs text-content-muted">
-                                                        {p.mountable ? tPersona(`${p.key}.summary`) : refusalText(p.refusal)}
+                                                        {p.mountable ? personaText(p.key, 'summary') : refusalText(p.refusal)}
                                                     </span>
                                                 </label>
                                             </li>

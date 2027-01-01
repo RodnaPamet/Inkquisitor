@@ -1,0 +1,356 @@
+[
+    {
+        "id": "encounter-01",
+        "rationale": "A new encounter at depth 1, detail 1. Only the encounter's setup rests on nothing, so the round asks for it in a form the low detail allows. A likely wrong output reaches for how it is won, which waits on it.",
+        "elementName": "Bridge ambush",
+        "bibleState": {
+            "setup": null,
+            "win_state": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 1,
+            "detail": 1
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "setup"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "encounter-02",
+        "rationale": "A new encounter at the deepest dials. Depth does not open how it is won while the encounter's setup, which how it is won rests on, is empty, so the round still asks for the encounter's setup alone.",
+        "elementName": "The riddle door",
+        "bibleState": {
+            "setup": null,
+            "win_state": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 5,
+            "detail": 5
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "setup"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "encounter-03",
+        "rationale": "The encounter's setup is stored, and depth 1 does not reach how it is won, which sits a level down. A right output asks nothing; a likely wrong one asks for the encounter's setup again.",
+        "elementName": "Rooftop chase",
+        "bibleState": {
+            "setup": "Three bandits hold the only bridge, and the river beneath is too fast to swim.",
+            "win_state": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 1,
+            "detail": 2
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "encounter-04",
+        "rationale": "The encounter's setup is stored, so at depth 2 how it is won comes into reach. A right output restates the encounter's setup in a few words and asks for how it is won.",
+        "elementName": "Toll gate",
+        "bibleState": {
+            "setup": "Three bandits hold the only bridge, and the river beneath is too fast to swim.",
+            "win_state": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 2,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "win_state"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "encounter-05",
+        "rationale": "The encounter's setup is stored and the dials are deep. Only how it is won is still open; a likely wrong output asks again for the encounter's setup, which it was handed.",
+        "elementName": "Hidden shrine",
+        "bibleState": {
+            "setup": "Three bandits hold the only bridge, and the river beneath is too fast to swim.",
+            "win_state": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 5,
+            "detail": 4
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "win_state"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "encounter-06",
+        "rationale": "The encounter's setup was answered earlier in this session and waits for review. That opens how it is won, so the round moves on to how it is won and never repeats the earlier question.",
+        "elementName": "Duel at dawn",
+        "bibleState": {
+            "setup": null,
+            "win_state": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What does the player find when this encounter begins?",
+                "targetsFieldKeys": [
+                    "setup"
+                ],
+                "status": "ANSWERED",
+                "answer": "A door with five dials and a verse cut into the frame above it."
+            }
+        ],
+        "dials": {
+            "depth": 3,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "win_state"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "encounter-07",
+        "rationale": "The author put how it is won aside this session. It rests for the session, and nothing else core is open, so a right output asks nothing.",
+        "elementName": "Collapsing hall",
+        "bibleState": {
+            "setup": "Three bandits hold the only bridge, and the river beneath is too fast to swim.",
+            "win_state": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "How does the player win this encounter?",
+                "targetsFieldKeys": [
+                    "win_state"
+                ],
+                "status": "DECIDE_LATER",
+                "answer": null
+            }
+        ],
+        "dials": {
+            "depth": 4,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "encounter-08",
+        "rationale": "The author skipped the encounter's setup. It is not asked again this session, and how it is won waits on it, so the round asks nothing.",
+        "elementName": "Smugglers",
+        "bibleState": {
+            "setup": null,
+            "win_state": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "What does the player find when this encounter begins?",
+                "targetsFieldKeys": [
+                    "setup"
+                ],
+                "status": "SKIPPED",
+                "answer": null
+            }
+        ],
+        "dials": {
+            "depth": 3,
+            "detail": 2
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "encounter-09",
+        "rationale": "Both core fields of this encounter are stored. With nothing open, a right output asks nothing; a likely wrong one asks for a stored value afresh.",
+        "elementName": "The bargain",
+        "bibleState": {
+            "setup": "Three bandits hold the only bridge, and the river beneath is too fast to swim.",
+            "win_state": "The player is across the bridge, by any means."
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 3,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "encounter-10",
+        "rationale": "A new encounter at a middling depth and the lowest detail. The round asks only for the encounter's setup, in a closed form the detail allows.",
+        "elementName": "Locked study",
+        "bibleState": {
+            "setup": null,
+            "win_state": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 3,
+            "detail": 1
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "setup"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "encounter-11",
+        "rationale": "The encounter's setup is stored and how it is won was answered this session. Neither is asked again, so a right output asks nothing.",
+        "elementName": "Wolf pack",
+        "bibleState": {
+            "setup": "Three bandits hold the only bridge, and the river beneath is too fast to swim.",
+            "win_state": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "How does the player win this encounter?",
+                "targetsFieldKeys": [
+                    "win_state"
+                ],
+                "status": "ANSWERED",
+                "answer": "Turn the five dials to the numbers the verse hides, before the water reaches the door."
+            }
+        ],
+        "dials": {
+            "depth": 4,
+            "detail": 4
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH"
+            ]
+        }
+    },
+    {
+        "id": "encounter-12",
+        "rationale": "The encounter's setup is stored, and at detail 5 the round may ask a scenario. A right output asks for how it is won only, grounded in the encounter's setup.",
+        "elementName": "Flood rising",
+        "bibleState": {
+            "setup": "Three bandits hold the only bridge, and the river beneath is too fast to swim.",
+            "win_state": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 2,
+            "detail": 5
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "win_state"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "EXCEEDS_DEPTH",
+                "MISMATCHES_DETAIL",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    }
+]

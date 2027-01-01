@@ -91,8 +91,20 @@ export const SHIPPED_GAME_KINDS = [
     'ASSET',
 ] as const satisfies readonly GameKind[];
 
-/** The shipped game kinds this version can ask about. Empty: a kind joins it with its craft pack (12.5). */
-export const INTERVIEWABLE_GAME_KINDS = [] as const satisfies readonly (typeof SHIPPED_GAME_KINDS)[number][];
+/** The shipped game kinds this version can ask about: each with its craft pack under `packs/game/craft/` (12.5). A kind joins it with its pack. */
+export const INTERVIEWABLE_GAME_KINDS = [
+    'CORE_LOOP',
+    'SYSTEM',
+    'MECHANIC',
+    'RESOURCE',
+    'ABILITY',
+    'ITEM',
+    'ENEMY',
+    'LEVEL',
+    'ENCOUNTER',
+    'QUEST',
+    'ASSET',
+] as const satisfies readonly (typeof SHIPPED_GAME_KINDS)[number][];
 
 /** Every kind with a template, in the one order both mediums keep: the game kinds, then the book kinds. */
 export const SHIPPED_KINDS = [...SHIPPED_GAME_KINDS, ...BOOK_KINDS] as const;

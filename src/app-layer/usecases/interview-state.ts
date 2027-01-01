@@ -55,7 +55,7 @@ import type { RoundElement } from '@/lib/interview/round';
 import { sessionProgress, type SessionProgress } from '@/lib/interview/stop';
 import { decodeOptions, decodeRecommendation, decodeScaleLabels } from '@/lib/interview/storage';
 import { isPersonaKey, type AnswerStatus, type StopReason } from '@/lib/interview/vocabulary';
-import { PERSONA_DISPLAY_NAMES } from '@/lib/interview/packs';
+import { GAME_RELATIONS_PACK_NAME, PERSONA_DISPLAY_NAMES, RELATIONS_PACK_NAME, relationPackNameOf } from '@/lib/interview/packs';
 import { parsePackPins } from '@/lib/interview/pack-mount';
 import { acceptedFieldsCiting, citedAnswersOf, StaleFlagRepository } from '@/app-layer/repositories/continuity.repository';
 import { BibleVersionReadRepository } from '@/app-layer/repositories/fact-layer.repository';
@@ -276,10 +276,16 @@ export const ADDED_RELATIONS_MAX = 20;
 async function addedRelationSubjects(db: PrismaTx, ctx: WorkspaceRequestContext, session: SessionRow, elementIds: readonly string[]): Promise<RoundElement[]> {
     if ((session.scope !== 'KIND' && session.scope !== 'BOOK') || elementIds.length < 2) return [];
     if (!generatorsOn(session.generatorsOff ?? []).has('RELATIONS')) return [];
-    if (!(parsePackPins(session.packPins) ?? []).some((p) => p.name === 'relations')) return [];
+    // 12.5: a game's own link is asked with the game's relations pack, a story's with the story's: a link whose pack the
+    // session never pinned is left out (its pack may not have mounted when the session started).
+    const pinned = new Set((parsePackPins(session.packPins) ?? []).map((p) => p.name));
+    if (!pinned.has(RELATIONS_PACK_NAME) && !pinned.has(GAME_RELATIONS_PACK_NAME)) return [];
     const between = await BibleRelationRepository.listBetween(db, ctx.workspaceId, session.bookId, elementIds, ADDED_RELATIONS_MAX);
     if (between.length === 0) return [];
-    const rows = await BibleRelationRepository.listByIdsWithEnds(db, ctx.workspaceId, session.bookId, between.map((r) => r.id));
+    const rows = (await BibleRelationRepository.listByIdsWithEnds(db, ctx.workspaceId, session.bookId, between.map((r) => r.id))).filter((r) =>
+        pinned.has(relationPackNameOf(r.from.kind as BibleKind, r.type)),
+    );
+    if (rows.length === 0) return [];
     const stored = await relationStoredText(db, ctx, session.bookId, rows);
     return rows.map((r) => ({ ...relationSubjectOf(r, stored.get(r.id) ?? new Map()), addedByRelations: true }));
 }

@@ -15,6 +15,7 @@ import type { StopReason } from '@/lib/interview/vocabulary';
 import { planStopLimit } from '@/lib/interview/stop';
 import { usePlanRefusalMessage } from '@/components/billing/plan-refusal-message';
 import { isModelRefusal } from '@/lib/model-refusal';
+import { usePersonaText } from '@/components/interview/persona-names';
 
 /**
  * Every stop reason, worded. Keyed on the closed `StopReason` list, so a
@@ -75,6 +76,8 @@ export const INTERVIEW_WORDED_REASONS = [
     'SLOT_INVALID',
     // Phase 4.4: "Ask me this differently" is the frontier's; a generator's question is worded by code.
     'QUESTION_NOT_REPHRASABLE',
+    // 12.5: a voice of the other medium's (a book's on a game, a game's on a book), in a start or a project's defaults.
+    'PERSONA_NOT_FOR_MEDIUM',
 ] as const;
 
 /** The `problem` a PACK_CHANGED stop records (`stopDetail.problem`): PACK_CHANGED, or PACK_NOT_PINNED for a session from before pinning. */
@@ -132,7 +135,7 @@ export function refusedPackNames(details: unknown): string[] {
  */
 export function useInterviewErrorMessage(kindLabels?: Partial<Record<BibleKind, string>>): (reason: string | null, status?: number, details?: unknown) => string {
     const t = useTranslations('interview.errors');
-    const tPersona = useTranslations('interview.personas');
+    const personaText = usePersonaText();
     const tAi = useTranslations('ai');
     const plan = usePlanRefusalMessage();
     return useCallback(
@@ -145,7 +148,7 @@ export function useInterviewErrorMessage(kindLabels?: Partial<Record<BibleKind, 
                     .map((name) => {
                         const pack = packOfName(name);
                         if (!pack) return null;
-                        if (pack.group === 'persona') return t('packPersona', { name: tPersona(`${pack.key}.name`) });
+                        if (pack.group === 'persona') return t('packPersona', { name: personaText(pack.key, 'name') });
                         if (pack.group === 'relations') return t('packRelations');
                         const kind = kindLabels?.[pack.kind];
                         return kind ? t('packCraft', { kind }) : null;
@@ -159,6 +162,6 @@ export function useInterviewErrorMessage(kindLabels?: Partial<Record<BibleKind, 
             if (status === 503) return t('AI_UNAVAILABLE');
             return t('generic');
         },
-        [t, tPersona, tAi, kindLabels, plan],
+        [t, personaText, tAi, kindLabels, plan],
     );
 }

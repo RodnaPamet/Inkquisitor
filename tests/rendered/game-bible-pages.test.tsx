@@ -1,6 +1,6 @@
 /**
  * A game's bible in the interface (12.4, D74): the board in two groups, "The game" and "The story", where an empty game
- * kind says what it is for; an entry and a link that cannot be asked about yet offer no interview; the interrogation page
+ * kind says what it is for; an entry and a link of a game's own kinds offer an interview (12.5); the interrogation page
  * says the stress test and the gap hunt are not for games yet, and the research picker offers the story's entries only.
  * A book's pages beside each are what they were.
  */
@@ -78,10 +78,11 @@ describe('the board', () => {
         expect(BOOK_KINDS.filter((k) => screen.queryByTestId(`purpose-${k}`))).toEqual([]);
     });
 
-    it('offers an interview about a story kind with an entry and about no game kind; both can be added to', () => {
+    it('offers an interview about a story kind and a game kind with an entry (12.5), and none about an empty one; both can be added to', () => {
         render(board('GAME', { LEVEL: 2, CHARACTER: 2 }));
         expect(screen.getByTestId('grill-CHARACTER')).toBeInTheDocument();
-        expect(screen.queryByTestId('grill-LEVEL')).toBeNull();
+        expect(screen.getByTestId('grill-LEVEL')).toBeInTheDocument();
+        expect(screen.queryByTestId('grill-QUEST')).toBeNull();
         expect([screen.getByTestId('add-LEVEL'), screen.getByTestId('add-CHARACTER')]).toHaveLength(2);
         expect(document.getElementById('grill-book')).not.toBeNull();
     });
@@ -95,13 +96,13 @@ describe('the board', () => {
     });
 });
 
-describe('an entry that cannot be asked about yet', () => {
-    it('has its fields and its links, and no "Enrich"; a character in the same game has it', () => {
+describe('a game’s own entry', () => {
+    it('has its fields, its links and "Enrich" (12.5: every game kind has its craft pack), as a character in the same game has', () => {
         const page = (kind: BibleKind) => <ElementPage {...pageProps({ element: elementView({ kind, name: 'The Vault' }), kindLabels: Object.fromEntries(kindSummaries('GAME').map((k) => [k.kind, k.label])) as Record<BibleKind, string>, relationOptions: relationOptionsFor(kind, 'GAME') })} />;
         const { unmount } = render(page('LEVEL'));
         expect(screen.getByText('Place in the game')).toBeInTheDocument();
         expect(screen.getByTestId('relations-panel')).toBeInTheDocument();
-        expect(screen.queryByTestId('enrich')).toBeNull();
+        expect(screen.getByTestId('enrich')).toBeInTheDocument();
         unmount();
         render(page('CHARACTER'));
         expect(screen.getByTestId('enrich')).toBeInTheDocument();
@@ -171,7 +172,7 @@ describe('an entry that cannot be asked about yet', () => {
         expect(screen.queryByTestId('entry-address')).toBeNull();
     });
 
-    it('nor does a link with such an end; its fields are edited all the same', async () => {
+    it('a link of a game’s own offers a question too (12.5), and its fields are edited as ever', async () => {
         const relation = (from: BibleKind, type: string, to: BibleKind): RelationView => ({
             id: 'r1',
             type,
@@ -194,7 +195,7 @@ describe('an entry that cannot be asked about yet', () => {
             return seen;
         };
         const door = await open(relation('LEVEL', 'set_in', 'SETTING'));
-        expect(door).toMatchObject({ save: true, question: false });
+        expect(door).toMatchObject({ save: true, question: true });
         expect(door.text).toContain('Why it matters');
         expect(await open(relation('CHARACTER', 'loves', 'CHARACTER'))).toMatchObject({ save: true, question: true });
     });

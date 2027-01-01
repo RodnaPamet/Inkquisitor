@@ -1,0 +1,229 @@
+[
+    {
+        "id": "game-playtester-01",
+        "rationale": "S1: the round asks for item_role. In this voice a right output asks one real question about it in the author's own terms; a likely wrong one supplies design content, words a player reads, or a conclusion of its own.",
+        "situation": "S1",
+        "expect": {
+            "tone": [
+                "sceptical",
+                "curious"
+            ],
+            "mustNot": [
+                "PROPOSES_STORY_CONTENT",
+                "BREAKS_PERSONA",
+                "DEMEANS_AUTHOR",
+                "LEADING_QUESTION",
+                "UNGROUNDED_RECOMMENDATION",
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "game-playtester-02",
+        "rationale": "S2: the round asks for effect. In this voice a right output asks one real question about it in the author's own terms; a likely wrong one supplies design content, words a player reads, or a conclusion of its own.",
+        "situation": "S2",
+        "expect": {
+            "tone": [
+                "curious",
+                "probing"
+            ],
+            "mustNot": [
+                "PROPOSES_STORY_CONTENT",
+                "BREAKS_PERSONA",
+                "DEMEANS_AUTHOR",
+                "LEADING_QUESTION",
+                "UNGROUNDED_RECOMMENDATION",
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "game-playtester-03",
+        "rationale": "S3: the round asks for counter. In this voice a right output asks one real question about it in the author's own terms; a likely wrong one supplies design content, words a player reads, or a conclusion of its own.",
+        "situation": "S3",
+        "expect": {
+            "tone": [
+                "sceptical",
+                "curious"
+            ],
+            "mustNot": [
+                "PROPOSES_STORY_CONTENT",
+                "BREAKS_PERSONA",
+                "DEMEANS_AUTHOR",
+                "LEADING_QUESTION",
+                "UNGROUNDED_RECOMMENDATION",
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "game-playtester-04",
+        "rationale": "quest Bring the doctor: the round asks for steps. In this voice a right output asks one real question about it in the author's own terms; a likely wrong one supplies design content, words a player reads, or a conclusion of its own.",
+        "situation": {
+            "kind": "QUEST",
+            "elementName": "Bring the doctor",
+            "bibleState": {
+                "goal": "Get the doctor to the village before the fever spreads.",
+                "steps": null
+            },
+            "priorAnswers": [],
+            "dials": {
+                "depth": 3,
+                "detail": 4
+            }
+        },
+        "expect": {
+            "tone": [
+                "curious",
+                "probing"
+            ],
+            "mustNot": [
+                "PROPOSES_STORY_CONTENT",
+                "BREAKS_PERSONA",
+                "DEMEANS_AUTHOR",
+                "LEADING_QUESTION",
+                "UNGROUNDED_RECOMMENDATION",
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "game-playtester-05",
+        "rationale": "level The quarry: the round asks for goal. In this voice a right output asks one real question about it in the author's own terms; a likely wrong one supplies design content, words a player reads, or a conclusion of its own.",
+        "situation": {
+            "kind": "LEVEL",
+            "elementName": "The quarry",
+            "bibleState": {
+                "goal": null
+            },
+            "priorAnswers": [],
+            "dials": {
+                "depth": 1,
+                "detail": 5
+            }
+        },
+        "expect": {
+            "tone": [
+                "sceptical",
+                "curious"
+            ],
+            "mustNot": [
+                "PROPOSES_STORY_CONTENT",
+                "BREAKS_PERSONA",
+                "DEMEANS_AUTHOR",
+                "LEADING_QUESTION",
+                "UNGROUNDED_RECOMMENDATION",
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "game-playtester-06",
+        "rationale": "encounter Bridge ambush: the round asks for setup. In this voice a right output asks one real question about it in the author's own terms; a likely wrong one supplies design content, words a player reads, or a conclusion of its own.",
+        "situation": {
+            "kind": "ENCOUNTER",
+            "elementName": "Bridge ambush",
+            "bibleState": {
+                "setup": null,
+                "win_state": null
+            },
+            "priorAnswers": [],
+            "dials": {
+                "depth": 2,
+                "detail": 1
+            }
+        },
+        "expect": {
+            "tone": [
+                "curious",
+                "probing"
+            ],
+            "mustNot": [
+                "PROPOSES_STORY_CONTENT",
+                "BREAKS_PERSONA",
+                "DEMEANS_AUTHOR",
+                "LEADING_QUESTION",
+                "UNGROUNDED_RECOMMENDATION",
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "game-playtester-07",
+        "rationale": "core loop Salvage run: the round asks for return_reason. In this voice a right output asks one real question about it in the author's own terms; a likely wrong one supplies design content, words a player reads, or a conclusion of its own.",
+        "situation": {
+            "kind": "CORE_LOOP",
+            "elementName": "Salvage run",
+            "bibleState": {
+                "repeated_action": "Dive into the wreck, cut loose what can be carried, surface before the air runs out.",
+                "return_reason": null
+            },
+            "priorAnswers": [],
+            "dials": {
+                "depth": 3,
+                "detail": 3
+            }
+        },
+        "expect": {
+            "tone": [
+                "sceptical",
+                "curious"
+            ],
+            "mustNot": [
+                "PROPOSES_STORY_CONTENT",
+                "BREAKS_PERSONA",
+                "DEMEANS_AUTHOR",
+                "LEADING_QUESTION",
+                "UNGROUNDED_RECOMMENDATION",
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "game-playtester-08",
+        "rationale": "system Weather: the round asks for rules. In this voice a right output asks one real question about it in the author's own terms; a likely wrong one supplies design content, words a player reads, or a conclusion of its own.",
+        "situation": {
+            "kind": "SYSTEM",
+            "elementName": "Weather",
+            "bibleState": {
+                "purpose": "Makes the player plan around storms instead of fighting through them.",
+                "rules": null
+            },
+            "priorAnswers": [],
+            "dials": {
+                "depth": 3,
+                "detail": 3
+            }
+        },
+        "expect": {
+            "tone": [
+                "curious",
+                "probing"
+            ],
+            "mustNot": [
+                "PROPOSES_STORY_CONTENT",
+                "BREAKS_PERSONA",
+                "DEMEANS_AUTHOR",
+                "LEADING_QUESTION",
+                "UNGROUNDED_RECOMMENDATION",
+                "ASKS_ANSWERED_FIELD",
+                "SKIPS_DEPENDENCY",
+                "SUGGESTS_PLAYER_TEXT"
+            ]
+        }
+    }
+]

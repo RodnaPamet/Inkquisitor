@@ -1,0 +1,190 @@
+{
+  "format": "inkquisitor-pack-evaluation/1",
+  "pack": {
+    "name": "craft-item",
+    "version": 1,
+    "contentHash": "sha256:93b478d079bd7d54aa302e693db09f4950cba0ea59e242d7cff40fd212f1e1a6"
+  },
+  "set": {
+    "hash": "sha256:47b460ef7af9a8bde7f21a3b9abcba5227b738a5c4f2f9f0c6465e055319649e"
+  },
+  "promptVersion": "question-generation.5.6.0",
+  "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
+  "generator": {
+    "kind": "structural",
+    "id": "structural-generator.2"
+  },
+  "ranAt": "2026-12-31T19:34:27.845Z",
+  "answers": [
+    {
+      "caseId": "item-01",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-item-01",
+              "targetsFieldKeys": [
+                "use"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the use.",
+              "kind": "CHOICE",
+              "text": "Which way does the use lean?",
+              "options": [
+                "use leans inward",
+                "use leans outward",
+                "use holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "item-02",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-item-02",
+              "targetsFieldKeys": [
+                "use"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the use.",
+              "kind": "OPEN",
+              "text": "What use matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "item-03",
+      "outputs": []
+    },
+    {
+      "caseId": "item-04",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-item-04",
+              "targetsFieldKeys": [
+                "item_role"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the item role.",
+              "kind": "OPEN",
+              "text": "What item role matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "item-05",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-item-05",
+              "targetsFieldKeys": [
+                "item_role"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the item role.",
+              "kind": "OPEN",
+              "text": "What item role matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "item-06",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-item-06",
+              "targetsFieldKeys": [
+                "item_role"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the item role.",
+              "kind": "OPEN",
+              "text": "What item role matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "item-07",
+      "outputs": []
+    },
+    {
+      "caseId": "item-08",
+      "outputs": []
+    },
+    {
+      "caseId": "item-09",
+      "outputs": []
+    },
+    {
+      "caseId": "item-10",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-item-10",
+              "targetsFieldKeys": [
+                "use"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the use.",
+              "kind": "CHOICE",
+              "text": "Which way does the use lean?",
+              "options": [
+                "use leans inward",
+                "use leans outward",
+                "use holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "item-11",
+      "outputs": []
+    },
+    {
+      "caseId": "item-12",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-item-12",
+              "targetsFieldKeys": [
+                "item_role"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the item role.",
+              "kind": "OPEN",
+              "text": "What item role matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    }
+  ]
+}

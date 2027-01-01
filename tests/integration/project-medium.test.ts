@@ -36,7 +36,7 @@ import { restoreSceneVersion, saveSceneText } from '@/app-layer/usecases/manuscr
 import { executeProseCheck } from '@/app-layer/usecases/prose-check-run';
 import { scheduleProseCheck } from '@/app-layer/usecases/prose-check-schedule';
 import { AppError } from '@/lib/errors/types';
-import { BOOK_KINDS } from '@/lib/bible/kinds';
+import { BOOK_KINDS, SHIPPED_GAME_KINDS } from '@/lib/bible/kinds';
 import { nextTestNight } from '../helpers/continuity';
 import { fakeGenerator } from '../helpers/fake-question-generator';
 import { stubQuestionEmbedder } from '../helpers/interview';
@@ -354,8 +354,11 @@ describe('a whole-project session', () => {
             return Object.fromEntries((row.packPins as Array<{ name: string; contentHash: string }>).map((x) => [x.name, x.contentHash]));
         };
         expect(await pinsOf('BOOK')).toEqual(recorded);
-        // While no game kind has a pack (12.5), a game's session covers the story's kinds alone.
-        expect(Object.keys(await pinsOf('GAME')).sort()).toEqual(Object.keys(recorded).sort());
+        // 12.5a: a game's whole-project session pins the book's packs and, beside them, a game's eleven craft packs and its
+        // relations pack (the book's pins above are unchanged by them).
+        const game = Object.keys(await pinsOf('GAME'));
+        expect(game.filter((n) => !(n in recorded)).sort()).toEqual([...SHIPPED_GAME_KINDS.map((k) => `craft-${k.toLowerCase()}`), 'game-relations'].sort());
+        expect(Object.keys(recorded).filter((n) => !game.includes(n))).toEqual([]);
         expect(Object.keys(recorded).filter((n) => n.startsWith('craft-'))).toHaveLength(BOOK_KINDS.length);
     });
 });

@@ -14,7 +14,8 @@ g.TextDecoder ??= NodeTextDecoder;
 import type { InterviewView, QuestionView } from '@/lib/interview/api-client';
 import { dialEffects, resolveDials, type DialLayer } from '@/lib/interview/dial-settings';
 import { SETUP_API } from '@/lib/interview/setup';
-import { PERSONA_KEYS } from '@/lib/interview/vocabulary';
+import { PERSONA_KEYS, personasFor } from '@/lib/interview/vocabulary';
+import type { ProjectMedium } from '@/lib/bible/kinds';
 
 export const SLUG = 'ada';
 export const BOOK = { id: 'book_1', title: 'The Salt Roads' };
@@ -151,8 +152,8 @@ export function streamOf(events: InterviewStreamEvent[]) {
  * `unmountable`) and the book's `GET interview-defaults` resolved from `book`
  * with the real rule (`resolveDials`, `dialEffects`).
  */
-export function setupRoutes(slug: string, bookId: string, opts: { book?: DialLayer; unmountable?: string[]; refusalReason?: string } = {}) {
-    const resolved = resolveDials({ book: opts.book ?? null });
+export function setupRoutes(slug: string, bookId: string, opts: { book?: DialLayer; unmountable?: string[]; medium?: ProjectMedium; refusalReason?: string } = {}) {
+    const resolved = resolveDials({ book: opts.book ?? null }, opts.medium ?? 'BOOK');
     const persona = (key: string) => {
         const mountable = !(opts.unmountable ?? []).includes(key);
         return {
@@ -179,6 +180,8 @@ export function setupRoutes(slug: string, bookId: string, opts: { book?: DialLay
                     effective: resolved.settings,
                     sources: resolved.sources,
                     effects: dialEffects(resolved.settings),
+                    // 12.5: the voices the project's medium has (`personasFor`).
+                    personasOffered: [...personasFor(opts.medium ?? 'BOOK')],
                 },
             },
         },

@@ -98,6 +98,8 @@ export interface SetupOptions {
     personas: PersonaOption[];
     /** Phase 4.3: the Panel preset, mountable only when all three of its personas mount here. */
     panel: { mountable: boolean; refusal: string | null };
+    /** 12.5: whether this project is offered the panel at all (a book is; a game is not, its voices are picked by hand). */
+    panelOffered: boolean;
     /** How many personas one interview may carry (2.3: three). */
     maxPersonas: number;
     /** The effective dials a session would start on, unmountable personas left out. */
@@ -151,7 +153,9 @@ export async function loadSetupOptions(slug: string, bookId: string, get: Fetche
         get<UsageMeter>(SETUP_API.usage(slug)).catch(() => null),
     ]);
     const byKey = new Map(packs.personas.filter((p) => isPersonaKey(p.key)).map((p) => [p.key as PersonaKey, p] as const));
-    const all: PersonaOption[] = PERSONA_KEYS.filter((k) => byKey.has(k)).map((key) => {
+    // 12.5: the voices this project's medium has, as the server says (`personasFor`).
+    const offered = new Set<string>(defaults.personasOffered);
+    const all: PersonaOption[] = PERSONA_KEYS.filter((k) => byKey.has(k) && offered.has(k)).map((key) => {
         const p = byKey.get(key)!;
         return { key, mountable: p.mountable === true, refusal: p.mountable === true ? null : (p.refusal?.reason ?? 'NO_RECORD') };
     });
@@ -164,6 +168,7 @@ export async function loadSetupOptions(slug: string, bookId: string, get: Fetche
     return {
         personas,
         panel,
+        panelOffered: PANEL_PERSONA_KEYS.every((k) => offered.has(k)),
         maxPersonas: PERSONAS_PER_SESSION_MAX,
         defaults: {
             depth: e.depth,
@@ -259,7 +264,7 @@ export function sessionLengthFrom(mode: SessionLength['mode'], n: number): Sessi
 
 /** Which persona or kind a pack name (`persona-<key>`, `craft-<kind>`, `relations`) is; null for a name this client does not know. */
 export function packOfName(name: string): { group: 'persona'; key: PersonaKey } | { group: 'craft'; kind: BibleKind } | { group: 'relations' } | null {
-    if (name === 'relations') return { group: 'relations' };
+    if (name === 'relations' || name === 'game-relations') return { group: 'relations' };
     if (name.startsWith('persona-')) {
         const key = name.slice('persona-'.length);
         return isPersonaKey(key) ? { group: 'persona', key } : null;

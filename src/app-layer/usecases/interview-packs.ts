@@ -14,7 +14,7 @@ import { env } from '@/env';
 import { editionVariables } from '@/lib/edition';
 import { getTemplate } from '@/lib/bible/templates';
 import type { BibleKind } from '@/lib/bible/kinds';
-import { getPacks, type PackGroup, type PackRegistry } from '@/lib/interview/packs';
+import { GAME_RELATIONS_PACK_NAME, getPacks, type PackGroup, type PackRegistry } from '@/lib/interview/packs';
 import { packMounts, packRecordModeOf, type MountRefusal, type MountVerdict, type PackRecordMode } from '@/lib/interview/pack-mount';
 import type { RecordKind } from '@/lib/interview/pack-evaluation';
 import { isPersonaKey } from '@/lib/interview/vocabulary';
@@ -73,17 +73,19 @@ function view(packs: PackRegistry, name: string, verdict: MountVerdict | undefin
     const file = packs.files[name];
     const persona = file.group === 'persona' && isPersonaKey(file.key) ? packs.personas[file.key] : null;
     // Phase 3.3: the relations pack is craft guidance for every relation's fields.
-    const craft = file.group === 'craft' ? packs.craft[file.key as BibleKind] : file.group === 'relations' ? packs.relations : file.group === 'scene' ? packs.scene : null;
+    // 12.5: and the game's relations pack for the links a game template declares.
+    const gameRelations = file.group === 'relations' && file.key === GAME_RELATIONS_PACK_NAME;
+    const craft = file.group === 'craft' ? packs.craft[file.key as BibleKind] : gameRelations ? packs.gameRelations : file.group === 'relations' ? packs.relations : file.group === 'scene' ? packs.scene : null;
     return {
         name,
         group: file.group,
         key: file.key,
-        displayName: persona ? persona.displayName : file.group === 'relations' ? 'Relations' : file.group === 'scene' ? 'Scene card' : getTemplate(file.key as BibleKind).label,
+        displayName: persona ? persona.displayName : gameRelations ? 'Game relations' : file.group === 'relations' ? 'Relations' : file.group === 'scene' ? 'Scene card' : getTemplate(file.key as BibleKind).label,
         version: file.version,
         description: (persona ?? craft)!.description,
         contentHash: file.contentHash,
         coverage: craft ? [...craft.coverage] : null,
-        evaluationCases: persona ? packs.personaEvals[persona.persona].length : file.group === 'relations' ? packs.relationEvals.length : file.group === 'scene' ? packs.sceneEvals.length : (packs.craftEvals[file.key as BibleKind] ?? []).length,
+        evaluationCases: persona ? packs.personaEvals[persona.persona].length : gameRelations ? packs.gameRelationEvals.length : file.group === 'relations' ? packs.relationEvals.length : file.group === 'scene' ? packs.sceneEvals.length : (packs.craftEvals[file.key as BibleKind] ?? []).length,
         mountable: verdict?.ok === true,
         refusal: !verdict ? { reason: 'NO_RECORD', detail: 'not checked' } : verdict.ok ? null : { reason: verdict.reason, detail: verdict.detail },
         recordKind: verdict?.ok ? verdict.pin.recordKind : null,

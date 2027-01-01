@@ -29,7 +29,7 @@
  */
 import { definePrompt, type PromptTemplate } from '@/lib/ai/prompt';
 import { refKey } from './frontier';
-import { candidateFrom, GeneratedQuestionsSchema, openOnlyKeysOf, parseGeneratedQuestions, validateCandidate, type Candidate, type ValidationContext, type ValidationElement } from './candidates';
+import { candidateFrom, GeneratedQuestionsSchema, openOnlyKeysOf, parseGeneratedQuestions, playerTextKeysOf, validateCandidate, type Candidate, type ValidationContext, type ValidationElement } from './candidates';
 import { dedupe, type AskedQuestion, type DedupeTextContext } from './dedupe';
 import { GenerationStop, type GenerationFailureKind, type GenerationRequest, type GenerationResult, type QuestionGenerator } from './generator';
 import type { PackRegistry, PersonaPack, RelationsPack } from './packs';
@@ -105,6 +105,8 @@ export interface RephraseInput {
     relations?: RelationsPack;
     /** Phase 5.3: the scene pack, for a question about a scene's card. */
     scene?: RelationsPack;
+    /** 12.5: the pack a link a game template declares is asked with. */
+    gameRelations?: RelationsPack;
     element: RoundElement;
     original: RephraseOriginal;
     related: ReadonlyArray<{ kind: BibleKind; name: string; summary: string | null }>;
@@ -145,7 +147,7 @@ export function buildRephraseRequest(input: RephraseInput): GenerationRequest {
         ...(e.pending ? { pending: e.pending } : {}),
         ...(e.scene ? { scene: e.scene } : {}),
     };
-    const pack = packForSubject(e, input.craft, input.relations, input.scene);
+    const pack = packForSubject(e, input.craft, input.relations, input.scene, input.gameRelations);
     const promptInput = {
         bookId: input.bookId,
         dials: input.dials,
@@ -193,7 +195,7 @@ const sameTargets = (c: Candidate, o: RephraseOriginal) =>
 export async function produceRephrase(input: RephraseInput, deps: { generator: QuestionGenerator; signal?: AbortSignal }): Promise<RephraseOutput> {
     const o = input.original;
     const e = input.element;
-    const validationElement: ValidationElement = { elementId: e.elementId, fieldKeys: new Set(e.fields.map((f) => f.key)), openOnlyKeys: openOnlyKeysOf(e.fields), storedText: e.storedText, summary: e.summary ?? null };
+    const validationElement: ValidationElement = { elementId: e.elementId, fieldKeys: new Set(e.fields.map((f) => f.key)), openOnlyKeys: openOnlyKeysOf(e.fields), playerTextKeys: playerTextKeysOf(e.fields), storedText: e.storedText, summary: e.summary ?? null };
     const vctx: ValidationContext = {
         detail: input.dials.detail,
         offerRecommended: input.offerRecommended,
@@ -253,7 +255,7 @@ export async function produceRephrase(input: RephraseInput, deps: { generator: Q
 
     // The pack's example for the field, when the question asks for one field afresh.
     if (o.mode === 'FRONTIER' && o.targetsFieldKeys.length === 1) {
-        const { filled } = fillGapsFromPack([{ elementId: o.elementId, fieldKey: o.targetsFieldKeys[0] }], new Map([[e.elementId, e]]), input.craft, input.dials.detail, (c) => repeats(c), input.relations, input.scene);
+        const { filled } = fillGapsFromPack([{ elementId: o.elementId, fieldKey: o.targetsFieldKeys[0] }], new Map([[e.elementId, e]]), input.craft, input.dials.detail, (c) => repeats(c), input.relations, input.scene, input.gameRelations);
         if (filled.length > 0) out.question = { ...filled[0], origin: 'PACK_FALLBACK', reviewRequired: false };
     }
     return out;

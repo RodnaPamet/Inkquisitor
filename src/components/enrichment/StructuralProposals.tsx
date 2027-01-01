@@ -34,12 +34,13 @@ import { FieldEditor } from '@/components/bible/FieldEditor';
 import type { FieldValue } from '@/lib/bible/field-values';
 import type { FieldDef } from '@/lib/bible/template-schema';
 import type { CitedAnswerView, NewRelationProposalView, SlotPlacement as SlotPlacementChoice, SlotView } from '@/lib/enrichment/api-client';
+import { usePersonaText } from '@/components/interview/persona-names';
 
 const noop = () => {};
 
 export function ProposalSources({ ids, answers }: { ids: readonly string[]; answers: Record<string, CitedAnswerView> }) {
     const t = useTranslations('enrichment');
-    const tPersona = useTranslations('interview.personas');
+    const personaText = usePersonaText();
     // Phase 4.3 (D29): answers to a panel's questions are grouped by who asked (`groupByPersona`, as the session groups them).
     const groups = groupByPersona(ids.map((id) => ({ id, personaKey: answers[id]?.personaKey ?? null })));
     const grouped = groupsNeedHeadings(groups);
@@ -64,7 +65,7 @@ export function ProposalSources({ ids, answers }: { ids: readonly string[]; answ
             {grouped ? (
                 groups.map((g) => (
                     <div key={g.personaKey ?? 'none'} className="space-y-tight" data-testid="proposal-sources-group">
-                        <p className="text-xs font-medium text-content-emphasis">{g.personaKey && isPersonaKey(g.personaKey) ? t('askedBy', { name: tPersona(`${g.personaKey}.name`) }) : t('askedByNone')}</p>
+                        <p className="text-xs font-medium text-content-emphasis">{g.personaKey && isPersonaKey(g.personaKey) ? t('askedBy', { name: personaText(g.personaKey, 'name') }) : t('askedByNone')}</p>
                         <ul className="space-y-tight" data-testid="proposal-sources">
                             {g.items.map((x) => item(x.id))}
                         </ul>

@@ -9,7 +9,7 @@ import * as path from 'node:path';
 import { rowsToTldraw, tldrawToRows, type GraphRows } from '@/components/canvas/tldraw/serializer';
 import { edgeLookFor } from '@/components/canvas/tldraw/edge-looks';
 import { EDGE_WORDS_HEIGHT, PLAIN_EDGE, edgeDrawing, edgeLineGeometry, freeLane } from '@/components/canvas/tldraw/story-edge-shape';
-import { BOOK_KINDS, INTERVIEWABLE_GAME_KINDS, SHIPPED_GAME_KINDS, isOrderedKind, kindInMedium } from '@/lib/bible/kinds';
+import { BOOK_KINDS, INTERVIEWABLE_GAME_KINDS, SHIPPED_GAME_KINDS, isInterviewableKind, isOrderedKind, kindInMedium } from '@/lib/bible/kinds';
 import { getTemplate } from '@/lib/bible/templates';
 import { relationOptionsFor } from '@/lib/bible/ui-model';
 import { jobOf } from '@/lib/canvas/auto-layout-worker';
@@ -72,8 +72,9 @@ describe('which maps a project has', () => {
         expect(Object.keys(story.canvas.kinds)).toEqual([...mapsForMedium('BOOK')]);
     });
 
-    it('none of its kinds can be asked about yet; when one can (12.5), the wording that says so is looked at again', () => {
-        expect(GAME_MAP_KINDS.flatMap((k) => [...MAP_ELEMENT_KINDS[k]]).filter((k) => (INTERVIEWABLE_GAME_KINDS as readonly string[]).includes(k))).toEqual([]);
+    it('every kind its maps draw can be asked about (12.5: each game kind has its craft pack), so Grill this waits on none', () => {
+        expect(GAME_MAP_KINDS.flatMap((k) => [...MAP_ELEMENT_KINDS[k]]).filter((k) => !isInterviewableKind(k))).toEqual([]);
+        expect([...INTERVIEWABLE_GAME_KINDS]).toEqual([...SHIPPED_GAME_KINDS]);
     });
 });
 

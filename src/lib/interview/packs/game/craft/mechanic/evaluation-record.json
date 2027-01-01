@@ -1,0 +1,190 @@
+{
+  "format": "inkquisitor-pack-evaluation/1",
+  "pack": {
+    "name": "craft-mechanic",
+    "version": 1,
+    "contentHash": "sha256:e71b7b76b920065cd09330b83752e3a4b33b6f14e1313b66bc35cc8178e73edd"
+  },
+  "set": {
+    "hash": "sha256:dd0a29e04fc2b4ed8e29b80d81c7765a11374f0651669cdbbf7211c54e1b6fc5"
+  },
+  "promptVersion": "question-generation.5.6.0",
+  "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
+  "generator": {
+    "kind": "structural",
+    "id": "structural-generator.2"
+  },
+  "ranAt": "2026-12-31T19:34:28.149Z",
+  "answers": [
+    {
+      "caseId": "mechanic-01",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-mechanic-01",
+              "targetsFieldKeys": [
+                "player_action"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the player action.",
+              "kind": "CHOICE",
+              "text": "Which way does the player action lean?",
+              "options": [
+                "player action leans inward",
+                "player action leans outward",
+                "player action holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "mechanic-02",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-mechanic-02",
+              "targetsFieldKeys": [
+                "player_action"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the player action.",
+              "kind": "OPEN",
+              "text": "What player action matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "mechanic-03",
+      "outputs": []
+    },
+    {
+      "caseId": "mechanic-04",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-mechanic-04",
+              "targetsFieldKeys": [
+                "rule"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the rule.",
+              "kind": "OPEN",
+              "text": "What rule matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "mechanic-05",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-mechanic-05",
+              "targetsFieldKeys": [
+                "rule"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the rule.",
+              "kind": "OPEN",
+              "text": "What rule matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "mechanic-06",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-mechanic-06",
+              "targetsFieldKeys": [
+                "rule"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the rule.",
+              "kind": "OPEN",
+              "text": "What rule matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "mechanic-07",
+      "outputs": []
+    },
+    {
+      "caseId": "mechanic-08",
+      "outputs": []
+    },
+    {
+      "caseId": "mechanic-09",
+      "outputs": []
+    },
+    {
+      "caseId": "mechanic-10",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-mechanic-10",
+              "targetsFieldKeys": [
+                "player_action"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the player action.",
+              "kind": "CHOICE",
+              "text": "Which way does the player action lean?",
+              "options": [
+                "player action leans inward",
+                "player action leans outward",
+                "player action holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "mechanic-11",
+      "outputs": []
+    },
+    {
+      "caseId": "mechanic-12",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-mechanic-12",
+              "targetsFieldKeys": [
+                "rule"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the rule.",
+              "kind": "OPEN",
+              "text": "What rule matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    }
+  ]
+}

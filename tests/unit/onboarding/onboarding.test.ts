@@ -2,7 +2,7 @@
  * Phase 7.2 (D44): the onboarding vocabulary, the premise session's setup, the reminder's "next topic" and the
  * sample book's content, all pure.
  */
-import { BOOK_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { BOOK_KINDS, isInterviewableKind, type BibleKind } from '@/lib/bible/kinds';
 import { bundleFiles } from '@/lib/bible/bundle-format';
 import { normaliseFieldValue } from '@/lib/bible/field-values';
 import { getFieldDef, getTemplate, relationAllowed } from '@/lib/bible/templates';
@@ -87,10 +87,12 @@ describe('the next suggested topic', () => {
         expect(second?.fieldKey).not.toBe(first?.fieldKey);
     });
 
-    it('never suggests a kind no session could be started on: a game with ten empty levels is asked about its one setting', () => {
-        const topic = nextTopic({ medium: 'GAME', counts: counts([['LEVEL', 10], ['ITEM', 10], ['SETTING', 1]]), filled: [], template: getTemplate });
-        expect(topic?.kind).toBe('SETTING');
-        expect(nextTopic({ medium: 'GAME', counts: counts([['LEVEL', 10]]), filled: [], template: getTemplate })).toBeNull();
+    it('suggests a game’s own kind once a session can be started on it (12.5a): a game of empty levels is asked about a level', () => {
+        const topic = nextTopic({ medium: 'GAME', counts: counts([['LEVEL', 10]]), filled: [], template: getTemplate });
+        expect(topic?.kind).toBe('LEVEL');
+        expect(isInterviewableKind(topic!.kind)).toBe(true);
+        // A book is never suggested a game's kind.
+        expect(nextTopic({ medium: 'BOOK', counts: counts([['LEVEL', 10]]), filled: [], template: getTemplate })).toBeNull();
     });
 
     it('weighs a wider gap above a narrower one in the same field', () => {

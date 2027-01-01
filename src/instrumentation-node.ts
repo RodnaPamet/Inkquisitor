@@ -60,7 +60,8 @@ async function loadServices() {
     return {
         runEncryptionSentinel: sentinel.runEncryptionSentinel,
         loadQuestionPacks: packs.getPacks,
-        packMountReport: async () => mountReport(await mount.packMounts(packs.getPacks(), mount.packRecordModeOfEnvironment(process.env))),
+        // 12.5a: every pack is checked (and so warmed), a game's reported once games are released (`packMountsAtStart`).
+        packMountReport: async () => mountReport(await mount.packMountsAtStart(packs.getPacks(), mount.packRecordModeOfEnvironment(process.env))),
         /** Every model feature's D11 gate (2.5's reconcile first; all of them since 4.H-a, #63), read the packs' way. */
         recordGateReports: () => recordGates.recordGateReports(mount.packRecordModeOfEnvironment(process.env)),
         /** Phase 8.2: the story-pattern catalogue, mounted once while PATTERNS is on (the page reads this answer); null when off. */

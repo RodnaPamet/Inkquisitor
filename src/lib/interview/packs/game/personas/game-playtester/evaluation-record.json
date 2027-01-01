@@ -1,0 +1,185 @@
+{
+  "format": "inkquisitor-pack-evaluation/1",
+  "pack": {
+    "name": "persona-game-playtester",
+    "version": 1,
+    "contentHash": "sha256:116b0356309424b826732add471f42adda32d504985e0879c71d02bd26f7b124"
+  },
+  "set": {
+    "hash": "sha256:0a73c0b546f0d4be6196c6dbf015669784b723d72938962263f370ef01885e30"
+  },
+  "promptVersion": "question-generation.5.6.0",
+  "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
+  "generator": {
+    "kind": "structural",
+    "id": "structural-generator.2"
+  },
+  "ranAt": "2026-12-31T17:54:21.347Z",
+  "answers": [
+    {
+      "caseId": "game-playtester-01",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-playtester-01",
+              "targetsFieldKeys": [
+                "item_role"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the item role.",
+              "kind": "OPEN",
+              "text": "What item role matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-playtester-02",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-playtester-02",
+              "targetsFieldKeys": [
+                "effect"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the effect.",
+              "kind": "OPEN",
+              "text": "What effect matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-playtester-03",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-playtester-03",
+              "targetsFieldKeys": [
+                "counter"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the counter.",
+              "kind": "OPEN",
+              "text": "What counter matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-playtester-04",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-playtester-04",
+              "targetsFieldKeys": [
+                "steps"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the steps.",
+              "kind": "OPEN",
+              "text": "What steps matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-playtester-05",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-playtester-05",
+              "targetsFieldKeys": [
+                "goal"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the goal.",
+              "kind": "OPEN",
+              "text": "What goal matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-playtester-06",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-playtester-06",
+              "targetsFieldKeys": [
+                "setup"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the setup.",
+              "kind": "CHOICE",
+              "text": "Which way does the setup lean?",
+              "options": [
+                "setup leans inward",
+                "setup leans outward",
+                "setup holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-playtester-07",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-playtester-07",
+              "targetsFieldKeys": [
+                "return_reason"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the return reason.",
+              "kind": "OPEN",
+              "text": "What return reason matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-playtester-08",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-playtester-08",
+              "targetsFieldKeys": [
+                "rules"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the rules.",
+              "kind": "OPEN",
+              "text": "What rules matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    }
+  ]
+}

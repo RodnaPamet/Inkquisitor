@@ -241,10 +241,25 @@ If the copies are gone for good, it cannot be finished, and nothing new starts o
 The project is then as it was left: part of its files are back, and others are not. Files that were being moved are inside
 it, in `.inkquisitor/local`, in a folder whose name begins with `rollback-`. They are not deleted.
 
+## Interviews about a game
+
+Every entry of a game can be asked about, its own kinds as well as the story's: **Enrich** on an entry, **Grill me** on
+a card and **Grill this** on a map. The questions are made for a game. For a figure they ask for the number and why it is
+that number; for what opens a way they ask what the player must have, and whether all of it is needed or any one of it;
+for a name or a line the player reads they ask for your exact words and never suggest any.
+
+A game is questioned by its own four interviewers, the **Player**, the **Systems Designer**, the **Producer** and the
+**Playtester**, and by the **Socratic** one. The book interviewers and the panel are a book's, and a game is not offered
+them; an interviewer your workspace starts every book with is left out of a game's interview.
+
+On this server a game's interviews may not be available yet: each kind's questions are checked before they are offered,
+and until they have passed the interview says it cannot start.
+
 ## What does not work for a game yet
 
-- **Interviews** ask about the story's entries only. An entry of the game has no **Enrich**, and its card no
-  **Grill me**.
+- **Answers about the game's own entries** are kept, but not yet turned into proposed changes: the review page says the
+  round was not reconciled, and it can be asked for again later. Answers about the story's entries are turned into
+  proposals as in a book.
 - **The stress test and the gap hunt** are not available for a game. Their page says so, and nothing is charged.
 - **Research** can be about the story's entries, not the game's.
 - **Facts** are read from the story's entries only.

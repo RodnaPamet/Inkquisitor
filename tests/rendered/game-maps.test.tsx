@@ -50,7 +50,7 @@ import { randomGraph, rng } from '../helpers/random-graph';
 jest.setTimeout(60_000);
 
 const LABELS = { LEVEL: 'Level', ENCOUNTER: 'Encounter' };
-const WAITS = 'These entries cannot be asked about yet. Interviews about the game’s own entries are still to come.';
+const WAITS = 'These entries cannot be asked about in this version of Inkquisitor.';
 
 const element = (name: string, kind: 'LEVEL' | 'ENCOUNTER' = 'LEVEL') => ({ name, kind, customLabel: null, filledFieldCount: 1, fieldCount: 14, orderRank: null, act: null, storyTime: null, versionNumber: 1 });
 function mapView(over: Partial<StoryMapView> = {}): StoryMapView {
@@ -492,11 +492,11 @@ describe('the editor on a game’s map', () => {
         return mock;
     };
 
-    it('has one Arrange, a step-away button that waits for one card, and a grill button that says why it waits', async () => {
+    it('has one Arrange, a step-away button that waits for one card, and a grill button that waits on no kind (12.5)', async () => {
         await open('LEVEL_FLOW', mapView());
         expect(screen.getAllByRole('button', { name: /^Arrange/ })).toHaveLength(1);
         expect(screen.getByTestId('map-add-neighbours')).toHaveAttribute('aria-disabled', 'true');
-        expect(screen.getByRole('button', { name: /Grill/ })).toHaveTextContent(WAITS);
+        expect(screen.getByRole('button', { name: /Grill/ })).not.toHaveTextContent(WAITS);
     });
 
     it('from the list: looks one step away, says how many, adds them with their links, and saves them as rows alone', async () => {

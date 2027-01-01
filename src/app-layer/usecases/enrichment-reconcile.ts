@@ -73,7 +73,7 @@ import { ConflictError, NotFoundError, RateLimitedError } from '@/lib/errors/typ
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
 import { AiUnavailableError, type AiUnavailableReason } from '@/lib/ai/errors';
 import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
-import { BOOK_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { BOOK_KINDS, isGameKind, type BibleKind } from '@/lib/bible/kinds';
 import { getRelationType, getTemplate, relationFieldDefs } from '@/lib/bible/templates';
 import { slotBeat } from './story-slot';
 import { pairOfSubject, PENDING_SUBJECT_ID, relationSubjectName, sceneSubjectId, subjectIdOf, type RelationSubject } from '@/lib/interview/subjects';
@@ -447,6 +447,14 @@ async function claimRun(
         return { kind: 'ended', run: (await ReconcileRunRepository.find(db, ctx.workspaceId, session.id, round.id))! };
     }
     const input = await loadRoundInput(db, ctx, session, round);
+    // 12.5a (D11): the book's reconcile was judged over books alone. Until the game's own reconcile lands with its passing
+    // record (12.5b), a round that asked about a game's own entry, or a link with one at an end, is not reconciled: REFUSED
+    // RECONCILE_NOT_EVALUATED with nothing sent, its answers waiting, the run asked for again once it can be. A round of a
+    // game that asked about its story alone is reconciled as a book's is.
+    if (input.elements.some(asksAboutAGamesOwn)) {
+        await finishRun(db, ctx, session, round, runId, attempt, 'RECONCILE_NOT_EVALUATED', { refusalReason: GAME_RECONCILE_NOT_EVALUATED });
+        return { kind: 'ended', run: (await ReconcileRunRepository.find(db, ctx.workspaceId, session.id, round.id))! };
+    }
     // The session's token budget (2.H item 2): a round with answers to
     // reconcile needs one call, and a session that cannot take it is REFUSED
     // TOKEN_BUDGET, nothing sent, its answers kept. A round with nothing
@@ -469,6 +477,18 @@ async function claimRun(
         }
     }
     return { kind: 'claimed', runId, attempt, input };
+}
+
+/** 12.5a: why a round about a game's own entries waits (the run's `refusalReason`): no reconcile of a game has passed its evaluation yet. */
+export const GAME_RECONCILE_NOT_EVALUATED = 'GAME_RECONCILE_NOT_EVALUATED';
+
+/**
+ * A subject of a game's own kind, or a link with such an end: what only the game's reconcile (12.5b) may read. A scene's
+ * card is the scene's own, whatever entry it is filed under.
+ */
+function asksAboutAGamesOwn(e: Pick<RoundElementInput, 'kind' | 'relation' | 'scene'>): boolean {
+    if (e.scene) return false;
+    return isGameKind(e.kind) || (e.relation !== undefined && (isGameKind(e.relation.fromKind) || isGameKind(e.relation.toKind)));
 }
 
 /** The workspace's model-call rate refused the charge (`chargeModelCalls`' 429). */

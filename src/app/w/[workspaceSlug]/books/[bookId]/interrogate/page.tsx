@@ -37,7 +37,7 @@ export default async function BookInterrogatePage({ params }: { params: Promise<
                 'billing',
                 'game.interrogate',
                 'interrogation',
-                'interview.personas',
+                'game.personas', 'interview.personas',
                 'interview.setup',
                 'ui.recordStepper',
             ]}

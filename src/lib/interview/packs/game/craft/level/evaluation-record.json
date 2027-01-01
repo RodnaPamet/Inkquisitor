@@ -1,0 +1,169 @@
+{
+  "format": "inkquisitor-pack-evaluation/1",
+  "pack": {
+    "name": "craft-level",
+    "version": 1,
+    "contentHash": "sha256:8a34b8d67a2ae1600f1734c237e0ef9c06651d7feca1820dae801e5e60dc41e3"
+  },
+  "set": {
+    "hash": "sha256:3d724847233355c6f5a86a0ca6f3993a7e4d33da0f6b3459391a97e5afad0901"
+  },
+  "promptVersion": "question-generation.5.6.0",
+  "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
+  "generator": {
+    "kind": "structural",
+    "id": "structural-generator.2"
+  },
+  "ranAt": "2026-12-31T19:34:28.009Z",
+  "answers": [
+    {
+      "caseId": "level-01",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-level-01",
+              "targetsFieldKeys": [
+                "goal"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the goal.",
+              "kind": "CHOICE",
+              "text": "Which way does the goal lean?",
+              "options": [
+                "goal leans inward",
+                "goal leans outward",
+                "goal holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "level-02",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-level-02",
+              "targetsFieldKeys": [
+                "goal"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the goal.",
+              "kind": "OPEN",
+              "text": "What goal matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "level-03",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-level-03",
+              "targetsFieldKeys": [
+                "goal"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the goal.",
+              "kind": "OPEN",
+              "text": "What goal matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "level-04",
+      "outputs": []
+    },
+    {
+      "caseId": "level-05",
+      "outputs": []
+    },
+    {
+      "caseId": "level-06",
+      "outputs": []
+    },
+    {
+      "caseId": "level-07",
+      "outputs": []
+    },
+    {
+      "caseId": "level-08",
+      "outputs": []
+    },
+    {
+      "caseId": "level-09",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-level-09",
+              "targetsFieldKeys": [
+                "goal"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the goal.",
+              "kind": "OPEN",
+              "text": "What goal matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "level-10",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-level-10",
+              "targetsFieldKeys": [
+                "goal"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the goal.",
+              "kind": "OPEN",
+              "text": "What goal matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "level-11",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-level-11",
+              "targetsFieldKeys": [
+                "goal"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the goal.",
+              "kind": "OPEN",
+              "text": "What goal matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "level-12",
+      "outputs": []
+    }
+  ]
+}

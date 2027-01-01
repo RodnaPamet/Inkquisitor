@@ -1,0 +1,185 @@
+{
+  "format": "inkquisitor-pack-evaluation/1",
+  "pack": {
+    "name": "persona-game-producer",
+    "version": 1,
+    "contentHash": "sha256:0bd36b2de53f640abd8ba6e28f5772ffd7f7fe72a493ee03be03b9add02a0ac2"
+  },
+  "set": {
+    "hash": "sha256:6387cfceae35c4d972c220103539022257d10a6041375d57642d56d3239cdb2c"
+  },
+  "promptVersion": "question-generation.5.6.0",
+  "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
+  "generator": {
+    "kind": "structural",
+    "id": "structural-generator.2"
+  },
+  "ranAt": "2026-12-31T17:54:21.095Z",
+  "answers": [
+    {
+      "caseId": "game-producer-01",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-producer-01",
+              "targetsFieldKeys": [
+                "asset_type"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the asset type.",
+              "kind": "OPEN",
+              "text": "What asset type matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-producer-02",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-producer-02",
+              "targetsFieldKeys": [
+                "steps"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the steps.",
+              "kind": "OPEN",
+              "text": "What steps matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-producer-03",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-producer-03",
+              "targetsFieldKeys": [
+                "setup"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the setup.",
+              "kind": "CHOICE",
+              "text": "Which way does the setup lean?",
+              "options": [
+                "setup leans inward",
+                "setup leans outward",
+                "setup holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-producer-04",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-producer-04",
+              "targetsFieldKeys": [
+                "goal"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the goal.",
+              "kind": "OPEN",
+              "text": "What goal matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-producer-05",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-producer-05",
+              "targetsFieldKeys": [
+                "player_action"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the player action.",
+              "kind": "OPEN",
+              "text": "What player action matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-producer-06",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-producer-06",
+              "targetsFieldKeys": [
+                "rules"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the rules.",
+              "kind": "OPEN",
+              "text": "What rules matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-producer-07",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-producer-07",
+              "targetsFieldKeys": [
+                "item_role"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the item role.",
+              "kind": "OPEN",
+              "text": "What item role matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-producer-08",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-producer-08",
+              "targetsFieldKeys": [
+                "return_reason"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the return reason.",
+              "kind": "OPEN",
+              "text": "What return reason matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    }
+  ]
+}

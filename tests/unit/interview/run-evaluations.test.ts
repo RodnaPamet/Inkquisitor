@@ -47,7 +47,10 @@ describe('the command line', () => {
         expect(() => parseEvalArgs(['--surprise'])).toThrow(/unknown/);
         expect(() => parseEvalArgs(['--packs'])).toThrow(/value/);
         expect(() => selectedPacks(packs, ['craft-plot', 'craft-nothing'])).toThrow(/craft-nothing/);
+        // "All" is a book's 27 (12.5a): a game's sixteen are evaluated only when named, a round of their own.
         expect(selectedPacks(packs, 'all')).toHaveLength(27);
+        expect(selectedPacks(packs, 'all').filter((n) => packs.files[n].dir.startsWith('game'))).toEqual([]);
+        expect(selectedPacks(packs, ['craft-level', 'game-relations'])).toEqual(['craft-level', 'game-relations']);
     });
 });
 

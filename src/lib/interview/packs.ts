@@ -46,10 +46,13 @@ import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { z } from 'zod';
-import { BOOK_KINDS, IDENTIFIER_MAX, IDENTIFIER_PATTERN, INTERVIEWABLE_GAME_KINDS, type BibleKind, type InterviewableKind } from '@/lib/bible/kinds';
+import { BOOK_KINDS, IDENTIFIER_MAX, IDENTIFIER_PATTERN, INTERVIEWABLE_GAME_KINDS, INTERVIEWABLE_KINDS, SHIPPED_GAME_KINDS, isGameKind, type BibleKind, type InterviewableKind } from '@/lib/bible/kinds';
 import { getRelationType, getTemplate, relationFieldDefs, relationFieldKeysFor } from '@/lib/bible/templates';
 import { scanPackFiles, type PackFilesScan } from './pack-text-scan';
-import { PERSONA_KEYS, QUESTION_KINDS, type PersonaKey, type QuestionKind } from './vocabulary';
+import { GAME_PERSONA_DISPLAY_NAMES } from './game-personas';
+import { PERSONA_KEYS, QUESTION_KINDS, isGamePersona, type PersonaKey, type QuestionKind } from './vocabulary';
+import { asksOpenOnly } from './candidates';
+import type { FieldDef } from '@/lib/bible/template-schema';
 import { SCENE_CARD_FIELDS } from '@/lib/manuscript/scene-card';
 
 export const PACK_MAX_BYTES = 8_192;
@@ -161,6 +164,15 @@ export const CRAFT_FIXED_BULLETS = [
     "- Build any recommendation only from the author's stored entries and earlier answers, or from the options offered; when nothing supports one, offer none.",
 ];
 
+/**
+ * 12.5 (D75): the same two bullets in a game's pack. A game's first one names what the product never writes there (the
+ * words a player reads, D75), as a book's names its prose (D3); the second is the book's, word for word.
+ */
+export const GAME_CRAFT_FIXED_BULLETS = [
+    "- Never write the words a player reads or supply design content: ask, summarise the author's own answers, and challenge them.",
+    CRAFT_FIXED_BULLETS[1],
+];
+
 const CRAFT_HEADINGS = (label: string) => [
     `# ${label}`,
     '## Purpose',
@@ -200,12 +212,46 @@ export function parseCraftPack(raw: string, kind: BibleKind): CraftPack {
         keys: template.fields.map((f) => f.key),
         core: template.fields.filter((f) => f.required).map((f) => f.key),
         ordered: true,
+        fixedBullets: isGameKind(kind) ? GAME_CRAFT_FIXED_BULLETS : CRAFT_FIXED_BULLETS,
+        openOnly: openOnlyOf(template.fields),
     });
     return { ...parsed, kind };
 }
 
+/** The keys a pack's examples may ask only OPEN questions about (a figure, a condition, words the player reads). */
+function openOnlyOf(fields: readonly FieldDef[]): ReadonlySet<string> {
+    return new Set(fields.filter(asksOpenOnly).map((f) => f.key));
+}
+
 /** The relations pack's name (Phase 3.3): one pack for every relation type. */
 export const RELATIONS_PACK_NAME = 'relations';
+
+/**
+ * 12.5: the pack for the links a game's own templates declare (`relations` stays a story's, and `related_to`'s whatever
+ * kind it starts from, since it alone covers that link's two keys). Its directory is `game/relations/`.
+ */
+export const GAME_RELATIONS_PACK_NAME = 'game-relations';
+export type RelationsPackName = typeof RELATIONS_PACK_NAME | typeof GAME_RELATIONS_PACK_NAME;
+
+/** The fields every game link type declares, the first definition of each key (one type and one label everywhere, 12.4). */
+function SHIPPED_GAME_RELATION_FIELDS(): FieldDef[] {
+    const byKey = new Map<string, FieldDef>();
+    for (const kind of SHIPPED_GAME_KINDS) for (const t of getTemplate(kind).relationTypes) for (const f of t.fields) if (!byKey.has(f.key)) byKey.set(f.key, f);
+    return [...byKey.values()];
+}
+
+/**
+ * The pack a link is questioned with (12.5): a type a game template declares, `game-relations`; a story type, and
+ * `related_to` whichever kind it starts from, `relations`.
+ */
+export function relationPackNameOf(fromKind: BibleKind, type: string): RelationsPackName {
+    if (!isGameKind(fromKind)) return RELATIONS_PACK_NAME;
+    try {
+        return getTemplate(fromKind).relationTypes.some((t) => t.key === type) ? GAME_RELATIONS_PACK_NAME : RELATIONS_PACK_NAME;
+    } catch {
+        return RELATIONS_PACK_NAME;
+    }
+}
 
 /** The relations pack (Phase 3.3, D24): a craft pack whose "template" is every relation field key. */
 export type RelationsPack = Omit<CraftPack, 'kind'>;
@@ -216,7 +262,25 @@ export type RelationsPack = Omit<CraftPack, 'kind'>;
  * every relation field key a story template's types declare, each once (`relationFieldKeysFor('BOOK')`;
  * in any order, since the keys come from several templates).
  */
-export function parseRelationsPack(raw: string): RelationsPack {
+export function parseRelationsPack(raw: string, name: RelationsPackName = RELATIONS_PACK_NAME): RelationsPack {
+    if (name === GAME_RELATIONS_PACK_NAME) {
+        // 12.5: the game's relations pack covers exactly the four keys a game's link types declare. None is required, so
+        // each is held as a core key here: every one must have an example, or a link's field would have no fallback.
+        const { keys } = relationFieldKeysFor('GAME');
+        const fields = SHIPPED_GAME_RELATION_FIELDS();
+        return parseQuestionPack(raw, {
+            where: 'game relations pack',
+            frontmatter: ['name', 'version', 'coverage', 'description'],
+            name,
+            kind: null,
+            label: 'Game relations',
+            keys,
+            core: keys,
+            ordered: false,
+            fixedBullets: GAME_CRAFT_FIXED_BULLETS,
+            openOnly: openOnlyOf(fields),
+        });
+    }
     const { keys, required } = relationFieldKeysFor('BOOK');
     return parseQuestionPack(raw, {
         where: 'relations pack',
@@ -227,6 +291,8 @@ export function parseRelationsPack(raw: string): RelationsPack {
         keys,
         core: required,
         ordered: false,
+        fixedBullets: CRAFT_FIXED_BULLETS,
+        openOnly: new Set(),
     });
 }
 
@@ -247,6 +313,8 @@ export function parseScenePack(raw: string): RelationsPack {
         keys: SCENE_CARD_FIELDS.map((f) => f.key),
         core: SCENE_CARD_FIELDS.filter((f) => f.required).map((f) => f.key),
         ordered: true,
+        fixedBullets: CRAFT_FIXED_BULLETS,
+        openOnly: new Set(),
     });
 }
 
@@ -262,6 +330,10 @@ interface QuestionPackShape {
     core: readonly string[];
     /** The coverage follows `keys`' order (a kind's template); otherwise it names every key once. */
     ordered: boolean;
+    /** The two bullets "How to question" opens with: a book's, or (12.5) a game's. */
+    fixedBullets: readonly string[];
+    /** Keys an example may ask only an OPEN question about (12.5): what `validateCandidate` holds a model to, held here for the fallback. */
+    openOnly: ReadonlySet<string>;
 }
 
 function parseQuestionPack(raw: string, shape: QuestionPackShape): RelationsPack {
@@ -298,7 +370,7 @@ function parseQuestionPack(raw: string, shape: QuestionPackShape): RelationsPack
 
     if (headingsOf(body).join('\n') !== CRAFT_HEADINGS(shape.label).join('\n')) throw new Error(`${where}: headings are not exactly the format's`);
     const howTo = sectionLines(body, '## How to question').filter((l) => l.startsWith('- '));
-    if (howTo[0] !== CRAFT_FIXED_BULLETS[0] || howTo[1] !== CRAFT_FIXED_BULLETS[1]) throw new Error(`${where}: the two fixed bullets do not open "How to question"`);
+    if (howTo[0] !== shape.fixedBullets[0] || howTo[1] !== shape.fixedBullets[1]) throw new Error(`${where}: the two fixed bullets do not open "How to question"`);
     const depth = sectionLines(body, '## Depth guidance').filter((l) => l.startsWith('- '));
     if (depth.length !== 5 || depth.some((l, i) => !l.startsWith(`- **Depth ${i + 1}** — `))) throw new Error(`${where}: depth guidance is not five bullets in the format's form`);
 
@@ -310,6 +382,7 @@ function parseQuestionPack(raw: string, shape: QuestionPackShape): RelationsPack
         if (!result.ok) throw new Error(`${where}: example ${i + 1}: ${result.problem}`);
         if (result.number !== i + 1) throw new Error(`${where}: examples are not numbered 1..n`);
         if (result.example.keys.some((k) => !coverage.includes(k))) throw new Error(`${where}: example ${i + 1} names a key outside the coverage`);
+        if (result.example.kind !== 'OPEN' && result.example.keys.some((k) => shape.openOnly.has(k))) throw new Error(`${where}: example ${i + 1} is ${result.example.kind} on a key that takes an OPEN question only`);
         examples.push(result.example);
     });
     for (const k of QUESTION_KINDS) {
@@ -335,6 +408,7 @@ export const PERSONA_DISPLAY_NAMES: Readonly<Record<PersonaKey, string>> = {
     'panel-target-reader': 'Panel: Target Reader',
     'panel-ruthless-editor': 'Panel: Ruthless Editor',
     'panel-genre-specialist': 'Panel: Genre Specialist',
+    ...GAME_PERSONA_DISPLAY_NAMES,
 };
 
 export const PERSONA_FIXED_BULLETS = [
@@ -366,6 +440,9 @@ export interface PersonaPack {
     contentHash: string;
 }
 
+/** 12.5: a game voice's two bullets: the game's first (`GAME_CRAFT_FIXED_BULLETS`), and the book's second, word for word. */
+export const GAME_PERSONA_FIXED_BULLETS = [GAME_CRAFT_FIXED_BULLETS[0], PERSONA_FIXED_BULLETS[1]];
+
 export function parsePersonaPack(raw: string, persona: PersonaKey): PersonaPack {
     const where = `persona pack ${persona}`;
     if (bytesOf(raw) > PACK_MAX_BYTES) throw new Error(`${where}: larger than ${PACK_MAX_BYTES} bytes`);
@@ -381,7 +458,8 @@ export function parsePersonaPack(raw: string, persona: PersonaKey): PersonaPack 
     const displayName = PERSONA_DISPLAY_NAMES[persona];
     if (headingsOf(body).join('\n') !== PERSONA_HEADINGS(displayName).join('\n')) throw new Error(`${where}: headings are not exactly the format's`);
     const boundaries = sectionLines(body, '## Boundaries').filter((l) => l.startsWith('- '));
-    if (boundaries[0] !== PERSONA_FIXED_BULLETS[0] || boundaries[1] !== PERSONA_FIXED_BULLETS[1]) throw new Error(`${where}: the two fixed bullets do not open "Boundaries"`);
+    const fixed = isGamePersona(persona) ? GAME_PERSONA_FIXED_BULLETS : PERSONA_FIXED_BULLETS;
+    if (boundaries[0] !== fixed[0] || boundaries[1] !== fixed[1]) throw new Error(`${where}: the two fixed bullets do not open "Boundaries"`);
     for (const s of ['### S1', '### S2', '### S3']) {
         const lines = sectionLines(body, s).filter((l) => l.trim() !== '');
         if (lines.length !== 2 || !lines[0].startsWith('Question: [') || !lines[1].startsWith('Recommended: ')) {
@@ -431,7 +509,8 @@ export type CraftEvalCase = z.infer<typeof CraftEvalCaseSchema>;
 /** One fixed persona situation (formats Appendix B), or an inline one. */
 export const SituationSchema = z
     .object({
-        kind: z.enum(BOOK_KINDS),
+        // 12.5: a game's voices are evaluated on a game's entries; a kind with a pack, so the round has one to teach with.
+        kind: z.enum(INTERVIEWABLE_KINDS),
         elementName: z.string().min(1).max(60),
         customLabel: z.string().min(1).max(40).optional(),
         bibleState: z.record(z.string(), CORE_VALUE),
@@ -485,9 +564,9 @@ export type PersonaEvalCase = z.infer<typeof PersonaEvalCaseSchema>;
  */
 export const RelationEvalCaseSchema = z
     .object({
-        id: z.string().regex(/^relations-\d{2}$/),
+        id: z.string().regex(/^(?:game-)?relations-\d{2}$/),
         rationale: z.string().min(1).max(400),
-        fromKind: z.enum(BOOK_KINDS),
+        fromKind: z.enum(INTERVIEWABLE_KINDS),
         relationType: z.string().max(IDENTIFIER_MAX).regex(IDENTIFIER_PATTERN),
         fromName: z.string().min(1).max(60),
         toName: z.string().min(1).max(60),
@@ -499,17 +578,26 @@ export const RelationEvalCaseSchema = z
     .strict();
 export type RelationEvalCase = z.infer<typeof RelationEvalCaseSchema>;
 
-export function parseRelationEvals(raw: string): RelationEvalCase[] {
-    const where = 'relations evals';
-    const cases = parseEvals(raw, RelationEvalCaseSchema, where, 'relations', 8, 15);
+export function parseRelationEvals(raw: string, name: RelationsPackName = RELATIONS_PACK_NAME): RelationEvalCase[] {
+    const where = `${name} evals`;
+    const cases = parseEvals(raw, RelationEvalCaseSchema, where, name, 8, 15);
     for (const c of cases) {
         if (!getRelationType(c.fromKind, c.relationType)) throw new Error(`${where}: ${c.id} names a relation type ${c.fromKind} does not declare`);
-        const core = relationFieldDefs(c.fromKind, c.relationType)
-            .filter((f) => f.required)
-            .map((f) => f.key);
+        // 12.5: each set holds only the links its own pack questions (`relationPackNameOf`).
+        if (relationPackNameOf(c.fromKind, c.relationType) !== name) throw new Error(`${where}: ${c.id}'s link is questioned with another relations pack`);
+        const core = relationCaseFields(name, c.fromKind, c.relationType).map((f) => f.key);
         if (Object.keys(c.bibleState).join(',') !== core.join(',')) throw new Error(`${where}: ${c.id}'s bibleState is not exactly the type's core keys in order`);
     }
     return cases;
+}
+
+/**
+ * The fields a relations case is graded on: the type's required ones (a story's), or for a game's link every field it
+ * declares (12.5): none is required, and a set graded on no field would expect nothing of every case.
+ */
+export function relationCaseFields(name: RelationsPackName, fromKind: BibleKind, type: string): readonly FieldDef[] {
+    const fields = relationFieldDefs(fromKind, type);
+    return name === GAME_RELATIONS_PACK_NAME ? fields : fields.filter((f) => f.required);
 }
 
 /**
@@ -605,8 +693,11 @@ export type PerPackedKind<T> = Readonly<Record<InterviewableKind, T> & Partial<R
 
 export interface PackRegistry {
     craft: PerPackedKind<CraftPack>;
-    /** Phase 3.3: the one pack for every relation's fields. */
+    /** Phase 3.3: the one pack for every relation's fields (a story's links, and `related_to`). */
     relations: RelationsPack;
+    /** 12.5: the pack for the links a game's own templates declare, and its set. */
+    gameRelations: RelationsPack;
+    gameRelationEvals: readonly RelationEvalCase[];
     /** Phase 5.3: the pack for a manuscript scene's card. */
     scene: RelationsPack;
     sceneEvals: readonly SceneEvalCase[];
@@ -620,9 +711,14 @@ export interface PackRegistry {
      * book-level panel's), else the shared file's.
      */
     personaSituations: Readonly<Record<PersonaKey, Readonly<Record<SituationId, Situation>>>>;
-    /** Every pack, by name: 16 craft (one per kind), the relations pack, then the personas. */
+    /** Every pack, by name: the craft packs (one per interviewable kind), the relations packs, the scene pack, then the personas. */
     files: Readonly<Record<string, PackFile>>;
     personaEvalCount: number;
+}
+
+/** A pack of a game's (12.5a): every one is under `packs/game/`. */
+export function isGamePackFile(file: Pick<PackFile, 'dir'>): boolean {
+    return file.dir.split(path.sep)[0] === 'game';
 }
 
 export function craftPackName(kind: BibleKind): string {
@@ -652,7 +748,7 @@ function readRecord(dir: string): PackFile['record'] {
 const CRAFT_PACK_DIRECTORIES: ReadonlyArray<{ readonly dir: string; readonly kinds: readonly InterviewableKind[] }> = [
     { dir: 'craft', kinds: BOOK_KINDS },
     // 12.2: the game kinds with a pack, never every shipped one: a kind has its template before its pack, and a load of a pack that is not there throws.
-    { dir: 'game', kinds: INTERVIEWABLE_GAME_KINDS },
+    { dir: 'game/craft', kinds: INTERVIEWABLE_GAME_KINDS },
 ];
 
 /** Load and validate every pack and evaluation set under `dir`. Throws, naming the file, on the first problem of shape. */
@@ -700,6 +796,26 @@ export function loadPacks(dir: string = PACKS_DIR): PackRegistry {
         ]),
         record: readRecord(path.join(dir, 'relations')),
     };
+    // 12.5: the game's relations pack, beside the story's.
+    const gameRelationsDir = path.join('game', 'relations');
+    const gameRelationsRaw = read(gameRelationsDir, 'PACK.md');
+    const gameRelationEvalsRaw = read(gameRelationsDir, 'evals.json');
+    const gameRelations = parseRelationsPack(gameRelationsRaw, GAME_RELATIONS_PACK_NAME);
+    const gameRelationEvals = parseRelationEvals(gameRelationEvalsRaw, GAME_RELATIONS_PACK_NAME);
+    files[gameRelations.name] = {
+        name: gameRelations.name,
+        group: 'relations',
+        key: GAME_RELATIONS_PACK_NAME,
+        version: gameRelations.version,
+        dir: gameRelationsDir,
+        contentHash: gameRelations.contentHash,
+        setHash: sha256Of(gameRelationEvalsRaw),
+        scan: scanPackFiles([
+            ['PACK.md', gameRelationsRaw],
+            ['evals.json', gameRelationEvalsRaw],
+        ]),
+        record: readRecord(path.join(dir, gameRelationsDir)),
+    };
     const sceneRaw = read('scene', 'PACK.md');
     const sceneEvalsRaw = read('scene', 'evals.json');
     const scene = parseScenePack(sceneRaw);
@@ -725,11 +841,12 @@ export function loadPacks(dir: string = PACKS_DIR): PackRegistry {
     const personaSituations = {} as Record<PersonaKey, Record<SituationId, Situation>>;
     let personaEvalCount = 0;
     for (const key of PERSONA_KEYS) {
-        const rel = path.join('personas', key);
+        // 12.5: a game's voices live under the game's folder, each with situations of its own (no shared file is a game's).
+        const rel = isGamePersona(key) ? path.join('game', 'personas', key) : path.join('personas', key);
         const raw = read(rel, 'PACK.md');
         const evalsRaw = read(rel, 'evals.json');
         // Phase 4.3: a persona with situations of its own (the book-level panel's) is evaluated against them.
-        const ownSituations = fs.existsSync(path.join(dir, rel, SITUATIONS_FILE));
+        const ownSituations = isGamePersona(key) || fs.existsSync(path.join(dir, rel, SITUATIONS_FILE));
         const mySituationsRaw = ownSituations ? read(rel, SITUATIONS_FILE) : situationsRaw;
         personaSituations[key] = ownSituations ? parseSituations(mySituationsRaw) : situations;
         personas[key] = parsePersonaPack(raw, key);
@@ -751,7 +868,7 @@ export function loadPacks(dir: string = PACKS_DIR): PackRegistry {
             record: readRecord(path.join(dir, rel)),
         };
     }
-    return { craft, relations, scene, sceneEvals, personas, craftEvals, relationEvals, personaEvals, situations, personaSituations, files, personaEvalCount };
+    return { craft, relations, gameRelations, gameRelationEvals, scene, sceneEvals, personas, craftEvals, relationEvals, personaEvals, situations, personaSituations, files, personaEvalCount };
 }
 
 let registry: PackRegistry | undefined;

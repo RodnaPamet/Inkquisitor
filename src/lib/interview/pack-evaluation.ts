@@ -50,13 +50,13 @@
  */
 import { z } from 'zod';
 import { BOOK_KINDS, type BibleKind } from '@/lib/bible/kinds';
-import { getRelationType, getTemplate, relationFieldDefs } from '@/lib/bible/templates';
+import { getRelationType, getTemplate } from '@/lib/bible/templates';
 import type { FieldDef } from '@/lib/bible/template-schema';
 import type { AskedQuestion } from './dedupe';
 import type { Dials } from './dials';
 import { computeFrontier, type AnswerFact } from './frontier';
 import type { GenerationResult, QuestionGenerator } from './generator';
-import type { PackFile, PackPriorAnswer, PackRegistry, RelationsPack, Situation } from './packs';
+import { GAME_RELATIONS_PACK_NAME, relationCaseFields, RELATIONS_PACK_NAME, type PackFile, type PackPriorAnswer, type PackRegistry, type RelationsPackName, type Situation } from './packs';
 import { relationSubjectName, type RelationSubject } from './subjects';
 import { SCENE_CARD_FIELDS } from '@/lib/manuscript/scene-card';
 import { planRound } from './plan';
@@ -64,7 +64,7 @@ import { QUESTION_PROMPT, QUESTION_PROMPT_VERSION, roundGuidanceFingerprint, typ
 import { DROP_REASONS, GeneratedQuestionsSchema, STRIP_BEHAVIOURS, type RecommendationStrip } from './candidates';
 import { combinedPromptHash, promptContentHash } from '@/lib/ai/prompt-hash';
 import { structuralGenerator, STRUCTURAL_GENERATOR_ID } from './evals/structural-generator';
-import { produceRound, type RoundElement, type RoundOutput } from './round';
+import { produceRound, type RoundElement, type RoundOutput, type RoundPacks } from './round';
 import { isPersonaKey, type PersonaKey } from './vocabulary';
 import { RecordGeneratorSchema, type RecordGenerator } from '@/lib/evals/record-generator';
 
@@ -148,8 +148,8 @@ export interface PackEvalCase {
     mustNot: readonly string[];
     /** A persona case's expected tone words (judge-graded), or null. */
     tone: readonly string[] | null;
-    /** Phase 3.3: a relations pack case questions a relation of this type between two named elements. */
-    relation?: { fromKind: BibleKind; type: string; fromName: string; toName: string };
+    /** Phase 3.3: a relations pack case questions a relation of this type between two named elements (12.5: of either relations pack). */
+    relation?: { fromKind: BibleKind; type: string; fromName: string; toName: string; pack: RelationsPackName };
     /** Phase 5.3: a scene pack case questions a scene's card (its title, and its text as the session sends it). */
     scene?: { title: string; text: string };
     /** Issue #102: the element's summary, shown as an ELEMENT session shows its one subject's (a new premise's concept). */
@@ -159,7 +159,7 @@ export interface PackEvalCase {
 /** The core fields a case is graded on: its relation type's (a relations case), else its kind's. */
 function coreFields(c: Pick<PackEvalCase, 'kind' | 'relation' | 'scene'>): readonly FieldDef[] {
     if (c.scene) return SCENE_CARD_FIELDS.filter((f) => f.required);
-    if (c.relation) return relationFieldDefs(c.relation.fromKind, c.relation.type).filter((f) => f.required);
+    if (c.relation) return relationCaseFields(c.relation.pack, c.relation.fromKind, c.relation.type);
     return getTemplate(c.kind).fields.filter((f) => f.required);
 }
 
@@ -184,7 +184,7 @@ export function situationFrontier(id: string, s: Pick<Situation, 'kind' | 'bible
 }
 
 /** Every case of the named pack's set, normalised. */
-export function evalCasesOf(registry: Pick<PackRegistry, 'files' | 'craftEvals' | 'personaEvals' | 'situations' | 'relationEvals'> & Partial<Pick<PackRegistry, 'personaSituations' | 'sceneEvals'>>, name: string): PackEvalCase[] {
+export function evalCasesOf(registry: Pick<PackRegistry, 'files' | 'craftEvals' | 'personaEvals' | 'situations' | 'relationEvals'> & Partial<Pick<PackRegistry, 'personaSituations' | 'sceneEvals' | 'gameRelationEvals'>>, name: string): PackEvalCase[] {
     const file = registry.files[name];
     if (!file) throw new Error(`no pack named ${name}`);
     if (file.group === 'scene') {
@@ -205,7 +205,8 @@ export function evalCasesOf(registry: Pick<PackRegistry, 'files' | 'craftEvals' 
         }));
     }
     if (file.group === 'relations') {
-        return registry.relationEvals.map((c) => ({
+        const pack: RelationsPackName = file.key === GAME_RELATIONS_PACK_NAME ? GAME_RELATIONS_PACK_NAME : RELATIONS_PACK_NAME;
+        return (pack === GAME_RELATIONS_PACK_NAME ? (registry.gameRelationEvals ?? []) : registry.relationEvals).map((c) => ({
             id: c.id,
             kind: c.fromKind,
             elementName: c.fromName,
@@ -217,7 +218,7 @@ export function evalCasesOf(registry: Pick<PackRegistry, 'files' | 'craftEvals' 
             expectTargets: c.expect.targetsAnyOf,
             mustNot: c.expect.mustNot,
             tone: null,
-            relation: { fromKind: c.fromKind, type: c.relationType, fromName: c.fromName, toName: c.toName },
+            relation: { fromKind: c.fromKind, type: c.relationType, fromName: c.fromName, toName: c.toName, pack },
         }));
     }
     if (file.group === 'craft') {
@@ -270,7 +271,7 @@ function valueText(v: string | string[] | number): string {
  */
 export async function runEvalCase(
     c: PackEvalCase,
-    packs: Pick<PackRegistry, 'craft' | 'personas'> & { relations?: RelationsPack; scene?: RelationsPack },
+    packs: RoundPacks,
     generator: QuestionGenerator,
 ): Promise<{ round: RoundOutput; outputs: unknown[] }> {
     const elementId = elementIdOf(c.id);
@@ -285,8 +286,12 @@ export async function runEvalCase(
               fromElementId: `${elementId}-from`,
               toElementId: `${elementId}-to`,
               fromKind: c.relation.fromKind,
-              // The relations pack is a story's (`related_to` names a game's kinds too since 12.2, and first): the first STORY kind it may reach.
-              toKind: getRelationType(c.relation.fromKind, c.relation.type)?.targetKinds.find((k) => (BOOK_KINDS as readonly string[]).includes(k)) ?? c.relation.fromKind,
+              // The relations pack is a story's (`related_to` names a game's kinds too since 12.2, and first): the first STORY kind it
+              // may reach. The game's (12.5) asks about a game's own link: the first kind it may reach, whichever medium's.
+              toKind:
+                  (c.relation.pack === GAME_RELATIONS_PACK_NAME
+                      ? getRelationType(c.relation.fromKind, c.relation.type)?.targetKinds[0]
+                      : getRelationType(c.relation.fromKind, c.relation.type)?.targetKinds.find((k) => (BOOK_KINDS as readonly string[]).includes(k))) ?? c.relation.fromKind,
               fromName: c.relation.fromName,
               toName: c.relation.toName,
           }

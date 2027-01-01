@@ -47,7 +47,7 @@ export default async function StoryMapPage({ params }: { params: Promise<{ works
                 'game.condition',
                 'game.maps',
                 'game.number',
-                'interview.personas',
+                'game.personas', 'interview.personas',
                 'interview.setup',
                 'manuscript.beatScenes',
                 'richtext',

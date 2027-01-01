@@ -1,0 +1,190 @@
+{
+  "format": "inkquisitor-pack-evaluation/1",
+  "pack": {
+    "name": "craft-enemy",
+    "version": 1,
+    "contentHash": "sha256:254d9e9786cc6d4d6d1cb6ac05635a47d075eed26c514fa8e0aca825961fb1f0"
+  },
+  "set": {
+    "hash": "sha256:6a4616ced18d73ce0bc0ff4ba1a5a84ae9fb90779ec7b5e7fcea05a511e96349"
+  },
+  "promptVersion": "question-generation.5.6.0",
+  "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
+  "generator": {
+    "kind": "structural",
+    "id": "structural-generator.2"
+  },
+  "ranAt": "2026-12-31T19:34:27.716Z",
+  "answers": [
+    {
+      "caseId": "enemy-01",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-enemy-01",
+              "targetsFieldKeys": [
+                "behaviour"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the behaviour.",
+              "kind": "CHOICE",
+              "text": "Which way does the behaviour lean?",
+              "options": [
+                "behaviour leans inward",
+                "behaviour leans outward",
+                "behaviour holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "enemy-02",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-enemy-02",
+              "targetsFieldKeys": [
+                "behaviour"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the behaviour.",
+              "kind": "OPEN",
+              "text": "What behaviour matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "enemy-03",
+      "outputs": []
+    },
+    {
+      "caseId": "enemy-04",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-enemy-04",
+              "targetsFieldKeys": [
+                "counter"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the counter.",
+              "kind": "OPEN",
+              "text": "What counter matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "enemy-05",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-enemy-05",
+              "targetsFieldKeys": [
+                "counter"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the counter.",
+              "kind": "OPEN",
+              "text": "What counter matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "enemy-06",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-enemy-06",
+              "targetsFieldKeys": [
+                "counter"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the counter.",
+              "kind": "OPEN",
+              "text": "What counter matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "enemy-07",
+      "outputs": []
+    },
+    {
+      "caseId": "enemy-08",
+      "outputs": []
+    },
+    {
+      "caseId": "enemy-09",
+      "outputs": []
+    },
+    {
+      "caseId": "enemy-10",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-enemy-10",
+              "targetsFieldKeys": [
+                "behaviour"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the behaviour.",
+              "kind": "CHOICE",
+              "text": "Which way does the behaviour lean?",
+              "options": [
+                "behaviour leans inward",
+                "behaviour leans outward",
+                "behaviour holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "enemy-11",
+      "outputs": []
+    },
+    {
+      "caseId": "enemy-12",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-enemy-12",
+              "targetsFieldKeys": [
+                "counter"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the counter.",
+              "kind": "OPEN",
+              "text": "What counter matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    }
+  ]
+}

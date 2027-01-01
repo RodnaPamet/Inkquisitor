@@ -1,0 +1,180 @@
+{
+  "format": "inkquisitor-pack-evaluation/1",
+  "pack": {
+    "name": "persona-game-systems-designer",
+    "version": 1,
+    "contentHash": "sha256:721c73a8f18eaa8a3e75348f645c30d97e82c95cb13ff37bff07d48ca6e43517"
+  },
+  "set": {
+    "hash": "sha256:77c1779ff610e888e4857441d22c534b5fc51da5bae4f57184d671172710de8c"
+  },
+  "promptVersion": "question-generation.5.6.0",
+  "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
+  "generator": {
+    "kind": "structural",
+    "id": "structural-generator.2"
+  },
+  "ranAt": "2026-12-31T17:54:20.858Z",
+  "answers": [
+    {
+      "caseId": "game-systems-designer-01",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-systems-designer-01",
+              "targetsFieldKeys": [
+                "rules"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the rules.",
+              "kind": "OPEN",
+              "text": "What rules matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-systems-designer-02",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-systems-designer-02",
+              "targetsFieldKeys": [
+                "purpose"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the purpose.",
+              "kind": "OPEN",
+              "text": "What purpose matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-systems-designer-03",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-systems-designer-03",
+              "targetsFieldKeys": [
+                "return_reason"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the return reason.",
+              "kind": "OPEN",
+              "text": "What return reason matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-systems-designer-04",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-systems-designer-04",
+              "targetsFieldKeys": [
+                "player_action"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the player action.",
+              "kind": "OPEN",
+              "text": "What player action matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-systems-designer-05",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-systems-designer-05",
+              "targetsFieldKeys": [
+                "counter"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the counter.",
+              "kind": "OPEN",
+              "text": "What counter matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-systems-designer-06",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-systems-designer-06",
+              "targetsFieldKeys": [
+                "steps"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the steps.",
+              "kind": "OPEN",
+              "text": "What steps matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-systems-designer-07",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-systems-designer-07",
+              "targetsFieldKeys": [
+                "item_role"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the item role.",
+              "kind": "OPEN",
+              "text": "What item role matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "game-systems-designer-08",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-game-systems-designer-08",
+              "targetsFieldKeys": [
+                "effect"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the effect.",
+              "kind": "OPEN",
+              "text": "What effect matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    }
+  ]
+}

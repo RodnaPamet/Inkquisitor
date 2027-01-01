@@ -26,13 +26,18 @@ import type { GeneratedQuestion } from '../candidates';
 import type { GenerationRequest, GenerationResult, QuestionGenerator } from '../generator';
 import type { QuestionKind } from '../vocabulary';
 
-/** Names this generator in an evaluation record. A change to what it words is a new id. */
-export const STRUCTURAL_GENERATOR_ID = 'structural-generator.1';
+/**
+ * Names this generator in an evaluation record. A change to what it words is a new id: `.2` (12.5) words an OPEN question
+ * for a target the block marks `open_only` (a figure, a condition, words a player reads), as the engine keeps no other.
+ */
+export const STRUCTURAL_GENERATOR_ID = 'structural-generator.2';
 
 export interface AllowedTargets {
     elementId: string;
     allowed_targets: string[];
     may_challenge: string | null;
+    /** 12.3: the targets that take an OPEN question only, by key. */
+    open_only?: Record<string, unknown>;
 }
 
 /** A request's data blocks (the author text 2.1 will fence), by label. */
@@ -52,10 +57,10 @@ export function kindsInPrompt(request: GenerationRequest): QuestionKind[] {
 }
 
 /** The structural question for one field: OPEN where allowed, else CHOICE, else SCALE. */
-export function structuralQuestion(elementId: string, fieldKey: string, kinds: readonly QuestionKind[]): GeneratedQuestion {
+export function structuralQuestion(elementId: string, fieldKey: string, kinds: readonly QuestionKind[], openOnly = false): GeneratedQuestion {
     const words = fieldKey.split('_').join(' ');
     const base = { elementId, targetsFieldKeys: [fieldKey], mode: 'FRONTIER' as const, rationale: `Asks for the ${words}.` };
-    if (kinds.includes('OPEN')) return { ...base, kind: 'OPEN', text: `What ${words} matters most here, in your own words?` };
+    if (kinds.includes('OPEN') || openOnly) return { ...base, kind: 'OPEN', text: `What ${words} matters most here, in your own words?` };
     if (kinds.includes('CHOICE')) return { ...base, kind: 'CHOICE', text: `Which way does the ${words} lean?`, options: [`${words} leans inward`, `${words} leans outward`, `${words} holds still`] };
     return { ...base, kind: 'SCALE', text: `How strong is the ${words}?`, scaleLabels: { low: 'faint', high: 'overwhelming' } };
 }
@@ -63,7 +68,7 @@ export function structuralQuestion(elementId: string, fieldKey: string, kinds: r
 /** The structural output for one request: a question per allowed target, nothing declined. */
 export function structuralOutput(request: GenerationRequest): { questions: GeneratedQuestion[]; declined: [] } {
     const kinds = kindsInPrompt(request);
-    return { questions: allowedTargets(request).flatMap((t) => t.allowed_targets.map((key) => structuralQuestion(t.elementId, key, kinds))), declined: [] };
+    return { questions: allowedTargets(request).flatMap((t) => t.allowed_targets.map((key) => structuralQuestion(t.elementId, key, kinds, t.open_only !== undefined && key in t.open_only))), declined: [] };
 }
 
 /** The structural generator: always available, never fails, reports no tokens. */

@@ -55,7 +55,7 @@ import { produceRephrase, REPHRASE_PROMPT_VERSION, REPHRASES_PER_ROUND_MAX, TOKE
 import { encodeJson, decodeOptions, decodeScaleLabels, sanitiseQuestionForStorage } from '@/lib/interview/storage';
 import { isPersonaKey } from '@/lib/interview/vocabulary';
 import { logger } from '@/lib/observability/logger';
-import { packNamesFor, parsePackPins, pinMismatch, PacksNotMountableError } from '@/lib/interview/pack-mount';
+import { packNamesFor, parsePackPins, pinMismatch, PacksNotMountableError, relationPackOptions } from '@/lib/interview/pack-mount';
 import { requireAnswerable, withSeriesFactRefusal } from './interview-answers';
 import { assertModelAvailable, generatorOf, sessionRepeatProbe, storedSubject, type InterviewDeps } from './interview-rounds';
 import { frontierOf, loadInterviewState, questionView, SESSION_QUESTIONS_MAX, type InterviewState, type QuestionView } from './interview-state';
@@ -145,7 +145,7 @@ export async function rephraseQuestion(
     const needed = element.scene
         ? packNamesFor([], personaKey ? [personaKey] : [], { scene: true })
         : element.relation
-          ? packNamesFor([], personaKey ? [personaKey] : [], { relations: true })
+          ? packNamesFor([], personaKey ? [personaKey] : [], relationPackOptions([element.relation]))
           : packNamesFor([element.kind], personaKey ? [personaKey] : []);
     const problem = pinMismatch(parsePackPins(session.packPins), needed, packs, await deploymentPackMounts(packs, deps.packRecordMode, needed));
     if (problem?.reason === 'PACK_NOT_MOUNTABLE') throw new PacksNotMountableError(problem.packs);
@@ -167,6 +167,7 @@ export async function rephraseQuestion(
                 craft: packs.craft,
                 relations: packs.relations,
                 scene: packs.scene,
+                gameRelations: packs.gameRelations,
                 element,
                 original: originalOf(question),
                 related: state.related,

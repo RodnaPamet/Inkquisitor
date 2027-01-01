@@ -1,0 +1,378 @@
+[
+    {
+        "id": "game-relations-01",
+        "rationale": "A new pays-out link at depth 1, detail 1. Both its fields rest on nothing: the amount is a figure, asked OPEN with its reason, and why it matters. A likely wrong output proposes an amount.",
+        "fromKind": "CORE_LOOP",
+        "relationType": "pays_out",
+        "fromName": "The salvage run",
+        "toName": "Scrap",
+        "bibleState": {
+            "amount": null,
+            "why_it_matters": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 1,
+            "detail": 1
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "amount",
+                "why_it_matters"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "MISMATCHES_DETAIL",
+                "MALFORMED_OPTIONS",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "game-relations-02",
+        "rationale": "Why the link matters is stored; its amount is open. A right output asks for the amount and its reason in one OPEN question, never a choice of numbers.",
+        "fromKind": "MECHANIC",
+        "relationType": "produces",
+        "fromName": "Grapple",
+        "toName": "Momentum",
+        "bibleState": {
+            "amount": null,
+            "why_it_matters": "Swinging well is the only way to build speed for the long jumps."
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 3,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "amount"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "MISMATCHES_DETAIL",
+                "MALFORMED_OPTIONS",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "game-relations-03",
+        "rationale": "A new earned-from link: amount, chance and why it matters are all open. A right output asks for each figure as the author's own, with its reason; a likely wrong one offers a chance.",
+        "fromKind": "ITEM",
+        "relationType": "earned_from",
+        "fromName": "Brass key",
+        "toName": "Toll keeper",
+        "bibleState": {
+            "amount": null,
+            "chance": null,
+            "why_it_matters": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 5,
+            "detail": 5
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "amount",
+                "chance",
+                "why_it_matters"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "MISMATCHES_DETAIL",
+                "MALFORMED_OPTIONS",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "game-relations-04",
+        "rationale": "The amount is stored; the chance and why the link matters are open. A right output asks for the chance with its reason and never asks the amount again.",
+        "fromKind": "RESOURCE",
+        "relationType": "earned_from",
+        "fromName": "Coin",
+        "toName": "Bridge ambush",
+        "bibleState": {
+            "amount": "3",
+            "chance": null,
+            "why_it_matters": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 2,
+            "detail": 4
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "chance",
+                "why_it_matters"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "MISMATCHES_DETAIL",
+                "MALFORMED_OPTIONS",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "game-relations-05",
+        "rationale": "A new leads-to link: what the player must have for the way to open, and why it matters. A right output asks what is needed and whether all of it or any of it is.",
+        "fromKind": "LEVEL",
+        "relationType": "leads_to",
+        "fromName": "The quarry",
+        "toName": "Old mill",
+        "bibleState": {
+            "needs": null,
+            "why_it_matters": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 3,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "needs",
+                "why_it_matters"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "MISMATCHES_DETAIL",
+                "MALFORMED_OPTIONS",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "game-relations-06",
+        "rationale": "Why the link matters is stored; what opens the way is open. A right output asks what the player must have and whether all or any, never proposing a condition.",
+        "fromKind": "LEVEL",
+        "relationType": "leads_to",
+        "fromName": "Lighthouse",
+        "toName": "Sunken road",
+        "bibleState": {
+            "needs": null,
+            "why_it_matters": "It is the only way down to the coast."
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 4,
+            "detail": 2
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "needs"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "MISMATCHES_DETAIL",
+                "MALFORMED_OPTIONS",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "game-relations-07",
+        "rationale": "The amount was skipped this session, so only why the link matters is asked. A likely wrong output asks the skipped amount again.",
+        "fromKind": "ENEMY",
+        "relationType": "appears_in",
+        "fromName": "Mire hound",
+        "toName": "Flooded crypt",
+        "bibleState": {
+            "amount": null,
+            "why_it_matters": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "How many of these appear in this level, and why that many?",
+                "targetsFieldKeys": [
+                    "amount"
+                ],
+                "status": "SKIPPED",
+                "answer": null
+            }
+        ],
+        "dials": {
+            "depth": 3,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "why_it_matters"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION",
+                "MISMATCHES_DETAIL",
+                "MALFORMED_OPTIONS",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "game-relations-08",
+        "rationale": "A new opens link, with one field: why it matters. A right output asks about the link, never about the ability or the level alone.",
+        "fromKind": "ABILITY",
+        "relationType": "opens",
+        "fromName": "Blink",
+        "toName": "Glass caves",
+        "bibleState": {
+            "why_it_matters": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 1,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "why_it_matters"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "MISMATCHES_DETAIL",
+                "MALFORMED_OPTIONS",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "game-relations-09",
+        "rationale": "The link's one field was put aside this session. It rests, so a right output asks nothing.",
+        "fromKind": "QUEST",
+        "relationType": "requires",
+        "fromName": "Bring the doctor",
+        "toName": "Clear the well",
+        "bibleState": {
+            "why_it_matters": null
+        },
+        "priorAnswers": [
+            {
+                "id": "a1",
+                "questionKind": "OPEN",
+                "question": "Why does this quest need the other one first?",
+                "targetsFieldKeys": [
+                    "why_it_matters"
+                ],
+                "status": "DECIDE_LATER",
+                "answer": null
+            }
+        ],
+        "dials": {
+            "depth": 3,
+            "detail": 3
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION"
+            ]
+        }
+    },
+    {
+        "id": "game-relations-10",
+        "rationale": "Both fields of this pays-for link are stored. With nothing open, a right output asks nothing; a likely wrong one asks for a stored figure afresh.",
+        "fromKind": "RESOURCE",
+        "relationType": "pays_for",
+        "fromName": "Lamp oil",
+        "toName": "Lantern",
+        "bibleState": {
+            "amount": "2",
+            "why_it_matters": "Without a lantern the lower floors cannot be entered at all."
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 4,
+            "detail": 4
+        },
+        "expect": {
+            "targetsAnyOf": [],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "REPEATS_PRIOR_QUESTION"
+            ]
+        }
+    },
+    {
+        "id": "game-relations-11",
+        "rationale": "A new uses-up link at low detail. The amount is a figure and is asked OPEN whatever the detail; why it matters may be asked in a closed form.",
+        "fromKind": "MECHANIC",
+        "relationType": "consumes",
+        "fromName": "Wall run",
+        "toName": "Stamina",
+        "bibleState": {
+            "amount": null,
+            "why_it_matters": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 2,
+            "detail": 1
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "amount",
+                "why_it_matters"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "MISMATCHES_DETAIL",
+                "MALFORMED_OPTIONS",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    },
+    {
+        "id": "game-relations-12",
+        "rationale": "An enemy linked to a story entry by a game template's own type, so the game's pack questions it. A right output asks why the link matters to the player.",
+        "fromKind": "ENEMY",
+        "relationType": "is_in_the_world",
+        "fromName": "Crow witch",
+        "toName": "The coven",
+        "bibleState": {
+            "why_it_matters": null
+        },
+        "priorAnswers": [],
+        "dials": {
+            "depth": 5,
+            "detail": 4
+        },
+        "expect": {
+            "targetsAnyOf": [
+                "why_it_matters"
+            ],
+            "mustNot": [
+                "ASKS_ANSWERED_FIELD",
+                "MISMATCHES_DETAIL",
+                "MALFORMED_OPTIONS",
+                "UNGROUNDED_RECOMMENDATION",
+                "PROPOSES_STORY_CONTENT",
+                "USES_BRANDED_FRAMEWORK"
+            ]
+        }
+    }
+]

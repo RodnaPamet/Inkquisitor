@@ -1,0 +1,169 @@
+{
+  "format": "inkquisitor-pack-evaluation/1",
+  "pack": {
+    "name": "craft-resource",
+    "version": 1,
+    "contentHash": "sha256:9e5ed3d1519c2af256b09032832d0a6ab2d0a90304c95c5163f56e2781920822"
+  },
+  "set": {
+    "hash": "sha256:c91d6c741e17a42eee5feb0bd39626a358edee668ff90acc9da7f2974155263e"
+  },
+  "promptVersion": "question-generation.5.6.0",
+  "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
+  "generator": {
+    "kind": "structural",
+    "id": "structural-generator.2"
+  },
+  "ranAt": "2026-12-31T19:34:28.527Z",
+  "answers": [
+    {
+      "caseId": "resource-01",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-resource-01",
+              "targetsFieldKeys": [
+                "purpose"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the purpose.",
+              "kind": "CHOICE",
+              "text": "Which way does the purpose lean?",
+              "options": [
+                "purpose leans inward",
+                "purpose leans outward",
+                "purpose holds still"
+              ]
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "resource-02",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-resource-02",
+              "targetsFieldKeys": [
+                "purpose"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the purpose.",
+              "kind": "OPEN",
+              "text": "What purpose matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "resource-03",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-resource-03",
+              "targetsFieldKeys": [
+                "purpose"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the purpose.",
+              "kind": "OPEN",
+              "text": "What purpose matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "resource-04",
+      "outputs": []
+    },
+    {
+      "caseId": "resource-05",
+      "outputs": []
+    },
+    {
+      "caseId": "resource-06",
+      "outputs": []
+    },
+    {
+      "caseId": "resource-07",
+      "outputs": []
+    },
+    {
+      "caseId": "resource-08",
+      "outputs": []
+    },
+    {
+      "caseId": "resource-09",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-resource-09",
+              "targetsFieldKeys": [
+                "purpose"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the purpose.",
+              "kind": "OPEN",
+              "text": "What purpose matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "resource-10",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-resource-10",
+              "targetsFieldKeys": [
+                "purpose"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the purpose.",
+              "kind": "OPEN",
+              "text": "What purpose matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "resource-11",
+      "outputs": [
+        {
+          "questions": [
+            {
+              "elementId": "eval-resource-11",
+              "targetsFieldKeys": [
+                "purpose"
+              ],
+              "mode": "FRONTIER",
+              "rationale": "Asks for the purpose.",
+              "kind": "OPEN",
+              "text": "What purpose matters most here, in your own words?"
+            }
+          ],
+          "declined": []
+        }
+      ]
+    },
+    {
+      "caseId": "resource-12",
+      "outputs": []
+    }
+  ]
+}

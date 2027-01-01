@@ -5,7 +5,7 @@
  * and the book's interviews with each one's status and why it stopped.
  */
 import { BOOK_AREA_LABELS } from '../helpers/book-area-labels';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
 
 const push = jest.fn();
@@ -18,6 +18,8 @@ jest.mock('next/navigation', () => ({
 import { BookBoard } from '@/components/bible/BookBoard';
 import { InterviewSetupSheet } from '@/components/interview/InterviewSetupSheet';
 import { InterviewsList } from '@/components/interview/InterviewsList';
+import { useInterviewErrorMessage } from '@/components/interview/messages';
+import en from '../../messages/en.json';
 import type { BookView } from '@/lib/bible/api-client';
 import { kindSummaries } from '@/lib/bible/ui-model';
 import { boardOf, KIND_LABELS, mockFetch, SLUG } from '../helpers/bible-ui';
@@ -87,6 +89,22 @@ describe('the setup sheet', () => {
         expect(screen.getByText(/take it with one click/)).toBeInTheDocument();
         fireEvent.click(recommend);
         expect(screen.getByText('No suggestions: every answer is yours to write.')).toBeInTheDocument();
+    });
+
+    it('12.5: for a game it offers the game’s four interviewers and the Socratic one, in the game’s words, and no panel', async () => {
+        mockFetch(setupRoutes(SLUG, BOOK.id, { medium: 'GAME' }));
+        open();
+        await screen.findByTestId('depth-preview');
+        for (const name of ['Socratic', 'Player', 'Systems Designer', 'Producer', 'Playtester']) expect(screen.getByRole('checkbox', { name: new RegExp(`^${name}`) })).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: /Gentle Mentor/ })).toBeNull();
+        expect(screen.getByText('Asks where it breaks: the stuck player, the shortcut, the thing nobody tried.')).toBeInTheDocument();
+        expect(screen.getByTestId('panel-preset')).not.toBeVisible();
+    });
+
+    it('12.5: a voice of the other medium’s, refused by the server, is said in words, never as a generic failure', () => {
+        const { result } = renderHook(() => useInterviewErrorMessage());
+        expect(result.current('PERSONA_NOT_FOR_MEDIUM', 400)).toBe(en.interview.errors.PERSONA_NOT_FOR_MEDIUM);
+        expect(result.current('PERSONA_NOT_FOR_MEDIUM', 400)).not.toBe(en.interview.errors.generic);
     });
 
     it('opens on the book’s defaults, says where each came from, and previews them as the server reported', async () => {

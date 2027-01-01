@@ -88,7 +88,11 @@ describe('the pack mount report (Phase 2.3, D11)', () => {
         const { mountReport } = await import('@/instrumentation-node');
         const { packMounts } = await import('@/lib/interview/pack-mount');
         const { getPacks } = await import('@/lib/interview/packs');
-        expect(mountReport(await packMounts(getPacks(), 'model'))).toBeNull();
+        // 12.5a: as the server reports them, a game's are left out while games are dark (`judgedPackNames`); with them,
+        // their sixteen structural records are named.
+        const { judgedPackNames } = await import('@/lib/interview/pack-mount');
+        expect(mountReport(await packMounts(getPacks(), 'model', judgedPackNames(getPacks())))).toBeNull();
+        expect(mountReport(await packMounts(getPacks(), 'model', judgedPackNames(getPacks(), true)))).toMatch(/^16 of 43 interview packs cannot mount \(STRUCTURAL_RECORD_REFUSED ×16\)/);
     });
 
     it('structural records, as production judges them: every one refused, so production says so at every start', async () => {
@@ -97,7 +101,7 @@ describe('the pack mount report (Phase 2.3, D11)', () => {
         const { structuralPacks } = await import('../../helpers/structural-packs');
         const copy = await structuralPacks();
         try {
-            expect(mountReport(await packMounts(copy.registry, 'model'))).toMatch(/^27 of 27 interview packs cannot mount \(STRUCTURAL_RECORD_REFUSED ×27\)/);
+            expect(mountReport(await packMounts(copy.registry, 'model'))).toMatch(/^43 of 43 interview packs cannot mount \(STRUCTURAL_RECORD_REFUSED ×43\)/);
         } finally {
             copy.remove();
         }
