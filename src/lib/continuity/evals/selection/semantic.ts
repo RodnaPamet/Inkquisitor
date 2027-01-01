@@ -23,8 +23,8 @@
  * the one asked for, a case with no row, or a row missing any older fact's score. Never a partial ranking: a fact with
  * no vector would sort last, and look irrelevant for having been missed.
  *
- * I2.3's rule was applied on 2026-12-24 (docs/reasoning/ROADMAP.md): NOT PROMOTED. One more test is prepared, by a rule fixed
- * before it (`third-rule.ts`), on a third holdout whose similarities are not made yet.
+ * I2.3's rule was applied on 2026-12-24 (docs/reasoning/ROADMAP.md): NOT PROMOTED. One more test was made, by a rule fixed
+ * before it (`third-rule.ts`), on a third holdout and with a model (Evals run 53071662312, 2027-01-01): the rule is met.
  */
 import { createHash } from 'node:crypto';
 import { MAX_EMBED_BATCH } from '@/lib/ai/embeddings/types';
