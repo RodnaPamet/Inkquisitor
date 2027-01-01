@@ -14,7 +14,7 @@ import { signUp } from './helpers';
 
 const GAME_CRAFT = ['core_loop', 'system', 'mechanic', 'resource', 'ability', 'item', 'enemy', 'level', 'encounter', 'quest', 'asset'].map((k) => `craft-${k}`);
 
-test('a production server mounts every book pack on its real-model record, and refuses a game’s structural ones; with the kill switch on an interview starts paused', async ({ page }) => {
+test('a production server mounts every pack, a book’s and a game’s, on its real-model record; with the kill switch on an interview starts paused', async ({ page }) => {
     const slug = await signUp(page);
     const api = page.request;
     const base = `/api/w/${slug}/books`;
@@ -37,14 +37,14 @@ test('a production server mounts every book pack on its real-model record, and r
     expect(packs.status()).toBe(200);
     const body = await packs.json();
     // Six personas, the book-level panel's three (Phase 4.3), sixteen craft packs, the relations pack (Phase 3.3) and the
-    // scene pack beside it (Phase 5.3, "Grill me on this scene"): a book's 27, every one mounted. A game's sixteen (12.5a:
-    // four voices, eleven craft packs and its relations pack) are listed too, refused until a model's record lands.
-    expect(body).toMatchObject({ recordMode: 'model', mountable: 27, total: 43 });
+    // scene pack beside it (Phase 5.3, "Grill me on this scene"): a book's 27. A game's sixteen (12.5a: four voices, eleven
+    // craft packs and its relations pack) are listed too, and mount on their real-model records since 2027-01-01.
+    expect(body).toMatchObject({ recordMode: 'model', mountable: 43, total: 43 });
     type Listed = { name: string; refusal: { reason: string } | null };
     const all: Listed[] = [...body.personas, ...body.craft, ...body.relations];
     const game = (p: Listed) => p.name.startsWith('persona-game-') || p.name === 'game-relations' || GAME_CRAFT.includes(p.name);
-    expect(all.filter((p) => !game(p)).every((p) => p.refusal === null)).toBe(true);
-    expect(all.filter(game).map((p) => p.refusal?.reason)).toEqual(Array(16).fill('STRUCTURAL_RECORD_REFUSED'));
+    expect(all.filter(game)).toHaveLength(16);
+    expect(all.every((p) => p.refusal === null)).toBe(true);
     expect(body.personas).toHaveLength(13);
     expect(body.relations).toHaveLength(3);
 });
