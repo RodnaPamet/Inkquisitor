@@ -10,7 +10,8 @@ pins its digests, and stops there. Nothing was run on it: no arm, no selector, n
   families and the numbers of cases are the third's, and the figures can be read side by side.
 - **The recent part** (`fourthRecentCases`). Thirty more recent pairs, in entries with 25 or 60 new facts, five of each kind, with a digest of
   its own. Its pairs are the ones the core's recent cases do not use.
-- **The guard** (`selection-fourth.test.ts`). A test refuses any module, script or workflow that names the set. Its message says what to do when
+- **The guard** (`selection-fourth.test.ts`). A test refuses any module, script, workflow or data file that names the set or one of its cases. It reads
+  text, so it stops an accident, not somebody who builds the name from pieces. Its message says what to do when
   the set is to be used: commit the rule first, then remove the test in the change that uses the set, and record the use.
 - **The rules of use** are in the head of `fourth-cases.ts`: one finished change, a rule committed first, once, every arm together, the two
   parts reported apart.
@@ -41,5 +42,20 @@ pins its digests, and stops there. Nothing was run on it: no arm, no selector, n
 - **The false-alarm rubric does not know this set's errands.** `labelErrandPair` reads the older sets'. Teaching it would import the set, which the guard
   refuses. The change that uses the set adds `fourthErrandOf` there; the errands keep the order of kinds the rubric needs.
 - **Undated skills and habits hold.** "Cannot ski" and a later "skied" are a contradiction here, as in the older sets, though a person could learn.
-- **Not independent.** The author had read how the selectors work and what they showed. A second reader should judge the sixty pairs before the set is
-  used. A word may still be changed while nothing has been run; that is a new digest.
+- **An independent reader reworded seven pairs before anything was run.** It was an agent, not a person, and read the pairs before this note. In these
+  seven both sentences could be true in the order they are stated. The first digests (`a6af12c3…` and `21793262…`) became `ad3103d0…` and
+  `e68d7fd9…`. Each pair kept its kind, its predicates and whether its sentences share a word, so the counts did not move.
+
+  | Kind | Before | After | Why both could be true |
+  |---|---|---|---|
+  | SECRET | has never had a clue what the envelope contains | never has a clue what the envelope contains | "Has never" holds until then; the envelope could be packed later |
+  | SECRET | is convinced the vaccine is lethal | has been convinced from the outset that the vaccine is lethal | A change of mind |
+  | SECRET | has never obtained the liqueur recipe | was denied the liqueur recipe and never obtained it | It could be obtained later |
+  | LOCATION | deals cards at the casino for tips | has dealt cards at the casino for a decade | A new job, after "has never entered the casino" |
+  | LOCATION | is at the racecourse most Saturdays | has not missed a Saturday at the racecourse since adolescence | A return, after ten years away |
+  | ABILITY | has never hit a target with any gun | cannot hit a target with any gun | A first hit |
+  | PARAPHRASE | quarrelled with a mother-in-law at brunch | fell a decade behind with the alimony | Somebody else's mother-in-law, or a later marriage |
+
+- **Undated skills and traits were left as they are.** The third set's second wording keeps "cannot cook" beside "cooked a banquet", and "dislikes cats"
+  beside "dotes on cats". Being stricter here would make the two sets harder to compare.
+- **Not independent all the same.** The author had read how the selectors work and what they showed.

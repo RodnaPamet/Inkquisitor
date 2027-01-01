@@ -627,9 +627,9 @@ nightly check sends. Nobody has proposed one, so no rule is written for it.
 
 The set is `fourth-cases.ts`, in two parts, each with a digest of its own. They are reported apart, never as one figure.
 
-- **The core** (`a6af12c3…`): 120 cases in the third holdout's shape, with sixty new pairs, ten of each kind. So its figures can be read
+- **The core** (`ad3103d0…`): 120 cases in the third holdout's shape, with sixty new pairs, ten of each kind. So its figures can be read
   beside the earlier sets'. It shares no name, no sentence and no content word with them, but for 17 plain words such as "never".
-- **The recent part** (`21793262…`): 30 more recent pairs, all in entries with 25 or 60 new facts. That is where the live selector loses most: 7 of
+- **The recent part** (`e68d7fd9…`): 30 more recent pairs, all in entries with 25 or 60 new facts. That is where the live selector loses most: 7 of
   14 on the fresh holdout and 6 of 15 on the third. The core has 15 of them too, which is too few: with about seven to win back, a change that won
   back five and lost one could not be told from chance. Together there are 45, and about twenty to win back.
 
@@ -652,8 +652,9 @@ older pairs it lost. Half of the 60 older pairs are in entries with 25 or 60 new
 4. The commit that uses it removes the test that refuses every import of it, and writes the date, the arms and the result here, whatever they are.
 
 **What is known against it.** It is not independent: its author knew the selectors and their results, and added the recent part because of
-them. One more reading of the sixty pairs, by somebody else, is worth having before the set is used; a changed word is a new digest, and is
-allowed only while nothing has been run. A skill or a habit with no date is taken to hold, as in the older sets.
+them. An independent agent, not a person, then read the sixty pairs: in seven both sentences could be true, and they were reworded before
+anything was run, which changed both digests. From here a changed word makes another set. A skill or a habit with no date is taken to hold,
+as in the older sets.
 
 ### Later (unchanged in intent, corrected in detail)
 

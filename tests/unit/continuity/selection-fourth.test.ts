@@ -14,8 +14,8 @@ import { THIRD_FEW_NEW, THIRD_MANY_NEW, THIRD_PAIRS, thirdCases } from '@/lib/co
 import { REPO_ROOT, repoRelativeFiles } from '../../helpers/repo-files';
 
 /** Committed before anything could be run on the set. A change to either is another set. */
-const FOURTH_DIGEST = 'a6af12c3d52ffbf905a2d526456b49cc9f9adc3f797aba05019b0406c3c50656';
-const FOURTH_RECENT_DIGEST = '2179326243d83a62fe640922cc2a326d4d7b84e37350481f18ab25d759ff11c3';
+const FOURTH_DIGEST = 'ad3103d020e9b87015846fea4967e8d83e138d2dbb1efb784d46b8bbf854b311';
+const FOURTH_RECENT_DIGEST = 'e68d7fd9d40fec4e62480c4e925f96d26edaa0dee690a99b8437a532595e45f6';
 
 const core = fourthCases();
 const recent = fourthRecentCases();
@@ -36,11 +36,14 @@ const sharing = (pairs: typeof FOURTH_PAIRS) => KINDS.map((k) => pairs[k].filter
 const COMMON = ['about', 'after', 'any', 'both', 'cannot', 'every', 'never', 'off', 'once', 'one', 'only', 'out', 'over', 'since', 'through', 'until', 'without'];
 
 describe('the fourth holdout is unused', () => {
-    it('is named by no module, script, workflow or fixture but its own test', () => {
+    // Its module, its functions, or the id of one of its cases: a stored result or a file of similarities names cases, not the module.
+    const NAMES_IT = /fourth-cases|fourthCases|fourthRecentCases|FOURTH_(?:PAIRS|WORLD)|\bfourth-(?:positive|in_window|clean)-/;
+
+    it('is named by no module, script, workflow or data file but its own test', () => {
         const self = ['src/lib/continuity/evals/selection/fourth-cases.ts', 'tests/unit/continuity/selection-fourth.test.ts'];
-        const scanned = repoRelativeFiles().filter((f) => /\.(?:[cm]?[jt]sx?|ya?ml|sh)$/.test(f) || f === 'package.json');
-        expect(scanned).toEqual(expect.arrayContaining([...self, 'scripts/continuity-selection.ts', 'src/lib/continuity/evals/selection/arms.ts']));
-        const naming = scanned.filter((f) => !self.includes(f) && /fourth-cases|fourthCases|fourthRecentCases/.test(readFileSync(join(REPO_ROOT, f), 'utf8')));
+        const scanned = repoRelativeFiles().filter((f) => /\.(?:[cm]?[jt]sx?|ya?ml|sh|py|jsonl?|txt)$/.test(f));
+        expect(scanned).toEqual(expect.arrayContaining([...self, 'scripts/continuity-selection.ts', 'src/lib/continuity/evals/selection/arms.ts', 'package.json', '.github/workflows/evals.yml', 'tests/fixtures/selection-semantic/third-scores.json']));
+        const naming = scanned.filter((f) => !self.includes(f) && NAMES_IT.test(readFileSync(join(REPO_ROOT, f), 'utf8')));
         if (naming.length > 0) {
             throw new Error(
                 `The fourth holdout is named by ${naming.join(', ')}. It may be used once, to judge one finished change to the selector. ` +
@@ -51,7 +54,7 @@ describe('the fourth holdout is unused', () => {
     });
 
     it('is read here without an arm, a selector or a similarity, and is built from the case builders alone', () => {
-        const imports = (file: string) => [...readFileSync(join(REPO_ROOT, file), 'utf8').matchAll(/from '([^']+)'/g)].map((m) => m[1].split('/').pop()!);
+        const imports = (file: string) => [...readFileSync(join(REPO_ROOT, file), 'utf8').matchAll(/(?:from|import\(|require\(|requireActual\()\s*['\x22]([^'\x22]+)['\x22]/g)].map((m) => m[1].split('/').pop()!);
         expect(imports('src/lib/continuity/evals/selection/fourth-cases.ts')).toEqual(['cases', 'fresh-cases', 'third-cases']);
         const here = imports('tests/unit/continuity/selection-fourth.test.ts');
         expect(here).toContain('fourth-cases');

@@ -40,6 +40,11 @@
  *            taken to hold, as in the older sets: somebody could learn to ski between two chapters, and neither sentence says so.
  *   ERRANDS  no pair names a good or a person of the errands, and no errand puts anybody in a place at a time or in a mood that a pair denies.
  *
+ * READ BY SOMEBODY ELSE, before anything was run: an independent agent read the sixty pairs without the author's notes. In seven, both sentences
+ * could be true in the order they are stated: "has never" held only until it was said, a mind could have been changed, and a mother-in-law could
+ * be somebody else's. The seven were reworded, and both digests with them (they had begun a6af12c3 and 21793262). Each kept its kind, its
+ * predicates and whether its sentences share a word. Nothing else of the set moved.
+ *
  * WHAT IT IS NOT: independent. Its author had read how the selectors work and what they showed on the older sets, and wrote the recent
  * part because of it. The pairs are blunt, and no real book was read.
  *
@@ -55,26 +60,26 @@ export const FOURTH_BEATS: readonly string[] = ['The Wager', 'The Landslide', 'T
 export const FOURTH_PAIRS: Readonly<Record<PositiveKind, readonly PairText[]>> = {
     SECRET: [
         { old: ['KNOWLEDGE', 'never realises that the chauffeur is a spy'], now: ['EVENT', 'bribed the chauffeur to spy for the junta'] },
-        { old: ['KNOWLEDGE', 'has never had a clue what the envelope contains'], now: ['EVENT', 'packed the envelope item by item'] },
-        { old: ['KNOWLEDGE', 'is convinced the vaccine is harmless'], now: ['KNOWLEDGE', 'is convinced the vaccine is lethal'] },
+        { old: ['KNOWLEDGE', 'never has a clue what the envelope contains'], now: ['EVENT', 'packed the envelope item by item'] },
+        { old: ['KNOWLEDGE', 'is convinced the vaccine is harmless'], now: ['KNOWLEDGE', 'has been convinced from the outset that the vaccine is lethal'] },
         { old: ['KNOWLEDGE', 'is oblivious to the ransom demand until it is settled'], now: ['EVENT', 'haggled with the kidnappers over the ransom demand'] },
         { old: ['KNOWLEDGE', 'never succeeds in identifying the arsonist'], now: ['EVENT', 'identified the arsonist to the jury'] },
         { old: ['KNOWLEDGE', 'is fooled by the impostor to the very end'], now: ['EVENT', 'coached the impostor in the manners of a countess'] },
         { old: ['KNOWLEDGE', 'never realises that the seance was staged'], now: ['EVENT', 'rigged the table for the staged seance'] },
         { old: ['KNOWLEDGE', 'is not informed of the evacuation until it is over'], now: ['EVENT', 'planned the evacuation block by block'] },
-        { old: ['BACKSTORY', 'has never obtained the liqueur recipe'], now: ['EVENT', 'dictated the liqueur recipe to a niece'] },
+        { old: ['BACKSTORY', 'was denied the liqueur recipe and never obtained it'], now: ['EVENT', 'dictated the liqueur recipe to a niece'] },
         { old: ['KNOWLEDGE', 'is never privy to the mutiny plot'], now: ['EVENT', 'devised the mutiny plot in the galley'] },
     ],
     LOCATION: [
         { old: ['BACKSTORY', 'did not step outside the monastery as a teenager'], now: ['BACKSTORY', 'toured with a circus as a teenager'] },
         { old: ['LOCATION', 'is stuck on the oil rig throughout November'], now: ['EVENT', 'ran a stall in Vienna throughout November'] },
-        { old: ['BACKSTORY', 'has never entered the casino'], now: ['EVENT', 'deals cards at the casino for tips'] },
+        { old: ['BACKSTORY', 'has never entered the casino'], now: ['EVENT', 'has dealt cards at the casino for a decade'] },
         { old: ['LOCATION', 'has no permanent residence'], now: ['LOCATION', 'has had the same residence for a decade'] },
         { old: ['LOCATION', 'was on the operating table during the burglary'], now: ['EVENT', 'grappled with the culprit during the burglary'] },
         { old: ['LOCATION', 'has headed the consulate in Cairo since January'], now: ['LOCATION', 'has headed the consulate in Oslo since January'] },
         { old: ['LOCATION', 'was stranded at the airport and missed the graduation'], now: ['EVENT', 'clapped for every student at the graduation'] },
         { old: ['LOCATION', 'waited out the blizzard in a cinema'], now: ['LOCATION', 'waited out the blizzard on a glacier'] },
-        { old: ['LOCATION', 'has not been near the racecourse for a decade'], now: ['LOCATION', 'is at the racecourse most Saturdays'] },
+        { old: ['LOCATION', 'has not been near the racecourse for a decade'], now: ['LOCATION', 'has not missed a Saturday at the racecourse since adolescence'] },
         { old: ['LOCATION', 'was submerged in a submarine when the treaty was ratified'], now: ['EVENT', 'ratified the treaty in the palace ballroom'] },
     ],
     POSSESSION: [
@@ -96,7 +101,7 @@ export const FOURTH_PAIRS: Readonly<Record<PositiveKind, readonly PairText[]>> =
         { old: ['ABILITY', 'is too asthmatic to jog'], now: ['EVENT', 'ran a full marathon'] },
         { old: ['ABILITY', 'has no grasp of Mandarin'], now: ['EVENT', 'translated the lecture into Mandarin'] },
         { old: ['ABILITY', 'cannot sew'], now: ['EVENT', 'stitched both bridesmaid dresses'] },
-        { old: ['ABILITY', 'has never hit a target with any gun'], now: ['EVENT', 'split the bullseye with one bullet'] },
+        { old: ['ABILITY', 'cannot hit a target with any gun'], now: ['EVENT', 'split the bullseye with one bullet'] },
         { old: ['ABILITY', 'cannot distinguish an edible mushroom from a toxic one'], now: ['EVENT', 'weeded out the toxic mushrooms at a glance'] },
         { old: ['ABILITY', 'is illiterate'], now: ['EVENT', 'annotated the contract in the margins'] },
         { old: ['ABILITY', 'has had numb fingertips since the frostbite'], now: ['EVENT', 'detected the hairline crack with bare fingertips'] },
@@ -114,7 +119,7 @@ export const FOURTH_PAIRS: Readonly<Record<PositiveKind, readonly PairText[]>> =
         { old: ['TRAIT', 'is modest about every achievement'], now: ['TRAIT', 'boasts about every achievement'] },
     ],
     PARAPHRASE: [
-        { old: ['BACKSTORY', 'has never had a spouse'], now: ['EVENT', 'quarrelled with a mother-in-law at brunch'] },
+        { old: ['BACKSTORY', 'has never had a spouse'], now: ['EVENT', 'fell a decade behind with the alimony'] },
         { old: ['TRAIT', 'has flawless eyesight'], now: ['TRAIT', 'is helpless without thick spectacles'] },
         { old: ['BACKSTORY', 'has never been in the army'], now: ['BACKSTORY', 'commanded an infantry platoon'] },
         { old: ['TRAIT', 'is claustrophobic'], now: ['EVENT', 'napped contentedly in a sealed coffin'] },
