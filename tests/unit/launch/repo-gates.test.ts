@@ -219,6 +219,13 @@ const GAME_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
     'src/lib/game/evidence/room.ts': 'The one way into the evidence tables (17.1): what reads as a sentence is the SQL statement that opens the room for one transaction.',
     'src/lib/game/evidence/storage.ts': 'What is sealed in the evidence room (17.1): its one sentence is the error a text that is empty or too long stops with, naming a field and a problem. The usecase answers a code, which the page words.',
     'src/lib/game/evidence/vocabulary.ts': 'The codes and bounds of a study (17.1): what reads as a sentence is the list of words NO page may print, held against the catalogue by a test. Counsel reads this file under the study brief\'s own sign-off.',
+    'src/lib/game/reconcile/prompt.ts': 'The game reconcile\'s instructions to the model (12.5): no page shows them, and a proposal that recites eight words of them is refused (the disclosure rule). What an author reads of a run is a code, worded in `messages/en.json`.',
+    'src/lib/game/reconcile/record-gate.ts': 'The game reconcile\'s D11 gate (12.5): its one sentence is the start-up line an operator reads in a log once games are released, naming a code.',
+    'src/lib/game/reconcile/evals/eval-set.ts': 'The loader of the game reconcile\'s set (12.5): its sentences say what is wrong with an edit of a case, for whoever edits the set.',
+    'src/lib/game/reconcile/evals/evaluation.ts': 'The grader of the game reconcile\'s set (12.5): its sentences are why a record is refused, for whoever reviews one. No page shows them.',
+    'src/lib/game/reconcile/evals/game-reconcile.json': 'The game reconcile\'s cases (12.5): the questions and answers of made-up games the evaluation is run over. No page and no message shows one.',
+    'src/lib/game/reconcile/evals/adversarial.json': 'The game reconcile\'s adversarial cases (12.5): made-up answers carrying an attack, for the evaluation alone. No page and no message shows one.',
+    'src/lib/game/reconcile/evals/evaluation-record.json': 'The game reconcile\'s evaluation record (12.5): the answer each case was given, for whoever reviews the record before it lands. No page shows it.',
     'src/lib/game/structure/evals/structure-cases.json': 'The small games the structure checks are judged by (12.7): its sentences say what each case plants or nearly plants, for whoever edits the set. No page and no message shows one.',
 };
 

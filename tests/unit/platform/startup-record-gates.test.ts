@@ -15,6 +15,7 @@ jest.mock('@/lib/observability/shutdown', () => ({ installShutdownHandlers: jest
 import { repoRelativeFiles } from '../../helpers/repo-files';
 import { registerNode } from '@/instrumentation-node';
 import { GATE_REPORTS, recordGateReports } from '@/lib/evals/record-gate-reports';
+import { gameReconcileGate, gameReconcileGateReport } from '@/lib/game/reconcile/record-gate';
 
 const env = process.env as Record<string, string | undefined>;
 const saved = { NODE_ENV: env.NODE_ENV, NEXT_PHASE: env.NEXT_PHASE };
@@ -51,6 +52,13 @@ it('production: every committed record is a real model\u2019s, so no gate is lef
     for (const phrase of ['reconcile step', 'deep continuity check', 'stress test', 'gap hunt', 'tie-break', 'rounds summary']) {
         expect(lines.filter((l) => l.startsWith('[startup] WARN: ') && l.includes(phrase))).toEqual([]);
     }
+});
+
+it('the game reconcile\u2019s record is owed (12.5b): its gate refuses it in production, and its line is written only once games are released', async () => {
+    expect(await gameReconcileGate('model')).toMatchObject({ mounted: false, reason: 'STRUCTURAL_RECORD_REFUSED' });
+    expect(await gameReconcileGateReport('model')).toBeNull();
+    expect(await gameReconcileGateReport('model', true)).toMatch(/^the game's reconcile has no evaluation record this deployment accepts \(STRUCTURAL_RECORD_REFUSED\)/);
+    expect(await gameReconcileGateReport('structural', true)).toBeNull();
 });
 
 it('development accepts the structural records: no gate line', async () => {

@@ -49,14 +49,10 @@ import {
 import { modelForTier } from '@/lib/ai/tiers';
 import { logger } from '@/lib/observability/logger';
 import type { z } from 'zod';
-import { RECONCILE_PROMPT } from './prompt';
 import type { ReconcileCallFailure, ReconcileCallResult, Reconciler } from './reconciler';
-import type { ReconcileOutputSchema } from './schema';
 
-type Schema = typeof ReconcileOutputSchema;
-
-/** One structured call with the workspace bound: the deployment's, or a test's over the fake Messages API. */
-export type ReconcileCaller = (input: Omit<StructuredCallInput<Schema>, 'requestedById'>) => Promise<StructuredCallResult<z.infer<Schema>>>;
+/** One structured call with the workspace bound: the deployment's, or a test's over the fake Messages API (the book's schema, or the game's). */
+export type ReconcileCaller = (input: Omit<StructuredCallInput<z.ZodType>, 'requestedById'>) => Promise<StructuredCallResult<unknown>>;
 
 function failed(outcome: ReconcileCallFailure, err: AiCallError): ReconcileCallResult {
     return {
@@ -101,7 +97,7 @@ export function reconcilerOver(call: ReconcileCaller, unavailableReason: () => s
                     costMicroUsd: result.costMicroUsd,
                     reviewRequired: result.reviewRequired,
                     guardRuleIds: result.guardRuleIds,
-                    model: modelForTier(RECONCILE_PROMPT.tier),
+                    model: modelForTier(request.template.tier),
                 };
             } catch (err) {
                 return reconcileOutcomeOf(err);

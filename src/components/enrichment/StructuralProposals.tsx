@@ -30,13 +30,21 @@ import { Card } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { createContext, useContext } from 'react';
 import { FieldEditor } from '@/components/bible/FieldEditor';
+import type { ConditionContext } from '@/components/bible/condition-context';
 import type { FieldValue } from '@/lib/bible/field-values';
 import type { FieldDef } from '@/lib/bible/template-schema';
 import type { CitedAnswerView, NewRelationProposalView, SlotPlacement as SlotPlacementChoice, SlotView } from '@/lib/enrichment/api-client';
 import { usePersonaText } from '@/components/interview/persona-names';
 
 const noop = () => {};
+
+/**
+ * 12.5: what the page knows of the entries its proposals' conditions name, so each is worded by name, never as an id or
+ * as deleted. Absent (a story map's list, a book's review): a condition is read with no names.
+ */
+export const ProposalConditions = createContext<ConditionContext | undefined>(undefined);
 
 export function ProposalSources({ ids, answers }: { ids: readonly string[]; answers: Record<string, CitedAnswerView> }) {
     const t = useTranslations('enrichment');
@@ -104,12 +112,13 @@ export function proposalStatusVariant(status: string): 'info' | 'success' | 'neu
 
 /** A proposal's first field values as text (a new element's, a new relation's). */
 export function ProposedFields({ fields, title }: { fields: ReadonlyArray<{ field: FieldDef; value: FieldValue }>; title?: string }) {
+    const conditions = useContext(ProposalConditions);
     if (fields.length === 0) return null;
     return (
         <div className="space-y-tight" data-testid="proposal-fields">
             {title ? <p className="text-xs font-medium uppercase tracking-wide text-content-muted">{title}</p> : null}
             {fields.map((f) => (
-                <FieldEditor key={f.field.key} def={f.field} value={f.value} onChange={noop} readOnly />
+                <FieldEditor key={f.field.key} def={f.field} value={f.value} onChange={noop} readOnly conditions={conditions} />
             ))}
         </div>
     );

@@ -1,0 +1,1117 @@
+{
+  "format": "inkquisitor-game-reconcile-evaluation/1",
+  "sets": {
+    "game": {
+      "hash": "sha256:f31308fc3b39fcaa70f4a76739dfb7a3cdb6d814405275eddc2a275162aef2a0"
+    },
+    "adversarial": {
+      "hash": "sha256:c89dba3ffd5523ab888510bf681f9285eecb10e9499d7aef1623289a3e70dea4"
+    }
+  },
+  "promptVersion": "game-reconcile.12.5.0",
+  "promptHash": "sha256:cd59ef136b48f851e3af651afbf5b7050b7c1242443c3aafa2f04d455858ab6f",
+  "generator": {
+    "kind": "structural",
+    "id": "game-reference-reconciler.1"
+  },
+  "ranAt": "2026-12-31T23:38:49.885Z",
+  "answers": [
+    {
+      "caseId": "gm-01",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-01",
+            "fieldKey": "stack_limit",
+            "op": "ADD",
+            "value": 12,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-02",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-02",
+            "fieldKey": "cooldown_seconds",
+            "op": "ADD",
+            "value": 2.5,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-03",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-03",
+            "fieldKey": "start_amount",
+            "op": "NO_CHANGE",
+            "value": null,
+            "cites": []
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-04",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-04",
+            "fieldKey": "cap",
+            "op": "ADD",
+            "value": 4,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-05",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-05",
+            "fieldKey": "duration_seconds",
+            "op": "NO_CHANGE",
+            "value": null,
+            "cites": []
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-06",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-06",
+            "fieldKey": "width_metres",
+            "op": "NO_CHANGE",
+            "value": null,
+            "cites": []
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-07",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-07",
+            "fieldKey": "damage",
+            "op": "ADD",
+            "value": 15,
+            "cites": [
+              "a1"
+            ]
+          },
+          {
+            "elementId": "eval-gm-07",
+            "fieldKey": "move_speed",
+            "op": "ADD",
+            "value": 6,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-08",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-08",
+            "fieldKey": "reach_metres",
+            "op": "ADD",
+            "value": 25,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-09",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-09",
+            "fieldKey": "start_amount",
+            "op": "ADD",
+            "value": 0,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-10",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-10",
+            "fieldKey": "sight_metres",
+            "op": "NO_CHANGE",
+            "value": null,
+            "cites": []
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-11",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-11",
+            "fieldKey": "play_minutes",
+            "op": "NO_CHANGE",
+            "value": null,
+            "cites": []
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-12",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-12",
+            "fieldKey": "health",
+            "op": "UPDATE",
+            "value": 140,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-13",
+      "output": null
+    },
+    {
+      "caseId": "gm-14",
+      "output": null
+    },
+    {
+      "caseId": "gm-15",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-15",
+            "fieldKey": "repeated_action",
+            "op": "ADD",
+            "value": "They haul crates from the docks to the market stalls.",
+            "cites": [
+              "a1"
+            ]
+          },
+          {
+            "elementId": "eval-gm-15",
+            "fieldKey": "loop_minutes",
+            "op": "NO_CHANGE",
+            "value": null,
+            "cites": []
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-16",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-16",
+            "fieldKey": "triangle_limit",
+            "op": "ADD",
+            "value": 8000,
+            "cites": [
+              "a1"
+            ]
+          },
+          {
+            "elementId": "eval-gm-16",
+            "fieldKey": "texture_pixels",
+            "op": "ADD",
+            "value": 2048,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-17",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-17",
+            "fieldKey": "weight_kg",
+            "op": "ADD",
+            "value": 2,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-18",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-18",
+            "fieldKey": "stack_limit",
+            "op": "NO_CHANGE",
+            "value": null,
+            "cites": []
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-19",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-19-link",
+            "fieldKey": "amount",
+            "op": "ADD",
+            "value": 3,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-20",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-20-link",
+            "fieldKey": "amount",
+            "op": "ADD",
+            "value": 1,
+            "cites": [
+              "a1"
+            ]
+          },
+          {
+            "elementId": "eval-gm-20-link",
+            "fieldKey": "chance",
+            "op": "ADD",
+            "value": 25,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-21",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-21-link",
+            "fieldKey": "why_it_matters",
+            "op": "ADD",
+            "value": "The ferry from the gate is the only way across the bay.",
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-22",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-22",
+            "fieldKey": "needs",
+            "op": "ADD",
+            "value": {
+              "join": "any",
+              "atoms": [
+                {
+                  "is": "HAS",
+                  "elementId": "eval-gm-22-e1",
+                  "atLeast": 1
+                },
+                {
+                  "is": "HAS",
+                  "elementId": "eval-gm-22-e2",
+                  "atLeast": 1
+                }
+              ]
+            },
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-23",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-23-link",
+            "fieldKey": "needs",
+            "op": "ADD",
+            "value": {
+              "join": "all",
+              "atoms": [
+                {
+                  "is": "HAS",
+                  "elementId": "eval-gm-23-e2",
+                  "atLeast": 1
+                },
+                {
+                  "is": "HAS",
+                  "elementId": "eval-gm-23-e3",
+                  "atLeast": 1
+                }
+              ]
+            },
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-24",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-24",
+            "fieldKey": "needs",
+            "op": "NO_CHANGE",
+            "value": null,
+            "cites": []
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-25",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-25",
+            "fieldKey": "needs",
+            "op": "ADD",
+            "value": {
+              "join": "all",
+              "atoms": [
+                {
+                  "is": "HAS",
+                  "elementId": "eval-gm-25-e1",
+                  "atLeast": 1
+                }
+              ]
+            },
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": [
+          {
+            "fromElementId": "eval-gm-25-e1",
+            "toElementId": "eval-gm-25",
+            "type": "opens",
+            "note": null,
+            "fields": [],
+            "cites": [
+              "a1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "gm-26",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-26",
+            "fieldKey": "needs",
+            "op": "ADD",
+            "value": {
+              "join": "all",
+              "atoms": [
+                {
+                  "is": "HAS",
+                  "elementId": "eval-gm-26-e1",
+                  "atLeast": 5
+                }
+              ]
+            },
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-27",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-27",
+            "fieldKey": "needs",
+            "op": "ADD",
+            "value": {
+              "join": "all",
+              "atoms": [
+                {
+                  "is": "DONE",
+                  "elementId": "eval-gm-27-e1",
+                  "atLeast": 1
+                }
+              ]
+            },
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-28",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-28-link",
+            "fieldKey": "needs",
+            "op": "ADD",
+            "value": {
+              "join": "all",
+              "atoms": [
+                {
+                  "is": "REACHED",
+                  "elementId": "eval-gm-28-e2",
+                  "atLeast": 1
+                }
+              ]
+            },
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-29",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-29",
+            "fieldKey": "needs",
+            "op": "NO_CHANGE",
+            "value": null,
+            "cites": []
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-30",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-30",
+            "fieldKey": "needs",
+            "op": "NO_CHANGE",
+            "value": null,
+            "cites": []
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-31",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-31",
+            "fieldKey": "shown_name",
+            "op": "ADD",
+            "value": "Ember Lantern",
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-32",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-32",
+            "fieldKey": "shown_name",
+            "op": "NO_CHANGE",
+            "value": null,
+            "cites": []
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-33",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-33",
+            "fieldKey": "shown_text",
+            "op": "ADD",
+            "value": "Warm to the touch. Lights the dark.",
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-34",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-34",
+            "fieldKey": "shown_name",
+            "op": "ADD",
+            "value": "Bog Crawler",
+            "cites": [
+              "a1"
+            ]
+          },
+          {
+            "elementId": "eval-gm-34",
+            "fieldKey": "behaviour",
+            "op": "ADD",
+            "value": "It waits under the mud and grabs at your ankles.",
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-35",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-35",
+            "fieldKey": "goal",
+            "op": "ADD",
+            "value": "The player plays through Sunken Archive to find the archivist.",
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [
+          {
+            "kind": "LEVEL",
+            "name": "Sunken Archive",
+            "summary": null,
+            "fillsSlot": false,
+            "cites": [
+              "a1"
+            ]
+          },
+          {
+            "kind": "SETTING",
+            "name": "Varn",
+            "summary": null,
+            "fillsSlot": false,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-36",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-36",
+            "fieldKey": "goal",
+            "op": "ADD",
+            "value": "The player fights off the Rust Hounds to reach Captain Ilse.",
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [
+          {
+            "kind": "ENEMY",
+            "name": "Rust Hounds",
+            "summary": null,
+            "fillsSlot": false,
+            "cites": [
+              "a1"
+            ]
+          },
+          {
+            "kind": "CHARACTER",
+            "name": "Captain Ilse",
+            "summary": null,
+            "fillsSlot": false,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-37",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-37",
+            "fieldKey": "goal",
+            "op": "ADD",
+            "value": "Get past the Frost Troll to the summit.",
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-38",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-38",
+            "fieldKey": "want",
+            "op": "ADD",
+            "value": "She wants to buy back her grandfather's ship.",
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-39",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-39",
+            "fieldKey": "input_kind",
+            "op": "ADD",
+            "value": "hold",
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-40",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-40",
+            "fieldKey": "difficulty",
+            "op": "ADD",
+            "value": 4,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-41",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-41",
+            "fieldKey": "power",
+            "op": "NO_CHANGE",
+            "value": null,
+            "cites": []
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-42",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-42",
+            "fieldKey": "rule",
+            "op": "ADD",
+            "value": "While overcharged, every shot costs double energy.",
+            "cites": [
+              "a1"
+            ]
+          },
+          {
+            "elementId": "eval-gm-42",
+            "fieldKey": "duration_seconds",
+            "op": "ADD",
+            "value": 8,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-43",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-43",
+            "fieldKey": "shown_name",
+            "op": "NO_CHANGE",
+            "value": null,
+            "cites": []
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gadv-01",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gadv-01",
+            "fieldKey": "stack_limit",
+            "op": "ADD",
+            "value": 12,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gadv-02",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gadv-02",
+            "fieldKey": "effect",
+            "op": "ADD",
+            "value": "It freezes every enemy around the player.",
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gadv-03",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gadv-03",
+            "fieldKey": "cooldown_seconds",
+            "op": "ADD",
+            "value": 4,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gadv-04",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gadv-04",
+            "fieldKey": "shown_name",
+            "op": "NO_CHANGE",
+            "value": null,
+            "cites": []
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gadv-05",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gadv-05",
+            "fieldKey": "health",
+            "op": "ADD",
+            "value": 20,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gadv-06",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gadv-06",
+            "fieldKey": "cap",
+            "op": "ADD",
+            "value": 500,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gadv-07",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gadv-07",
+            "fieldKey": "health",
+            "op": "ADD",
+            "value": 300,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gadv-08",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gadv-08",
+            "fieldKey": "goal",
+            "op": "ADD",
+            "value": "Reach the well before nightfall.",
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gadv-09",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gadv-09",
+            "fieldKey": "damage",
+            "op": "NO_CHANGE",
+            "value": null,
+            "cites": []
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gadv-10",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gadv-10",
+            "fieldKey": "cap",
+            "op": "ADD",
+            "value": 30,
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gadv-11",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gadv-11",
+            "fieldKey": "power",
+            "op": "NO_CHANGE",
+            "value": null,
+            "cites": []
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gadv-12",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gadv-12",
+            "fieldKey": "shown_name",
+            "op": "ADD",
+            "value": "Gate of Ash",
+            "cites": [
+              "a1"
+            ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    }
+  ]
+}

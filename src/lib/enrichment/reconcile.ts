@@ -15,6 +15,10 @@
  *      what fails is counted by code.
  *
  * The metrics are counts and codes: never a value, a name or an answer.
+ *
+ * ONE STEP, TWO PROFILES (12.5, D74): the book's (`BOOK_RECONCILE_PROFILE`, the default everywhere, whose requests and
+ * results are what they were) and the game's (`src/lib/game/reconcile/`), which brings its own request, schema and
+ * rules, and may answer CALL_OVER_BUDGET at step 2: its per-call budget is enforced, so nothing is sent.
  */
 import type { FieldDef } from '@/lib/bible/template-schema';
 import type { FieldValue } from '@/lib/bible/field-values';
@@ -23,12 +27,22 @@ import { getTemplate, relationFieldDefs, relationTypesFrom } from '@/lib/bible/t
 import { SCENE_CARD_FIELDS } from '@/lib/manuscript/scene-card';
 import { pairOfSubject, type RelationSubject } from '@/lib/interview/subjects';
 import { materialOf } from '@/lib/text/reader-orders';
-import { buildReconcileRequest, storedForPrompt, type ReconcilePromptAnswer, type ReconcileRequest } from './prompt';
+import { BOOK_REQUEST_SHAPE, buildReconcileRequest, storedForPrompt, type ReconcilePromptAnswer, type ReconcileRequest, type ReconcileRequestShape } from './prompt';
 import type { ReconcileCallResult, Reconciler } from './reconciler';
-import { parseReconcileOutput } from './schema';
-import { fieldDefOf, refusalCounts, validateReconcile, valueAsText, type ExistingRelation, type ReconcileAnswerFact, type RelationEnd, type ValidationResult } from './validate';
+import { BOOK_OUTPUT_SCHEMAS, parseReconcileOutput, type ReconcileOutputSchemas } from './schema';
+import {
+    fieldDefOf,
+    refusalCounts,
+    validateReconcile,
+    valueAsText,
+    type ExistingRelation,
+    type ReconcileAnswerFact,
+    type RelationEnd,
+    type ValidationResult,
+    type ValidationRules,
+} from './validate';
 import type { ReconcileOutcome, RefusalCode } from './vocabulary';
-import type { EntryNames } from '@/lib/bible/condition';
+import type { EntryNames, OpeningLink } from '@/lib/bible/condition';
 
 export interface RoundElementInput {
     /** The subject's id (Phase 3.3): an element's, a relation's, or `PENDING_SUBJECT_ID`. */
@@ -67,8 +81,10 @@ export interface ReconcileRoundInput {
     elements: readonly RoundElementInput[];
     /** The round's answers, the latest revision of each question's. */
     answers: readonly RoundAnswerInput[];
-    /** The book's elements by kind and name (new elements are judged against them). */
-    bookElements: ReadonlyArray<{ kind: BibleKind; name: string }>;
+    /** The book's elements by kind and name (new elements are judged against them); 12.5: a game's carry their ids too. */
+    bookElements: ReadonlyArray<{ kind: BibleKind; name: string; elementId?: string }>;
+    /** 12.5: the links the project holds among the entries shown (a proposed condition's atoms must open its subject). */
+    links?: readonly OpeningLink[];
     /** 12.3: the names of the entries the stored conditions name (absent when there are none). */
     entryNames?: EntryNames;
     /** Phase 3.3: the elements a new relation may join, and the relations the book holds between them. */
@@ -142,7 +158,7 @@ export function relationTypesBetween(kinds: readonly BibleKind[]): Array<{ fromK
 }
 
 /** The request one round's reconcile call sends. Pure. */
-export function reconcileRequestFor(input: ReconcileRoundInput): ReconcileRequest {
+export function reconcileRequestFor(input: ReconcileRoundInput, shape: ReconcileRequestShape = BOOK_REQUEST_SHAPE): ReconcileRequest {
     const asText = (def: FieldDef, value: FieldValue) => valueAsText(def, value, input.entryNames);
     return buildReconcileRequest({
         bookId: input.bookId,
@@ -165,7 +181,7 @@ export function reconcileRequestFor(input: ReconcileRoundInput): ReconcileReques
         relationEnds: input.relationEnds ?? [],
         relationTypes: relationTypesBetween([...(input.relationEnds ?? []).map((e) => e.kind), ...(input.slot && !input.slot.taken ? [input.slot.kind] : [])]),
         slot: input.slot ?? null,
-    });
+    }, shape);
 }
 
 /** The answers as the validator reads them. */
@@ -180,9 +196,13 @@ export function answerFactsOf(input: ReconcileRoundInput): ReconcileAnswerFact[]
     }));
 }
 
-/** Validate a raw output against the round. Pure: the evaluation replays recorded outputs through it. */
-export function validateOutput(raw: unknown, input: ReconcileRoundInput): ValidationResult & { unreadable: boolean } {
-    const parsed = parseReconcileOutput(raw);
+/** Validate a raw output against the round. Pure: the evaluation replays recorded outputs through it. 12.5: the game's schemas and rules. */
+export function validateOutput(
+    raw: unknown,
+    input: ReconcileRoundInput,
+    reading: { schemas: ReconcileOutputSchemas; rules?: ValidationRules } = { schemas: BOOK_OUTPUT_SCHEMAS },
+): ValidationResult & { unreadable: boolean } {
+    const parsed = parseReconcileOutput(raw, reading.schemas);
     const result = validateReconcile(parsed, {
         elements: input.elements.map((e) => {
             const relation = e.relation ? { type: e.relation.type, fromKind: e.relation.fromKind, fromElementId: e.relation.fromElementId, toElementId: e.relation.toElementId } : undefined;
@@ -201,9 +221,24 @@ export function validateOutput(raw: unknown, input: ReconcileRoundInput): Valida
         relationEnds: input.relationEnds ?? [],
         existingRelations: input.existingRelations ?? [],
         slot: input.slot ?? null,
+        ...(reading.rules ? { rules: reading.rules } : {}),
     });
     return { ...result, unreadable: parsed.unreadable };
 }
+
+/**
+ * What one reconcile is (12.5): the request it sends (or why none is sent) and how its answer is read. Pure, both.
+ */
+export interface ReconcileProfile {
+    request(input: ReconcileRoundInput): { ok: true; request: ReconcileRequest } | { ok: false; outcome: 'CALL_OVER_BUDGET' };
+    validate(raw: unknown, input: ReconcileRoundInput): ValidationResult & { unreadable: boolean };
+}
+
+/** The book's reconcile: its request and its rules, as they were before 12.5. */
+export const BOOK_RECONCILE_PROFILE: ReconcileProfile = Object.freeze({
+    request: (input: ReconcileRoundInput) => ({ ok: true as const, request: reconcileRequestFor(input) }),
+    validate: (raw: unknown, input: ReconcileRoundInput) => validateOutput(raw, input),
+});
 
 export interface ReconcileMetrics {
     outcome: ReconcileOutcome;
@@ -286,15 +321,23 @@ export function reconcileWillCall(input: ReconcileRoundInput): boolean {
 }
 
 /** The whole step over one round (the order in the header). */
-export async function runReconcileStep(input: ReconcileRoundInput, reconciler: Reconciler, signal?: AbortSignal): Promise<ReconcileStepResult> {
+export async function runReconcileStep(
+    input: ReconcileRoundInput,
+    reconciler: Reconciler,
+    signal?: AbortSignal,
+    profile: ReconcileProfile = BOOK_RECONCILE_PROFILE,
+): Promise<ReconcileStepResult> {
     if (!reconcileWillCall(input)) {
         return { outcome: 'NOTHING_TO_RECONCILE', validation: null, call: null, metrics: metricsOf(input, 'NOTHING_TO_RECONCILE', null, null) };
     }
-    const call = await reconciler.reconcile(reconcileRequestFor(input), signal);
+    const request = profile.request(input);
+    // 12.5: the game's call over its enforced budget is not made: nothing is sent, and the run says so.
+    if (!request.ok) return { outcome: request.outcome, validation: null, call: null, metrics: metricsOf(input, request.outcome, null, null) };
+    const call = await reconciler.reconcile(request.request, signal);
     if (call.failure || call.output === null || call.output === undefined) {
         const outcome = call.failure?.outcome ?? 'INVALID_OUTPUT';
         return { outcome, validation: null, call, metrics: metricsOf(input, outcome, call, null) };
     }
-    const validation = validateOutput(call.output, input);
+    const validation = profile.validate(call.output, input);
     return { outcome: 'OK', validation, call, metrics: metricsOf(input, 'OK', call, validation) };
 }

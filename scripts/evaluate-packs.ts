@@ -16,6 +16,11 @@
  *       sets (src/lib/enrichment/evals/evaluation-record.json). Re-run after
  *       editing the sets, the reconcile prompt or its output schema.
  *
+ *   npm run packs:evaluate -- --game [--no-packs]
+ *       also the GAME'S reconcile sets (12.5): with its structural (reference) reconciler, its record is written beside
+ *       them (src/lib/game/reconcile/evals/evaluation-record.json). Re-run after editing the sets, the game's prompt or
+ *       its output schema. A model run makes one call a case with an answer.
+ *
  *   npm run packs:evaluate -- --sources [--no-packs]
  *       also source fact extraction's set (Phase 4.0): the reference
  *       extractor's record beside the set (src/lib/sources/evals/
@@ -151,7 +156,17 @@ import {
 import type { QuestionGenerator } from '../src/lib/interview/generator';
 import type { Reconciler } from '../src/lib/enrichment/reconciler';
 import { REFERENCE_RECONCILER_ID, referenceReconciler } from '../src/lib/enrichment/evals/evaluation';
-import { meteredReconciler, reconcilerWithinRunMonth, RECONCILE_RECORD_RELATIVE, REPHRASE_RECORD_RELATIVE, runReconcileEvaluation, runRephraseEvaluation } from '../src/lib/interview/evals/run-evaluations';
+import {
+    GAME_RECONCILE_RECORD_RELATIVE,
+    meteredReconciler,
+    reconcilerWithinRunMonth,
+    RECONCILE_RECORD_RELATIVE,
+    REPHRASE_RECORD_RELATIVE,
+    runGameReconcileEvaluation,
+    runReconcileEvaluation,
+    runRephraseEvaluation,
+} from '../src/lib/interview/evals/run-evaluations';
+import { GAME_REFERENCE_RECONCILER_ID, gameReferenceReconciler } from '../src/lib/game/reconcile/evals/evaluation';
 import { STRUCTURAL_REPHRASER_ID, structuralRephraser } from '../src/lib/interview/evals/rephrase-evaluation';
 import { modelJudge, structuralJudge, type Judge } from '../src/lib/evals/judge';
 import { judgeProseUsefulness, type ProseJudgeCaller, type ProseJudgeItem } from '../src/lib/evals/prose-judge';
@@ -690,6 +705,14 @@ async function main(): Promise<void> {
             const file = args.out ? path.join(path.resolve(args.out), 'reconcile', 'evaluation-record.json') : path.resolve(RECONCILE_RECORD_RELATIVE);
             reconcile = await runReconcileEvaluation(reconciler, rWho, file, undefined, CALLS_MADE);
         }
+        let gameReconcile = null;
+        if (args.game) {
+            // The game's call carries its own template and schema: the book's reconciler sends whatever the request holds.
+            const reconciler = meteredReconciler(model ? reconcilerWithinRunMonth(model.reconciler, new Date()) : gameReferenceReconciler(), spent);
+            const gWho = model ? { kind: 'model' as const, id: model.reconcilerId } : { kind: 'structural' as const, id: GAME_REFERENCE_RECONCILER_ID };
+            const file = args.out ? path.join(path.resolve(args.out), 'game-reconcile', 'evaluation-record.json') : path.resolve(GAME_RECONCILE_RECORD_RELATIVE);
+            gameReconcile = await runGameReconcileEvaluation(reconciler, gWho, file, undefined, CALLS_MADE);
+        }
         let rephrase = null;
         if (args.rephrase) {
             const file = args.out ? path.join(path.resolve(args.out), 'rephrase', 'evaluation-record.json') : path.resolve(REPHRASE_RECORD_RELATIVE);
@@ -763,6 +786,8 @@ async function main(): Promise<void> {
         if (sources) out(`Sources: ${sources.passed ? 'passed' : 'NOT passed'} (${sources.detail}).`);
         if (research) out(`Research: ${research.passed ? 'passed' : 'NOT passed'} (${research.detail}).`);
         if (judgeReport) out(`Judge (${judgeReport.basis}): ${judgeReport.status}; ${judgeReport.failures.length} failing items; ${judgeReport.behaviours.map((b) => `${b.behaviour} ${b.passRate === null ? 'not judged' : `${(b.passRate * 100).toFixed(0)}%`}`).join(', ')}.`);
+        if (gameReconcile) out(`Game reconcile: ${gameReconcile.passed ? 'passed' : 'NOT passed'}; ${gameReconcile.cases - gameReconcile.failedCases.length}/${gameReconcile.cases} cases pass${gameReconcile.refusal ? ` (${gameReconcile.refusal})` : ''}; ${gameReconcile.ungraded} ungraded behaviours.`);
+        for (const reason of gameReconcile?.failureReasons ?? []) out(`  - ${reason}`);
         if (rephrase) out(`Rephrase: ${rephrase.passed ? 'passed' : 'NOT passed'}; ${rephrase.cases - rephrase.failedCases.length}/${rephrase.cases} cases pass${rephrase.refusal ? ` (${rephrase.refusal})` : ''}; ${rephrase.ungraded} ungraded behaviours.`);
         for (const reason of rephrase?.failureReasons ?? []) out(`  - ${reason}`);
         const failedLine = failedCallsLine(failedCalls);
@@ -772,6 +797,7 @@ async function main(): Promise<void> {
             results.length === names.length &&
             (!coverage || coverage.status === 'NOT_ASSESSED' || coverage.passed === coverage.sessions.length) &&
             (!reconcile || reconcile.passed) &&
+            (!gameReconcile || gameReconcile.passed) &&
             (!research || research.passed) &&
             (!sources || sources.passed) &&
             (!bibleFacts || bibleFacts.passed) &&

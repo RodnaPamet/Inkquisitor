@@ -12,6 +12,7 @@ import { RecordGeneratorSchema, recordForAnotherModel, stampedRecord, vouchedFro
 import { CONTINUITY_PROMPT } from '@/lib/continuity/prompt';
 import { DRAFT_READ_PROMPT } from '@/lib/draft-facts/prompt';
 import { RECONCILE_PROMPT } from '@/lib/enrichment/prompt';
+import { GAME_RECONCILE_PROMPT } from '@/lib/game/reconcile/prompt';
 import { BIBLE_FACTS_PROMPT } from '@/lib/facts/prompt';
 import { GAP_RANK_PROMPT } from '@/lib/gap-hunt/prompt';
 import { COMPACTION_PROMPT } from '@/lib/interview/compaction-prompt';
@@ -59,6 +60,7 @@ const RECORD_TIERS: ReadonlyArray<{ readonly pattern: RegExp; readonly tiers: re
     { pattern: /^src\/lib\/materials\/evals\/evaluation-record\.json$/, tiers: Object.values(MATERIAL_PROMPTS).map((p) => p.tier) },
     { pattern: /^src\/lib\/patterns\/abstract\/evals\/evaluation-record\.json$/, tiers: [PATTERN_ABSTRACT_PROMPT.tier] },
     { pattern: /^src\/lib\/patterns\/dissect\/evals\/evaluation-record\.json$/, tiers: [PATTERN_DISSECT_PROMPTS.NARRATIVE.tier] },
+    { pattern: /^src\/lib\/game\/reconcile\/evals\/evaluation-record\.json$/, tiers: [GAME_RECONCILE_PROMPT.tier] },
 ];
 
 const recordFiles = execFileSync('git', ['ls-files', '-z', '--', '*evaluation-record.json'], { cwd: ROOT, encoding: 'utf8' })
@@ -73,18 +75,22 @@ const tiersOf = (file: string) => RECORD_TIERS.find((r) => r.pattern.test(file))
  * mounts none of them. Each one is owed: structural, or a model's record held to the rules below once it lands.
  */
 const OWED_GAME_PACK_RECORD = /^src\/lib\/interview\/packs\/game\/.+\/evaluation-record\.json$/;
+/** 12.5b: the game's reconcile's record is owed the same way, its paid round the owner's to approve (Q21). */
+const OWED_GAME_RECONCILE_RECORD = /^src\/lib\/game\/reconcile\/evals\/evaluation-record\.json$/;
+const owed = (f: string) => OWED_GAME_PACK_RECORD.test(f) || OWED_GAME_RECONCILE_RECORD.test(f);
 
 describe('every committed record names what it vouches for', () => {
     it('the population is real: every record file of every feature', () => {
-        expect(recordFiles.filter((f) => !OWED_GAME_PACK_RECORD.test(f))).toHaveLength(41);
+        expect(recordFiles.filter((f) => !owed(f))).toHaveLength(41);
         expect(recordFiles.filter((f) => OWED_GAME_PACK_RECORD.test(f))).toHaveLength(16);
+        expect(recordFiles.filter((f) => OWED_GAME_RECONCILE_RECORD.test(f))).toHaveLength(1);
         expect(recordFiles.filter((f) => tiersOf(f) === null)).toEqual([]);
     });
 
     it.each(recordFiles)('%s names a provider and the model of every tier its feature uses', (file) => {
         const record = JSON.parse(readFileSync(path.join(ROOT, file), 'utf8')) as { generator: unknown };
         const generator = RecordGeneratorSchema.parse(record.generator);
-        if (OWED_GAME_PACK_RECORD.test(file) && generator.kind === 'structural') {
+        if (owed(file) && generator.kind === 'structural') {
             // Owed: it names no provider and no model, and vouches for none.
             expect([generator.provider, generator.models]).toEqual([undefined, undefined]);
             return;

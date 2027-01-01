@@ -83,6 +83,7 @@ npm run packs:evaluate -- --no-packs --book-level  # the stress test's, the gap 
 npm run packs:evaluate -- --no-packs --question-order  # the interview tie-break's set (4.4): its structural record beside it
 npm run packs:evaluate -- --no-packs --draft-read  # the nightly draft reading's set (5.3): its structural record beside it
 npm run packs:evaluate -- --no-packs --materials   # the nine material prompts' one set, adversarial cases included (6.3): its structural record beside it
+npm run packs:evaluate -- --no-packs --game        # the game's own reconcile's set (12.5): its structural record beside it (the Evals workflow's `game` input makes the model's)
 npm run packs:evaluate -- --no-packs --patterns    # the story pattern sets (8.1): the reading bar, the abstraction set and the gold report; structural records beside them, replacing the committed model records unless -- --out <dir> (a structural replay belongs there; under a model: ALONE, at most first, D88)
 npm run patterns:dissect -- --work <odyssey|commedia> --sources <dir> --budget-usd <n>   # one catalogue work read offline into a candidate file, from the two pinned files (structural by default; the stub; the real model only inside an Evals run, the `catalogue_work` input, and only once the owner has reviewed aliases.json and figures.json, D111)
 node scripts/patterns/build-gold-excerpts.js --from <dir>   # the gold report's excerpts, cut from the two pinned files by 8.2's strip (SHA-256 checked; without --from it fetches them once)
@@ -1454,6 +1455,18 @@ src/app-layer/usecases/interview-personas.ts → assertPersonasInMedium (400 PER
 src/lib/interview/pack-mount.ts → judgedPackNames: a game's packs are judged at start and by the launch once GAME_RELEASED
                                (packMountsAtStart still warms every one); generators/index.ts: the ladder passes over a game's own entries
 src/components/interview/persona-names.ts → usePersonaText: a voice's words from game.personas or interview.personas
+```
+
+Phase 12.5, second pull request (the game's own reconcile, its set and its gate; D74, D75, D11; no paid round) added:
+
+```
+src/lib/enrichment/reconcile.ts → ReconcileProfile (request + reading; BOOK_RECONCILE_PROFILE byte for byte the book's); validate.ts' ValidationRules
+src/lib/enrichment/typed-values.ts → figures (hedged, taken back, unit), joins, a player's words copied whole: read from answers by code
+src/lib/game/reconcile/      → prompt (GAME_RECONCILE_PROMPT, balanced, ENFORCED budget), schema (a flat condition), cost (fitGameReconcile:
+                               halve the names, else CALL_OVER_BUDGET), profile, record-gate (in GATE_REPORTS; its line once GAME_RELEASED),
+                               live (GAME_RECONCILE_LIVE, false until a model record lands); evals/ (43 + 12 cases, grader, STRUCTURAL record)
+src/app-layer/usecases/enrichment-reconcile.ts → reconcilerFor(medium, deps); prisma/migrations/20261231200000_reconcile_call_over_budget
+src/components/enrichment/   → ProposalConditions: a proposal's condition worded by its entries' names (the review's conditionEntries)
 ```
 
 ## Rules every change obeys

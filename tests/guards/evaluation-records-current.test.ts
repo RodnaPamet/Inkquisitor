@@ -56,6 +56,8 @@ import dissectRecord from '@/lib/patterns/dissect/evals/evaluation-record.json';
 import goldAnswers from '@/lib/patterns/dissect/evals/gold-answers.json';
 import { checkPatternAbstractRecord, patternAbstractPromptHash } from '@/lib/patterns/abstract/evals/evaluation';
 import abstractRecord from '@/lib/patterns/abstract/evals/evaluation-record.json';
+import { checkGameReconcileRecord, gameReconcilePromptHash } from '@/lib/game/reconcile/evals/evaluation';
+import gameReconcileRecord from '@/lib/game/reconcile/evals/evaluation-record.json';
 
 /** Every exported product prompt, and how its evaluation is re-run. */
 const EVALUATED_PROMPTS: Readonly<Record<string, string>> = {
@@ -84,6 +86,7 @@ const EVALUATED_PROMPTS: Readonly<Record<string, string>> = {
     MATERIAL_AUTHOR_BIO_PROMPT: 'npm run packs:evaluate -- --no-packs --materials',
     PATTERN_DISSECT_NARRATIVE_PROMPT: 'npm run packs:evaluate -- --no-packs --patterns',
     PATTERN_ABSTRACT_PROMPT: 'npm run packs:evaluate -- --no-packs --patterns',
+    GAME_RECONCILE_PROMPT: 'npm run packs:evaluate -- --no-packs --game',
 };
 
 /** Prompts that are not product features, each with the reason it has no product evaluation record. */
@@ -174,6 +177,7 @@ describe('every record pins the prompt and packs as they are now', () => {
         ['MATERIAL_*_PROMPT (the nine materials)', materialsRecord, materialsPromptHash],
         ['PATTERN_DISSECT_NARRATIVE_PROMPT (the reading bar)', dissectRecord, () => patternDissectPromptHash('NARRATIVE')],
         ['PATTERN_ABSTRACT_PROMPT', abstractRecord, patternAbstractPromptHash],
+        ['GAME_RECONCILE_PROMPT', gameReconcileRecord, gameReconcilePromptHash],
         ['PATTERN_DISSECT_NARRATIVE_PROMPT (the gold answers)', goldAnswers, () => patternDissectPromptHash('NARRATIVE')],
     ] as const)('the %s record names the prompt’s content hash now', (_name, record, current) => {
         expect((record as { promptHash?: string }).promptHash).toBe(current());
@@ -213,6 +217,8 @@ describe('every record pins the prompt and packs as they are now', () => {
         if (!patternReading.ok) refusals.push(`pattern reading: ${patternReading.reason}`);
         const patternAbstraction = checkPatternAbstractRecord(abstractRecord);
         if (!patternAbstraction.ok) refusals.push(`pattern abstraction: ${patternAbstraction.reason}`);
+        const gameReconcile = await checkGameReconcileRecord(gameReconcileRecord);
+        if (!gameReconcile.ok) refusals.push(`game reconcile: ${gameReconcile.reason}`);
         expect(refusals).toEqual([]);
     });
 
