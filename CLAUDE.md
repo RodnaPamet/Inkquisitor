@@ -3160,10 +3160,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   never by `createdAt`: ordered so, one confirmed late was cut and then covered
   unread. A CHANGE TO THE SELECTOR is measured with `npm run
   continuity:selection` (its many-new-facts rows too) and judged on a holdout no
-  arm has seen: both frozen sets are used (the first three times,
-  `fresh-cases.ts` once). A third (`third-cases.ts`) is frozen with its rule (`third-rule.ts`) for one test of the semantic arm:
-  run no arm on it, and look at none, before its similarities are committed. For anything else make another, commit its digest first and run every
-  arm once. A run over the CLEAN60 sample is judged by `clean-false-alarms.ts` as it stood before the run, one over THIRD by `third-rule.ts`, and one over
+  arm has seen: all three frozen sets are used (the first three times,
+  `fresh-cases.ts` once, `third-cases.ts` once, for the semantic arm by `third-rule.ts`, its paid run made on 2027-01-01). Make a fourth, commit its
+  digest first and run every arm once. A run over the CLEAN60 sample is judged by `clean-false-alarms.ts` as it stood before the run, one over THIRD by `third-rule.ts`, and one over
   FRESH by "How the FRESH run will be read" in `docs/reasoning/ROADMAP.md`: a change to any of them after its run is a new question. A frozen set is never edited (its digest is pinned); what its arms
   scored is in `docs/reasoning/ROADMAP.md`. The evaluation modules are never
   imported by the check.
