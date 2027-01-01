@@ -3,6 +3,10 @@
  * the day, made by code from the rows and with no tool started. Pure: no clock, no random source, every list sorted, so
  * the same assets give the same bytes.
  *
+ * WHAT IS IN IT: every version approved now, and every version a receipt says went into a project and was not taken
+ * back there, though another version has been approved since (owner, 2026-12-31): its file may still be in the game, and
+ * a licence that asks for a credit asks it of that file too. Such a version says so on a line of its own.
+ *
  * IT SAYS WHAT WAS RECORDED. Not who owns anything, not that a licence was kept to, and not what a licence means: a
  * licence's name on a file is what somebody wrote there (`licences.ts`). Those whose licence asks for a credit come first,
  * each with how that licence asks to be credited; then the rest. In each part by the asset's key, which is ours.
@@ -21,6 +25,8 @@ export interface CreditedAsset {
     readonly author: string | null;
     readonly sourceUrl: string | null;
     readonly obtainedAt: string;
+    /** Not the approved version now, but a receipt says it went into a project and was not taken back there. */
+    readonly inProjectOnly?: boolean;
 }
 
 /** One line, with nothing in it that Markdown acts on. */
@@ -41,6 +47,7 @@ export function creditsFile(assets: readonly CreditedAsset[], licences: LicenceT
             `### ${creditText(a.key)}`,
             '',
             `- Version: ${a.version} (${ORIGIN_WORDS[a.origin]})`,
+            ...(a.inProjectOnly ? ['- No longer the approved version: listed because a receipt says it went into a project and it was not taken back there'] : []),
             `- Maker: ${a.author ? creditText(a.author) : 'not recorded'}`,
             `- Licence: ${row ? creditText(row.name) : a.licence ? `${creditText(a.licence)} (not a licence this application knows)` : 'not recorded'}`,
             ...(row?.attribution.how ? [`- How this licence asks to be credited: ${creditText(row.attribution.how)}`] : []),
@@ -58,6 +65,7 @@ export function creditsFile(assets: readonly CreditedAsset[], licences: LicenceT
         '',
         'The approved assets of this game, as they were recorded when each was brought in: who made it, under which licence, where it came from and on which day. This file says what was written down. It does not say who owns anything, and it is not legal advice.',
         '',
+        ...(assets.some((a) => a.inProjectOnly) ? ['It also lists each earlier version that went into a project and was not taken back there, since its file may still be in the game.', ''] : []),
         ...(assets.length === 0 ? ['No asset has been approved yet.', ''] : []),
         ...part('Assets whose licence asks for a credit', credited),
         ...part('Other assets', rest),

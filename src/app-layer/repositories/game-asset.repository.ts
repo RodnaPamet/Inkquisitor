@@ -109,6 +109,18 @@ export const GameAssetVersionRepository = {
     async pageOfBook(db: Db, workspaceId: string, bookId: string, after: string | null, take: number, state?: VersionState): Promise<GameAssetVersionRow[]> {
         return db.gameAssetVersion.findMany({ where: { workspaceId, bookId, ...(after === null ? {} : { id: { gt: after } }), ...(state ? { state } : {}) }, orderBy: { id: 'asc' }, take, select: VERSION_WITH_MANIFEST });
     },
+    /**
+     * A game's versions that are NOT approved now but that a receipt says went into a project and were not taken back
+     * there, in the order of their ids, after `after`; `take` of them. For the credits (owner, 2026-12-31).
+     */
+    async pageInProjectsOnly(db: Db, workspaceId: string, bookId: string, after: string | null, take: number): Promise<GameAssetVersionRow[]> {
+        return db.gameAssetVersion.findMany({
+            where: { workspaceId, bookId, state: { not: 'APPROVED' }, receipts: { some: { rolledBackAt: null } }, ...(after === null ? {} : { id: { gt: after } }) },
+            orderBy: { id: 'asc' },
+            take,
+            select: VERSION_WITH_MANIFEST,
+        });
+    },
     async lastNumber(db: Db, workspaceId: string, assetId: string): Promise<number> {
         const row = await db.gameAssetVersion.findFirst({ where: { workspaceId, assetId }, orderBy: { number: 'desc' }, select: { number: true } });
         return row?.number ?? 0;
