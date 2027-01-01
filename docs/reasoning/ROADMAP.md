@@ -834,8 +834,8 @@ Built on 1 January 2027, because the owner's rule for it was met. There is no sw
 **What a night does now.** For an entry too large for one call, the new facts and the older facts each could contradict are chosen
 as before. The room that is left used to go to the newest older facts. It now goes to the older facts closest in meaning to the new
 ones: each older fact's highest similarity to any new fact of the pass, equal ones the newest first. Where the new facts and
-what they could contradict fill the call, there is no such room and nothing changes. The number of calls, the facts in each and the
-prompt do not change. What a call costs can differ a little, because the closest facts may be longer or shorter sentences than the newest; its budget is the
+what they could contradict fill the call, there is no such room and nothing changes. A call never holds fewer facts for it. Where the newest facts would be over the budget and the closest are not, it holds more, and a night may reach an entry it
+would have stopped at. The nightly bounds and the prompt are unchanged. What a call costs can differ a little, because the closest facts may be longer or shorter sentences than the newest; its budget is the
 same. Nothing is embedded for it: the similarities come from the vectors the product already stores.
 
 It is built. It takes effect on a host once that release is deployed there.

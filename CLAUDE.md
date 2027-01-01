@@ -3133,8 +3133,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   THE REST OF THE CALL IS FILLED BY MEANING (the owner's rule met, 2027-01-01): what the new facts and their witnesses
   leave goes to the older facts by their highest cosine to any of the pass's new facts (`selectHistory`'s `similarity`,
   the ONE function the benchmark arm calls too, `similarityScore` the one scaling), ties the newest; it moves no new fact,
-  no witness, no count of facts or calls and no prompt (a call's cost may differ with its sentences' length, inside the same
-  budget). NEVER FEWER FACTS FOR IT (`selectHistoryWithin`): where the closest facts put the call over its per-call budget and
+  no witness and no prompt (a call's cost may differ with its sentences' length, inside the same budget; where the newest facts
+  would be over it and the closest are not, the call holds MORE and the night may reach one entry further). NEVER FEWER FACTS FOR IT (`selectHistoryWithin`): where the closest facts put the call over its per-call budget and
   the typed choice at that size is inside it, the typed one is sent (`OVER_BUDGET`), never a halved call. ALL OR NOTHING per entry (`continuity-similarity.ts`): every older AND new fact
   with a stored vector under `SIMILARITY_EMBEDDING_REVISION`, the embedder that was measured, else the newest-first call
   exactly, never a ranking against some; an entry holding any draft fact (never embedded; with `deepReadsDraft` on, probably most large entries) always so
