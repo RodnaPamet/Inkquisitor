@@ -59,9 +59,11 @@ import {
     MAX_DIMENSIONS,
     VectorStoreError,
     keyOf,
+    type AnchorSimilarityQuery,
     type RebuildOutcome,
     type RevisionCount,
     type SourceHash,
+    type SourceScore,
     type StoredVectorKey,
     type UpsertOutcome,
     type VectorDb,
@@ -174,6 +176,26 @@ export function withinSql(workspaceId: string, w: VectorScopeFilter): Prisma.Sql
         default:
             throw new VectorStoreError('INVALID_QUERY', 'unknown within scope');
     }
+}
+
+/**
+ * Each row's highest cosine similarity to a set of anchors, as ONE statement: a row per source holding a vector (its
+ * score, null when no anchor holds one) and a row per anchor holding one. The vectors are normalised once, as they are
+ * read, and compared by inner product: a stored vector is kept out of line, so comparing the columns themselves would
+ * read both again for every pair (13 times slower at 4,000 rows by 50 anchors). `OFFSET 0` keeps that one read.
+ */
+export function buildAnchorSimilarityQuery(workspaceId: string, q: AnchorSimilarityQuery): Prisma.Sql {
+    const rows = (ids: readonly string[]) => Prisma.sql`
+        SELECT "sourceId", l2_normalize("embedding") AS "unit" FROM ${TABLE}
+        WHERE "workspaceId" = ${workspaceId} AND "embeddingRevision" = ${q.embeddingRevision} AND "sourceModel" = ${q.sourceModel}
+          AND ("bookId" = ${q.bookId} OR "bookId" IS NULL) AND "sourceId" = ANY(${[...ids]}::text[])`;
+    return Prisma.sql`
+        WITH anchor AS MATERIALIZED (${rows(q.anchorIds)})
+        SELECT s."sourceId", max(s."score") AS "score", false AS "isAnchor" FROM (
+            SELECT o."sourceId", (SELECT max(-(o."unit" <#> a."unit")) FROM anchor a) AS "score" FROM (${rows(q.sourceIds)} OFFSET 0) o
+        ) s GROUP BY s."sourceId"
+        UNION ALL
+        SELECT DISTINCT "sourceId", NULL::double precision, true FROM anchor`;
 }
 
 type SearchRow = {
@@ -404,6 +426,16 @@ export function createPgvectorStore(): VectorStoreBackend {
                 SELECT "sourceId", "contentHash" FROM ${TABLE}
                 WHERE "workspaceId" = ${workspaceId} AND "embeddingRevision" = ${embeddingRevision}
                   AND "sourceModel" = ${sourceModel} AND "chunkIndex" = 0 AND "sourceId" = ANY(${[...sourceIds]}::text[])`);
+        },
+
+        async similarityToAnchors(db, workspaceId, query): Promise<{ scores: SourceScore[]; anchorsFound: string[] }> {
+            await assertReady(db, workspaceId);
+            if (query.sourceIds.length === 0 || query.anchorIds.length === 0) return { scores: [], anchorsFound: [] };
+            const rows = await db.$queryRaw<Array<{ sourceId: string; score: number | null; isAnchor: boolean }>>(buildAnchorSimilarityQuery(workspaceId, query));
+            return {
+                scores: rows.flatMap((r) => (r.isAnchor || r.score === null ? [] : [{ sourceId: r.sourceId, score: Number(r.score) }])),
+                anchorsFound: rows.filter((r) => r.isAnchor).map((r) => r.sourceId),
+            };
         },
 
         async listKeys(db, workspaceId, embeddingRevision, limit): Promise<StoredVectorKey[]> {

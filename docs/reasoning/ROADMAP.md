@@ -787,6 +787,63 @@ the argument away, release, and nothing stored needs undoing. The job takes the 
 - a selector that fails is not a reason to roll back in a hurry. The night ends and is counted; after three such nights in a
   row the entry is passed over, said on the page, and tried again in the next pass.
 
+### Search by meaning in the nightly check
+
+Built on 1 January 2027, because the owner's rule for it was met. There is no switch, by the owner's decision.
+
+**What a night does now.** For an entry too large for one call, the new facts and the older facts each could contradict are chosen
+as before. The room that is left used to go to the newest older facts. It now goes to the older facts closest in meaning to the new
+ones: each older fact's highest similarity to any new fact of the pass, equal ones the newest first. Where the new facts and
+what they could contradict fill the call, there is no such room and nothing changes. The number of facts, the prompt, the calls and what they cost do not change,
+and nothing is embedded for it: the similarities come from the vectors the product already stores.
+
+**What was tested is what runs.** The check and the benchmark hand their similarities to one function, `selectHistory`. The
+code the paid run judged is kept in a test, and the two make the same calls, fact for fact, over the three case sets.
+
+**All or nothing.** The closest-first order is used only when every older fact and every new one of the entry has a stored vector from
+the embedding model that was tested. Otherwise the call is exactly the one the check made before. The night counts which it was:
+
+| Code | What it means |
+|---|---|
+| `BY_MEANING` | The rest was filled by meaning |
+| `NOTHING_OLDER` | Every fact counts as new: a first check of the entry, or a check of one that was passed over |
+| `VECTORS_MISSING` | At least one fact has no vector yet |
+| `DRAFT_FACTS` | The entry is checked with claims from the draft. Those are never given a vector |
+| `NO_EMBEDDER`, `OTHER_EMBEDDER` | The deployment makes no vectors, or makes them with another model, size or prefix |
+| `READ_FAILED` | The vectors could not be read. The night goes on |
+
+`npm run continuity:report` prints these counts for each pass and in all.
+
+**Where it does nothing:**
+
+- **An entry with many new facts.** With 25 or 60 new facts the two ways of choosing made the same calls in every case of the
+  benchmark. The change acts on entries with few new facts.
+- **A book whose author lets the check read the draft.** That choice is off until the author turns it on. Once on, up to 30 claims from the draft join each
+  entry they speak of, and one is enough for `DRAFT_FACTS`. An entry with more than 100 facts is usually a main character, whom the
+  draft speaks of from the first chapters. So in such a book expect nearly every large entry to be chosen as before. How
+  often that happens is not known; the count says. Ordering the other facts by meaning and leaving the draft's claims where they stand
+  today would be possible. It is not what was tested, so it was not built.
+
+**How much of the gain is meaning.** Not all of it. With the similarities shuffled, so that they mean nothing, the arm still shows 27 to 31 of the 36
+pairs of the paid sample; with the real ones it shows 33, and the selector before it 26. Part of the gain comes from no longer filling the room with the newest facts.
+
+**The rollback is one argument.** In `src/app-layer/usecases/continuity-check.ts`, the call of `selectHistory` passes `similarity`.
+Take it away and release: the rest of a call is the newest older facts again, and nothing stored needs undoing. A test takes the same
+step (`fillByMeaning: false`) and holds the two calls equal. Taking `selectOversized` away ("Rolling the selector back") undoes both.
+
+**What it costs the database.** One reading for each such entry the night plans a call for, usually one to three. Measured in a workspace transaction on four cores, at 4,000
+older facts and 50 new ones it takes 0.1 seconds. The worst a night can ask, 2,000 and 2,000, takes 2 seconds, inside the
+transaction's ten.
+
+**What is not known:**
+
+- **The stored vectors are of slightly different text from the tested ones.** The product embeds a fact as its subject's name, a colon
+  and the statement. The case sets were embedded as the statement alone. The name is nearly the same for all of one entry's facts, so
+  the order should hardly change, but nobody has measured it. Making the case sets' similarities again in the product's form, and
+  repeating the free comparison, needs the embedding model for some hours and no paid call.
+- Production's embedding model runs from the arm64 build of its server. The tests used the amd64 build of the same model.
+- No real book has been read, and the paid cases all had one or six new facts.
+
 ### The recovery drill (24 December 2026)
 
 The release before the explanation (`9724de05`) was run against a database with every migration of today, on a scratch

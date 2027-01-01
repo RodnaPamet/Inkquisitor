@@ -669,6 +669,9 @@ or an earlier model is:
    says otherwise. **No number in this repository was calibrated against the production model**: TEI could not be run
    where 7.4 was built. The arm64 and amd64 builds run the same model at the same revision, but their arithmetic is not
    bit-identical, so calibrate on the host that serves.
+5. **The nightly check's search by meaning** was measured with one embedding model (`src/lib/continuity/similarity.ts`).
+   With another, a large entry's call is filled newest first again, and `npm run continuity:report` counts
+   `OTHER_EMBEDDER`. Nothing breaks; it stays so until the new model is measured (`docs/reasoning/ROADMAP.md`).
 
 ## Stripe's webhook and its settings
 

@@ -27,6 +27,21 @@ describe('the pilot report', () => {
         expect(r.bands).toEqual([expect.objectContaining({ band: '401-1500', passes: 2, finished: 1, medianNights: 3, medianCostMicroUsd: 300, cutShare: { read: 0.5, entry: 0.5, rules: 0.5, draft: 0.5 } })]);
     });
 
+    it('says how the calls of entries past one call were filled, by the codes the check writes and no other', () => {
+        const r = report([
+            run('a', 'PAGED', 900, { callsMade: 2, metrics: { selection: { witnessPairsShown: 3, fill: { BY_MEANING: 1, DRAFT_FACTS: 1 } } } }),
+            run('a', 'OK', 900, { metrics: { selection: { witnessPairsShown: 0, fill: { BY_MEANING: 1, 'Ada’s secret': 4, READ_FAILED: -1 } } } }),
+            // A night from before: no such count, and none is invented.
+            run('b', 'OK', 900, { metrics: { selection: { witnessPairsShown: 2 } } }),
+        ]);
+        expect(r.books.map((b) => b.passes[0].fills)).toEqual([{ BY_MEANING: 2, DRAFT_FACTS: 1 }, {}]);
+        expect(r.totals.fills).toEqual({ BY_MEANING: 2, DRAFT_FACTS: 1 });
+        const text = pilotReportLines(r).join('\n');
+        expect(text).toContain('Calls of entries past one call, by how their rest was filled: BY_MEANING 2, DRAFT_FACTS 1.');
+        expect(text).toContain('rest filled none');
+        expect(text).not.toContain('secret');
+    });
+
     it('counts the pairs and the cut entries of nights that made a call: a night stopped before its first sent none of its plan', () => {
         const planned = { subjectFactsCut: 200, selection: { witnessPairsShown: 40 } };
         const capped = () => run('a', 'NIGHTLY_CAP', 300, { callsMade: 0, costMicroUsd: 0, metrics: planned });

@@ -173,6 +173,14 @@ export const CONTINUITY_FACTS_PER_CALL_MIN = 10;
 /** A book's live facts the nightly run reads at most (the rule sweep and the pass's subject list; a cut is counted). */
 export const CONTINUITY_FACTS_READ_MAX = 4_000;
 /**
+ * How the rest of an oversized entry's call was filled (search by meaning, 1 January 2027; `metrics.selection.fill`, a
+ * count of answered calls by code): BY_MEANING, or NEWEST FIRST because there was no older fact to order (a first pass, a
+ * retried entry), the deployment embeds nothing, it embeds with another model than the one measured, a fact had no
+ * stored vector, the entry holds draft facts (never embedded), or the vectors could not be read.
+ */
+export const SELECTION_FILLS = ['BY_MEANING', 'NOTHING_OLDER', 'NO_EMBEDDER', 'OTHER_EMBEDDER', 'VECTORS_MISSING', 'DRAFT_FACTS', 'READ_FAILED'] as const;
+export type SelectionFill = (typeof SELECTION_FILLS)[number];
+/**
  * D35 addendum A: a book's live DRAFT facts the deep check reads at most when its author turned that on, and how many
  * of one subject's (its newest) join that subject's bible facts in a call — so a long manuscript never pushes a
  * subject's canon out of its page. The per-subject bound is applied in the read itself, so one subject's draft never

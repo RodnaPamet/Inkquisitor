@@ -1,5 +1,7 @@
 /**
- * THE SEMANTIC ARM (reasoning roadmap I2, owner decision 2026-12-22: a benchmark arm only, production unchanged). Pure.
+ * THE SEMANTIC ARM (reasoning roadmap I2). Pure. Measured as a benchmark arm from 22 December 2026; since 1 January 2027
+ * the nightly check fills a call the same way (docs/reasoning/ROADMAP.md, "Search by meaning in the nightly check"), and
+ * both hand their scores to ONE function, `selectHistory`'s `similarity`, so what was tested is what runs.
  *
  *   SEMANTIC  `selectHistory` exactly as TYPED for the new facts and their witnesses; the REST of the call — which TYPED
  *             fills newest first — is filled by similarity instead: the pass's remaining new facts first (newest first,
@@ -32,7 +34,7 @@ import { selectHistory } from '../../history-select';
 import { allSelectionCases, selectionCasesDigest, splitCases, type SelectionCase } from './cases';
 import { scoreArm, type ArmResult } from './arms';
 import { freshCases, freshCasesDigest } from './fresh-cases';
-import { replayPass, SHIPPED_LIMITS, type OversizedSelector, type PlannedSelectionFact } from './pipeline';
+import { replayPass, SHIPPED_LIMITS, type OversizedSelector } from './pipeline';
 import { thirdCases, thirdCasesDigest } from './third-cases';
 
 export interface SemanticScores {
@@ -109,37 +111,17 @@ export function assertScoresUsable(c: SelectionCase, scores: SemanticScores): vo
     if (!usableScores(c, scores)) throw new Error(`SEMANTIC_SCORES_MISSING: case ${c.id} has no usable similarities`);
 }
 
-const newestFirst = (a: PlannedSelectionFact, b: PlannedSelectionFact): number => b.createdAt - a.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-
 export function semanticSelector(c: SelectionCase, scores: SemanticScores | null, wanted?: EmbeddingIdentity): OversizedSelector {
-    const scoreOf = usableScores(c, scores, wanted);
+    const similarity = usableScores(c, scores, wanted);
     return (facts, maxFacts) => {
-        const typed = selectHistory({
+        const byId = new Map(facts.map((f) => [f.id, f] as const));
+        return selectHistory({
             facts: facts.map((f) => ({ ...f, predicate: f.fact.predicate, statement: f.fact.statement, storyTimeFrom: f.fact.storyTimeFrom, storyTimeTo: f.fact.storyTimeTo })),
             maxFacts,
             fullCall: SHIPPED_LIMITS.maxFacts,
             changedSince: c.coveredThrough,
-        });
-        if (facts.length <= maxFacts || !scoreOf) return typed.facts.map((f) => facts.find((x) => x.id === f.id)!);
-        // Keep, in TYPED's order, every new fact it placed and every witness it gave a place; drop only the older facts its
-        // newest-first fill added, and fill their room with the older facts most similar to the pass's new facts.
-        const byId = new Map(facts.map((f) => [f.id, f] as const));
-        const out: PlannedSelectionFact[] = [];
-        const shown = new Set<string>();
-        for (const f of typed.facts) {
-            if (f.createdAt > c.coveredThrough || typed.witnessIds.has(f.id)) {
-                shown.add(f.id);
-                out.push(byId.get(f.id)!);
-            }
-        }
-        const older = facts
-            .filter((f) => f.createdAt <= c.coveredThrough && !shown.has(f.id))
-            .sort((a, b) => scoreOf.get(b.id)! - scoreOf.get(a.id)! || newestFirst(a, b));
-        for (const f of older) {
-            if (out.length >= maxFacts) break;
-            out.push(f);
-        }
-        return out;
+            ...(similarity ? { similarity } : {}),
+        }).facts.map((f) => byId.get(f.id)!);
     };
 }
 

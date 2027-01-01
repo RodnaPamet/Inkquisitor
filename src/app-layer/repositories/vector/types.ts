@@ -41,6 +41,8 @@ export {
     MAX_UPSERT_BATCH,
     MAX_WITHIN_IDS,
     MAX_PRESENT_IDS,
+    MAX_SIMILARITY_COMPARISONS,
+    MAX_SIMILARITY_IDS,
 } from '../vector-search-params';
 
 /**
@@ -169,6 +171,11 @@ export interface VectorStoreBackend {
      * a single-vector row's vector was computed from its text as it stands now (audit A-68, a bible element's).
      */
     presentSourceHashes(db: VectorDb, workspaceId: string, embeddingRevision: string, sourceModel: string, sourceIds: readonly string[]): Promise<SourceHash[]>;
+    /**
+     * For each of `sourceIds` holding a vector, the highest cosine similarity of any of its chunks to any chunk of any
+     * of `anchorIds`; and which anchors hold one. One statement. Only vectors of `query.bookId` or of no book are read.
+     */
+    similarityToAnchors(db: VectorDb, workspaceId: string, query: AnchorSimilarityQuery): Promise<{ scores: SourceScore[]; anchorsFound: string[] }>;
     /** Every vector of one source, every revision. */
     deleteSource(db: VectorDb, workspaceId: string, sourceModel: string, sourceId: string): Promise<number>;
     /** How many vectors the workspace holds, by revision and source model (7.4: a model switch's coverage). */
@@ -195,6 +202,30 @@ export interface VectorStoreBackend {
         batches: AsyncIterable<readonly VectorRecord[]>,
         sourceModels: readonly string[],
     ): Promise<RebuildOutcome & { seen: number }>;
+}
+
+/** What `similarityToAnchors` is asked: one revision, one source model, one book's own vectors and the workspace-level ones. */
+export interface AnchorSimilarityQuery {
+    embeddingRevision: string;
+    sourceModel: string;
+    /** A vector filed under ANOTHER book is never read, whatever id the caller names; one filed under none (a series source's) is. */
+    bookId: string;
+    /** The rows to score, at most `MAX_SIMILARITY_IDS`. */
+    sourceIds: readonly string[];
+    /** The rows they are scored against, at most `MAX_SIMILARITY_IDS`; the two lists' product at most `MAX_SIMILARITY_COMPARISONS`. */
+    anchorIds: readonly string[];
+}
+
+/** A row's highest cosine similarity to the anchors, in [-1, 1]. */
+export interface SourceScore {
+    sourceId: string;
+    score: number;
+}
+
+/** The scores, and every id asked about (on either side) that holds no vector here: with one, the scores are not of the whole question. */
+export interface AnchorSimilarities {
+    scores: SourceScore[];
+    missing: string[];
 }
 
 /** A row's id and the content hash its chunk 0 was embedded from. */
