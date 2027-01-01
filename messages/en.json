@@ -1971,14 +1971,14 @@
         },
         "selection": {
             "title": "Why these facts were checked together",
-            "intro": "From the check of {when}. When an entry holds more facts than one check can read, the check reads its new facts and, beside each, the older facts it could contradict, then the newest of the rest.",
-            "introUndated": "When an entry holds more facts than one check can read, the check reads its new facts and, beside each, the older facts it could contradict, then the newest of the rest.",
+            "intro": "From the check of {when}. When an entry holds more facts than one check can read, the check reads its new facts and, beside each, the older facts it could contradict. What room is left goes to the entry’s other new facts, then to older ones: those closest in meaning to the new ones, or the newest.",
+            "introUndated": "When an entry holds more facts than one check can read, the check reads its new facts and, beside each, the older facts it could contradict. What room is left goes to the entry’s other new facts, then to older ones: those closest in meaning to the new ones, or the newest.",
             "subjectGone": "An entry no longer in the bible",
             "facts": "Facts counted as new: {fresh}. Facts checked: {sent}; left out: {omitted}.",
             "pairsCount": "Pairs checked side by side: {shown}; found but not checked side by side: {omitted}.",
             "reasons": {
                 "NEW_FACTS_CUT": "This check could not hold every fact that counted as new, so some of them were left out.",
-                "NO_WITNESS": "No earlier fact shared a topic with a new one, so the rest of the check was the newest of the older facts."
+                "NO_WITNESS": "No earlier fact shared a topic with a new one, so the rest of the check was other older facts."
             },
             "pairsLabel": "Facts checked together for {subject}",
             "pairsToggle": "{count, plural, one {# pair of facts} other {# pairs of facts}}",

@@ -495,7 +495,7 @@ it('a night stopped before its first call stores no pair as shown, and the next 
     expect(await runNight(ctx, { ...PAGE, nightlyCapMicroUsd: 0, checker: recording([]) })).toEqual(['NIGHTLY_CAP']);
     expect(await shown()).toEqual([0, { witnessPairsShown: 0 }]);
     expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
-    expect(await shown()).toEqual([1, { witnessPairsShown: 1 }]);
+    expect(await shown()).toEqual([1, { witnessPairsShown: 1, fill: { OTHER_EMBEDDER: 1 } }]);
 });
 
 describe('a paid call keeps what it did', () => {

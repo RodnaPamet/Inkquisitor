@@ -1,6 +1,6 @@
 /**
- * The semantic arm on the fresh holdout (reasoning roadmap I2, run once on 31 December 2026; a benchmark arm only, the
- * live selector is unchanged). Its similarities were made once, with the production embedding model in a scratch TEI.
+ * The semantic arm on the fresh holdout (reasoning roadmap I2, run once on 31 December 2026, when it was a
+ * benchmark arm only; "the live selector" below is the typed selector alone). Its similarities were made once, with the production embedding model in a scratch TEI.
  * This suite refuses them when a case or a statement has changed, and pins what the arm showed, what the live selector
  * showed, and what the same arm shows with its similarities shuffled. No model call; a report, never a gate.
  */

@@ -29,12 +29,13 @@ calls a night.
   leaves out twice as many of the recent facts newest-first would send. The plan's own rule did not promote it there.
   On a third set, unseen until then, it shows 45 of 60 against 38, and as many recent pairs. In the one paid run over that set, on
   entries with few new facts, the model found 33 of 36 contradictions from its calls and 26 from the live selector's, and flagged nothing else in either. **All three parts
-  of the owner's rule hold, so it is to be adopted** ("The paid run"). The nightly check does not use it yet.
+  of the owner's rule hold** ("The paid run"), so it is built into the nightly check, and takes effect on a host once that release is
+  deployed there ("Search by meaning in the nightly check").
 - **False flags.** On 60 invented entries with nothing to find, neither way of choosing facts raised one ("The run over 60 clean cases").
 - **What is not known.** How often a real entry is too large; whether the check raises more false flags on a real book; what authors
   make of a pair. No real book has been read.
-- **Is the plan complete? No.** Of the ten steps in the register, six pass (I0, I1, I4, the fact-loss fix, the `reach` port and the
-  live selector), the owner replaced one (I3), two are open (the model run, made, with the labels of two people still to come, and I2, tested and to be built into the check), and one is
+- **Is the plan complete? No.** Of the ten steps in the register, seven pass (I0, I1, I2, I4, the fact-loss fix, the `reach` port and
+  the live selector), the owner replaced one (I3), one is open (the model run, made, with the labels of two people still to come), and one is
   blocked (I5). The last two sections say what was replaced, and what each open thing waits for. The register is [Review.csv](Review.csv).
 
 Below, what was measured comes first, then what was found wrong and repaired, then what is left.
@@ -617,11 +618,12 @@ What it does not show:
 
 **What follows.** The owner's rule decides it: search by meaning becomes the way the rest of an oversized entry's call is filled. It needs
 each fact's stored vector. Where one is missing, or no embedder is set, the check must choose exactly as it does now. That includes every
-oversized entry with a fact read from the draft, which never gets a vector. This page will say when it is built.
+oversized entry with a fact read from the draft, which never gets a vector. It is built: "Search by meaning in the nightly check".
 
 ### Later (unchanged in intent, corrected in detail)
 
-- **I2 semantic ranking — measured as a benchmark arm (owner decisions 2026-12-22); production unchanged.** Fact
+- **I2 semantic ranking — measured as a benchmark arm (owner decisions 2026-12-22), then built on 1 January 2027 ("Search by
+  meaning in the nightly check"). What follows is how it was measured before that.** Fact
   vectors already exist when an embedder is configured (Phase 4.1); the question is calibration per revision, not
   existence. Similarity ranks only among permitted candidates and never establishes truth, identity or chronology.
   The arm (`src/lib/continuity/evals/selection/semantic.ts`) keeps every fact the typed selector places for a new
@@ -709,7 +711,7 @@ oversized entry with a fact read from the draft, which never gets a vector. This
 - **I3 shadow mode — superseded: the selector is LIVE (owner decision 2026-12-18).** The shadow switch
   (`CONTINUITY_SELECTOR_SHADOW`, `shadow-plan.ts`, `metrics.shadow`) is removed. The nightly check passes
   `selectHistory` to `planNight` as `selectOversized`, so an oversized subject's call holds the pass's new facts, the
-  older facts each could contradict, then the newest of the rest; a subject that fits one call is sent whole, as before.
+  older facts each could contradict, then the newest of the rest (since 1 January 2027 the closest in meaning, where that is known); a subject that fits one call is sent whole, as before.
   The run records `metrics.selection.witnessPairsShown` (a count: witness pairs one call holds together). Charges,
   the cursor, the night's share and the per-call budget are unchanged, and the switch did not touch
   `CONTINUITY_PROMPT`. There was
@@ -824,6 +826,81 @@ the argument away, release, and nothing stored needs undoing. The job takes the 
   decisions stand;
 - a selector that fails is not a reason to roll back in a hurry. The night ends and is counted; after three such nights in a
   row the entry is passed over, said on the page, and tried again in the next pass.
+
+### Search by meaning in the nightly check
+
+Built on 1 January 2027, because the owner's rule for it was met. There is no switch, by the owner's decision.
+
+**What a night does now.** For an entry too large for one call, the new facts and the older facts each could contradict are chosen
+as before. The room that is left used to go to the newest older facts. It now goes to the older facts closest in meaning to the new
+ones: each older fact's highest similarity to any new fact of the pass, equal ones the newest first. Where the new facts and
+what they could contradict fill the call, there is no such room and nothing changes. A call never holds fewer facts for it. Where the newest facts would be over the budget and the closest are not, it holds more, and a night may reach an entry it
+would have stopped at. The nightly bounds and the prompt are unchanged. What a call costs can differ a little, because the closest facts may be longer or shorter sentences than the newest; its budget is the
+same. Nothing is embedded for it: the similarities come from the vectors the product already stores.
+
+It is built. It takes effect on a host once that release is deployed there.
+
+**What was tested is what runs.** The check and the benchmark hand their similarities to one function, `selectHistory`. The
+code the paid run judged is kept in a test, and the two make the same calls, fact for fact, over the three case sets.
+
+**One small difference from what was tested.** A call has a budget, and a call over it is halved. The closest facts can be longer than the
+newest, and so put a call over its budget that was inside it before: it would then hold 50 facts where it held 100, and could lose new
+facts too. So there the check makes the call it made before (`OVER_BUDGET`). No call ever holds fewer facts because of this change. The paid run never met the case:
+over the three case sets every such call is inside the budget (a statement there averages 58 bytes; it takes about 110 to come near).
+
+**All or nothing.** The closest-first order is used only when every older fact and every new one of the entry has a stored vector from
+the embedding model that was tested. Otherwise the call is exactly the one the check made before. The night counts which it was:
+
+| Code | What it means |
+|---|---|
+| `BY_MEANING` | The rest was filled by meaning |
+| `NO_ROOM` | The new facts and what they could contradict filled the call. It is the same either way |
+| `OVER_BUDGET` | The closest facts would have put the call over its budget, and the newest do not. The newest were sent |
+| `NOTHING_OLDER` | Every fact counts as new: a first check of the entry, or a check of one that was passed over |
+| `VECTORS_MISSING` | At least one fact has no vector. It is queued to be embedded again |
+| `DRAFT_FACTS` | The entry is checked with claims from the draft. Those are never given a vector |
+| `NO_EMBEDDER`, `OTHER_EMBEDDER` | The deployment makes no vectors, or makes them with another model, size or prefix |
+| `READ_FAILED` | The vectors could not be read. The night goes on |
+
+`npm run continuity:report` prints these counts for each pass and in all.
+
+**A lost vector is repaired.** A fact is embedded within minutes of being saved, and given up after five failed tries, one a minute. So an outage
+of the embedding service of five minutes used to leave facts with no vector for good, and one such fact is enough to turn this off for its entry. Now the night
+that finds them puts them back in the queue (at most 1,000 an entry), and the entry's next check finds them embedded. The check itself embeds nothing. A few `VECTORS_MISSING` after an
+outage are normal. **If the count stays, look at the embedding service**, then run `node dist/embeddings-admin.mjs restart`
+([deployment.md](../deployment.md), "Switching the embedding model").
+
+**Where it does nothing:**
+
+- **An entry with many new facts.** With 25 or 60 new facts the two ways of choosing made the same calls in every case of the
+  benchmark. The change acts on entries with few new facts.
+- **A book whose author lets the check read the draft.** That choice is off until the author turns it on. Once on, up to 30 claims from the draft join each
+  entry they speak of, and one is enough for `DRAFT_FACTS`. An entry with more than 100 facts is usually a main character, whom the
+  draft speaks of from the first chapters. So in such a book expect nearly every large entry to be chosen as before. How
+  often that happens is not known; the count says. Ordering the other facts by meaning and leaving the draft's claims where they stand
+  today would be possible. It is not what was tested, so it was not built.
+
+**How much of the gain is meaning.** Not all of it. With the similarities shuffled, so that they mean nothing, the arm still shows 27 to 31 of the 36
+pairs of the paid sample; with the real ones it shows 33, and the selector before it 26. Part of the gain comes from no longer filling the room with the newest facts.
+
+**The rollback is one argument.** In `src/app-layer/usecases/continuity-check.ts`, the call of `selectHistoryWithin` passes `similarity`.
+Take it away and release: the rest of a call is the newest older facts again, and nothing stored needs undoing. A test takes the same
+step (`fillByMeaning: false`) and holds the two calls equal. Taking `selectOversized` away ("Rolling the selector back") undoes both.
+
+**What it costs the database.** One reading for each such entry the night plans a call for, usually one to three. Measured in a workspace transaction on four cores, at 4,000
+older facts and 50 new ones it takes 0.1 seconds. The worst a night can ask, 2,000 and 2,000, takes 2 seconds, inside the
+transaction's ten.
+
+**The product's own text, measured.** The product embeds a fact as its subject's name, a colon and the statement; the case sets were
+embedded as the statement alone. On 1 January 2027 the 60 cases of the third set where similarity decides anything were embedded again in
+the product's form, with the same model on another runner (`tests/fixtures/selection-semantic/third-scores-named.json`; over statements
+alone that runner gives the committed scores to within 0.001). A score moves by 0.025 on average, and the calls show exactly the same
+pairs: 45 of 60 older, 24 of 30 recent, and the same 33 of the 36 paid ones. No model was asked about those calls.
+
+**What is not known:**
+
+- Production's embedding model runs from the arm64 build of its server. The tests used the amd64 build of the same model.
+- No real book has been read, and the paid cases all had one or six new facts.
 
 ### The recovery drill (24 December 2026)
 
@@ -970,7 +1047,7 @@ counted and seeded tests that had replaced human or live ones, in all three repo
 | A shadow period, a switch that is off by default, and a pilot before release | Live outright, with no switch | The owner, 18 December 2026, and again on 31 December |
 | Every older fact compared with a new one | The newest 4,000 facts by arrival. In a modelled book of 10,000 facts, 60% are outside; look again in the pilot | The owner, 13 December 2026 |
 | Every witness of a pair out of a shared operation | The first shared word only, in a copied module | The owner, 18 December 2026 |
-| Semantic ranking, for production if it earns it | A benchmark arm. By the plan's own rule, not promoted | The owner, 22 December 2026. Tested again by the owner's rule of 31 December, which is met: to be built |
+| Semantic ranking, for production if it earns it | A benchmark arm. By the plan's own rule, not promoted | The owner, 22 December 2026. Tested again by the owner's rule of 31 December, which is met: built, and in effect on a host once that release is deployed there |
 | Turn the selector off for one workspace | A release that takes one argument away ("Rolling the selector back") | The owner, 18 December 2026 (no switch), and again on 31 December |
 
 ## Where it stands (1 January 2027)
@@ -992,14 +1069,14 @@ $2.09. The second was made on 1 January 2027 and cost $1.73. About $38 of the $5
 
 **Done.** The two frozen case sets and their baselines (I0). The live selector, its repairs and its rollback. The explanation
 on the page, with sources, times, reasons, keyboard and a narrow screen (I4). The fact-loss fix. The `reach` port. The
-recovery drill. The pilot report. The run over 60 clean cases. The run over the FRESH sample. The run over the third holdout. The blank sheets for
+recovery drill. The pilot report. The run over 60 clean cases. The run over the FRESH sample. The run over the third holdout. Search by meaning, built into the
+nightly check. The blank sheets for
 the two readers and the fiction editor, with their instructions ("What the readers get"). Every defect in the table of "Review and hardening", but for what is listed next.
 
 **Can be done now**, by an engineer, asking nobody:
 
 | What | Why |
 |---|---|
-| Search by meaning built into the nightly check, choosing as now wherever a vector is missing | The owner's rule is met ("The paid run") |
 | Another holdout, frozen and unseen | Any change to the selector needs one: all three sets are used |
 
 **Blocked**, and by whom:

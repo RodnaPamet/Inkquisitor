@@ -54,6 +54,24 @@ describe('the third holdout’s similarities', () => {
         expect([Math.min(...shown), Math.max(...shown)]).toEqual([27, 30]);
     });
 
+    it('choose the same pairs when a fact is embedded as the product stores it, the name before the statement', () => {
+        const named = JSON.parse(readFileSync(path.join(__dirname, '../../fixtures/selection-semantic/third-scores-named.json'), 'utf8')) as { scores: Record<string, number[]> };
+        const few = cases.filter((c) => named.scores[c.id]);
+        expect(few).toHaveLength(60);
+        const overlaid = Object.fromEntries(
+            few.map((c) => {
+                const own = [...named.scores[c.id]];
+                const row = c.facts.map((f, i) => (f.subjectId === c.target ? own.shift()! : scores.scores[c.id][i]));
+                expect(own).toEqual([]);
+                return [c.id, row];
+            }),
+        );
+        // Wherever 25 or 60 facts are new no similarity is used (above), so these sixty are all there is to change.
+        const [alone, asStored] = [scores, { ...scores, scores: { ...scores.scores, ...overlaid } }].map((s) => runSemanticArm(few, s, 'THIRD'));
+        expect(asStored.perCase.map((c) => [c.id, c.recovered])).toEqual(alone.perCase.map((c) => [c.id, c.recovered]));
+        expect(asStored.displaced).not.toBe(alone.displaced);
+    });
+
     it('let the paid run be made', () => {
         expect(thirdStop(cases, DETECTION_SAMPLES.THIRD(), semanticPair(scores))).toEqual({ recent: { cases: 30, typed: 24, semantic: 24 }, differing: 42, paid: 42, reasons: [] });
     });

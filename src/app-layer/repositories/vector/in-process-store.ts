@@ -31,6 +31,7 @@ import {
     type RebuildOutcome,
     type RevisionCount,
     type SourceHash,
+    type SourceScore,
     type StoredVectorKey,
     type UpsertOutcome,
     type VectorMatch,
@@ -181,6 +182,20 @@ export function createInProcessVectorStore(): VectorStoreBackend {
             return [...rows.values()]
                 .filter((r) => r.embeddingRevision === embeddingRevision && r.sourceModel === sourceModel && r.chunkIndex === 0 && wanted.has(r.sourceId))
                 .map((r) => ({ sourceId: r.sourceId, contentHash: r.contentHash }));
+        },
+
+        async similarityToAnchors(_db, workspaceId, q): Promise<{ scores: SourceScore[]; found: string[] }> {
+            const readable = [...(workspaces.get(workspaceId)?.values() ?? [])].filter(
+                (r) => r.embeddingRevision === q.embeddingRevision && r.sourceModel === q.sourceModel && (r.bookId === q.bookId || r.bookId === null),
+            );
+            const [sources, anchorIds] = [new Set(q.sourceIds), new Set(q.anchorIds)];
+            const anchors = readable.filter((r) => anchorIds.has(r.sourceId));
+            const best = new Map<string, number>();
+            for (const row of readable) {
+                if (!sources.has(row.sourceId)) continue;
+                for (const a of anchors) best.set(row.sourceId, Math.max(best.get(row.sourceId) ?? -1, cosineSimilarity(row.embedding, a.embedding)));
+            }
+            return { scores: [...best].map(([sourceId, score]) => ({ sourceId, score })), found: readable.map((r) => r.sourceId).filter((id) => sources.has(id) || anchorIds.has(id)) };
         },
 
         async listSourceKeys(_db, workspaceId, embeddingRevision, sourceModel, sourceId, limit): Promise<StoredVectorKey[]> {

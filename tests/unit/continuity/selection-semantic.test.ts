@@ -1,6 +1,6 @@
 /**
- * The semantic arm (reasoning roadmap I2, owner decision 2026-12-22: a benchmark arm only; production
- * `history-select.ts` is unchanged). The similarities are a pinned fixture made once with the production embedding model
+ * The semantic arm (reasoning roadmap I2, owner decision 2026-12-22). A benchmark arm only until 1 January 2027, when
+ * the nightly check took the same way of filling a call; `similarity.test.ts` holds the two equal. The similarities are a pinned fixture made once with the production embedding model
  * in a scratch TEI; this suite refuses the fixture when the cases it was made for have changed, proves the arm keeps
  * every fact the typed selector placed for a new fact or a witness, and pins the figures against TYPED and against the
  * same arm with its similarities shuffled (the control). No model call; a report, never a gate.

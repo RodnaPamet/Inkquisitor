@@ -62,6 +62,7 @@ describe('explainSelection', () => {
             pairsOmitted: 3,
             omitted: 1,
             reasons: [],
+            rest: 'NEWEST_FIRST',
         };
         const { subject, pairs } = explainSelection(KEY, { selection, factIds: ['n', 'a', 'b', 'c'], newFactIds: ['n'] }, new Set(['n', 'a']));
         expect(pairs.map((p) => [p.newFactId, p.oldFactId, p.shown])).toEqual([['n', 'a', true], ['n', 'b', false]]);

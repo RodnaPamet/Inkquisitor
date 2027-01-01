@@ -78,7 +78,8 @@ it('shows an oversized subject\'s new fact beside the older fact it could contra
 
     const run = await runWithoutRls({ reason: 'test' }, (db) => db.continuityRun.findFirstOrThrow({ where: { bookId }, orderBy: { createdAt: 'desc' }, select: { metrics: true } }));
     const metrics = run.metrics as Record<string, unknown>;
-    expect(metrics.selection).toEqual({ witnessPairsShown: 1 });
+    // The tests' stub embedder is not the one measured: the rest of the call is the newest older facts (`continuity-by-meaning.test.ts` has the other).
+    expect(metrics.selection).toEqual({ witnessPairsShown: 1, fill: { OTHER_EMBEDDER: 1 } });
     expect(metrics.subjectFactsCut).toBe(8);
     expect(metrics).not.toHaveProperty('shadow');
     // Eight OLDER facts were left out, which earlier passes covered: the one new fact was checked, and that is what is said.

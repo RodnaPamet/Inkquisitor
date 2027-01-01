@@ -86,7 +86,10 @@ night, and run only on books that changed. The deep check, which uses an AI mode
 plans; on the Free plan the fixed rules still run every night.
 
 When an entry holds more facts than one check can read, the check reads its new facts first, then the earlier facts they
-could contradict (the two share a topic), shared out among the new ones, then the newest of the rest. When there are
+could contradict (the two share a topic), shared out among the new ones. What room is left goes first to any other new
+facts, then to earlier ones: those closest in meaning to the new ones, even when the two share no word, or the newest when
+that cannot be worked out (one of the entry's facts has not been indexed for searching by meaning yet, or the entry is checked
+together with claims from your draft, or the closest ones are too long to fit). When there are
 more new facts than the check can hold, the card says how many were left out, and the check is not called complete. They
 are not tried again by themselves; a later check may still read them beside a new fact they could contradict. When a check
 passes over an entry, the next one tries it again and counts every fact in it as new, so the facts it leaves out may include
