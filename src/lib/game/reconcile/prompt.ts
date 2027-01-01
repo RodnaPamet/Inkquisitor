@@ -23,11 +23,12 @@
  * the evaluation record (D11).
  */
 import { definePrompt, type PromptTemplate } from '@/lib/ai/prompt';
+import { OPENING_LINK_TYPES } from '@/lib/bible/condition';
 import type { FieldDef } from '@/lib/bible/template-schema';
 import { fieldView, type ReconcileRequestInput, type ReconcileRequestShape } from '@/lib/enrichment/prompt';
 import { GameReconcileOutputSchema } from './schema';
 
-export const GAME_RECONCILE_PROMPT_VERSION = 'game-reconcile.12.5.0';
+export const GAME_RECONCILE_PROMPT_VERSION = 'game-reconcile.12.5.1';
 export const GAME_RECONCILE_PROMPT_ID = 'game.reconcile';
 export const GAME_RECONCILE_PURPOSE = 'game.reconcile';
 
@@ -75,7 +76,7 @@ const GAME_RECONCILE_INSTRUCTIONS = [
     '',
     'Conditions (a field of type condition, or the needs of a new link):',
     '- The value is { join, atoms }: each atom { is, elementId, atLeast } names one entry of the data by its elementId, never by its name. "HAS" an item, ability or resource (atLeast is how many, 1 unless the answer gives a count), "DONE" a quest, "REACHED" a level.',
-    '- An atom may name only an entry the data shows with that id, and only one a link says opens the thing the condition is on (an "opens", "opened_by" or "requires" link the book holds, or one you propose under newRelations in the same output). Without such a link, leave the condition out.',
+    '- An atom may name only an entry the data shows with that id, and only one a link says opens the thing the condition is on: the entry whose field it is, or, for the needs of a link between two entries, the entry that link leads to (an "opens", "opened_by" or "requires" link the book holds, as the book block\'s "links" list them by elementId, or one you propose under newRelations in the same output). Without such a link, leave the condition out.',
     '- Several atoms: join "any" when the answer says either, any or or; join "all" when it says both, all or and. When it says neither, leave the condition out.',
     '',
     'Words the player reads (a field marked player_text):',
@@ -116,13 +117,35 @@ export function gameFieldView(f: FieldDef): Record<string, unknown> {
     };
 }
 
-/** The game's request: its template, schema and field view, and a names block of `{ elementId, kind, name }` cut to `limit`. */
-export function gameRequestShape(limit: number = GAME_ENTRIES_IN_PROMPT_MAX): ReconcileRequestShape {
+/** A link of the project as the `book` block shows it: its type and its two ends, by elementId. */
+export interface ShownLink {
+    readonly type: string;
+    readonly fromElementId: string;
+    readonly toElementId: string;
+}
+
+/**
+ * The game's request: its template, schema and field view, and a names block of `{ elementId, kind, name }` cut to
+ * `limit`, with the opening links (`OPENING_LINK_TYPES`) the project holds among what the call is shown (`links`, by elementId). A condition
+ * names its atoms only by such a link (`gameRulesFor`), so a link the model is not shown is one it cannot use: the
+ * first real-model round (2027-01-01) answered NO_CHANGE for every condition resting on a held link. A link is shown
+ * when both its ends are among the names shown or the round's own subjects (`subjectIds`), so halving the names halves
+ * the links with them.
+ */
+export function gameRequestShape(limit: number = GAME_ENTRIES_IN_PROMPT_MAX, links: readonly ShownLink[] = [], subjectIds: readonly string[] = []): ReconcileRequestShape {
     return {
         template: GAME_RECONCILE_PROMPT,
         schema: GameReconcileOutputSchema,
         fieldView: gameFieldView,
-        bookBlock: (elements: ReconcileRequestInput['bookElements']) =>
-            JSON.stringify({ elements: elements.slice(0, Math.min(limit, GAME_ENTRIES_IN_PROMPT_MAX)).map((e) => ({ elementId: e.elementId ?? null, kind: e.kind, name: e.name })) }),
+        bookBlock: (elements: ReconcileRequestInput['bookElements']) => {
+            const shown = elements.slice(0, Math.min(limit, GAME_ENTRIES_IN_PROMPT_MAX));
+            const ids = new Set<string>(subjectIds);
+            for (const e of shown) if (e.elementId) ids.add(e.elementId);
+            const held = links
+                .filter((l) => OPENING_LINK_TYPES.includes(l.type) && ids.has(l.fromElementId) && ids.has(l.toElementId))
+                .map((l) => ({ type: l.type, from: l.fromElementId, to: l.toElementId }))
+                .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to) || a.type.localeCompare(b.type));
+            return JSON.stringify({ elements: shown.map((e) => ({ elementId: e.elementId ?? null, kind: e.kind, name: e.name })), links: held });
+        },
     };
 }

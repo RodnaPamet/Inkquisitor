@@ -129,6 +129,30 @@ describe('conditions: the join the author said, over entries the call was shown 
         expect([any.kept, any.refused]).toEqual([[], ['JOIN_NOT_STATED']]);
     });
 
+    it('the call is shown the opening links it may use, by elementId, and no other link', async () => {
+        const model = answering([op(QUEST.id, 'needs', null)]);
+        const input = quest('Either the Grapple Hook or the Double Jump gets you in.');
+        await reconcileGame({ ...input, links: [...(input.links ?? []), { type: 'leads_to', fromElementId: LEVEL.id, toElementId: QUEST.id }] }, model);
+        const book = (model.last as { data: Array<{ label: string; text: string }> }).data.find((b) => b.label === 'book')!;
+        // Before this, no link reached the model, and it answered NO_CHANGE for every condition resting on one (2027-01-01).
+        expect(JSON.parse(book.text).links).toEqual([
+            { type: 'opens', from: JUMP.id, to: QUEST.id },
+            { type: 'opens', from: HOOK.id, to: QUEST.id },
+        ]);
+    });
+
+    it('a link is shown only while both its ends are: halving the names halves the links', async () => {
+        const model = answering([op(QUEST.id, 'needs', null)]);
+        const input = quest('Either the Grapple Hook or the Double Jump gets you in.');
+        await runReconcileStep(input, model, undefined, gameReconcileProfile({ worst: (blocks) => (blocks.find((b) => b.label === 'book')!.text.includes(JUMP.id) ? Number.MAX_SAFE_INTEGER : 0) }));
+        const book = (model.last as { data: Array<{ label: string; text: string }> }).data.find((b) => b.label === 'book')!;
+        const shown = JSON.parse(book.text) as { elements: Array<{ elementId: string }>; links: Array<{ from: string; to: string }> };
+        const ids = new Set([QUEST.id, ...shown.elements.map((e) => e.elementId)]);
+        expect(shown.elements.some((e) => e.elementId === JUMP.id)).toBe(false);
+        expect(shown.links.every((l) => ids.has(l.from) && ids.has(l.to))).toBe(true);
+        expect(shown.links.some((l) => l.from === JUMP.id)).toBe(false);
+    });
+
     it('an entry the call was never shown is ATOM_UNKNOWN; one shown that opens nothing here is ATOM_NOT_LINKED', async () => {
         const unknown = await reconcileGame(quest('You need the Silver Key.'), answering([op(QUEST.id, 'needs', { join: 'all', atoms: [{ is: 'HAS', elementId: 'i-silver-key', atLeast: 1 }] })]));
         expect(unknown.refused).toEqual(['ATOM_UNKNOWN']);
