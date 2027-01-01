@@ -10,4 +10,4 @@
  * (`record-gate.ts`), so one round never needs two calls. `tests/unit/game/reconcile/game-reconcile.test.ts` holds it false while
  * the committed record is not a model's that the model-mode gate mounts.
  */
-export const GAME_RECONCILE_LIVE = false;
+export const GAME_RECONCILE_LIVE = true;

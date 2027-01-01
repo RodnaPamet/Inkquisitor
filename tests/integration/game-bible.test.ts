@@ -25,7 +25,7 @@ import { addRelation, getRelation } from '@/app-layer/usecases/bible-relations';
 import { searchBook } from '@/app-layer/usecases/book-search';
 import { createBook } from '@/app-layer/usecases/books';
 import { getGapHuntPage, runGapHunt } from '@/app-layer/usecases/gap-hunts';
-import { closeRoundAndReconcile, GAME_RECONCILE_NOT_EVALUATED, loadRoundInput, reconcileRound } from '@/app-layer/usecases/enrichment-reconcile';
+import { closeRoundAndReconcile, loadRoundInput } from '@/app-layer/usecases/enrichment-reconcile';
 import { answerQuestion } from '@/app-layer/usecases/interview-answers';
 import { RELATED_MAX } from '@/app-layer/usecases/interview-state';
 import { getBookInterviewDefaults, setBookInterviewDefaults, setWorkspaceInterviewDefaults } from '@/app-layer/usecases/interview-defaults';
@@ -462,22 +462,15 @@ describe('the game’s packs and voices (12.5a)', () => {
         await startInterview(ctx, seeded.gameId, { scope: 'ELEMENT', elementId: seeded.maraId }, deps());
     });
 
-    it('a round about a game’s own entry waits for the game’s reconcile: REFUSED RECONCILE_NOT_EVALUATED, nothing sent; a game’s story is reconciled', async () => {
+    it('since its model record landed (2027-01-01), every round of a game goes to the game’s reconcile: its own entries, a story link with a game end, and its story', async () => {
+        // Before it, a round about a game's own entry was REFUSED RECONCILE_NOT_EVALUATED with nothing sent, its answers waiting.
         const quest = (await createElement(ctx, seeded.gameId, { kind: 'QUEST', name: 'Ring the bell' })).id;
         const calls = { n: 0 };
         const { sessionId } = await seedReconciledRound(ctx, seeded.gameId, quest, { reconciler: stubReconciler(calls) });
         const run = await prisma.reconcileRun.findFirstOrThrow({ where: { sessionId } });
-        expect([run.status, run.outcome, (run.metrics as { refusalReason?: string }).refusalReason]).toEqual(['REFUSED', 'RECONCILE_NOT_EVALUATED', GAME_RECONCILE_NOT_EVALUATED]);
-        expect(calls.n).toBe(0);
-        expect(await prisma.enrichmentProposal.count({ where: { sessionId } })).toBe(0);
-        // Asked again, it waits again: the answers are kept for the game's reconcile.
-        expect(await prisma.answer.count({ where: { question: { sessionId } } })).toBeGreaterThan(0);
-        const again = await reconcileRound(ctx, seeded.gameId, sessionId, '1', { reconciler: stubReconciler(calls) });
-        expect([again.status, again.outcome]).toEqual(['REFUSED', 'RECONCILE_NOT_EVALUATED']);
-        expect(calls.n).toBe(0);
+        expect([run.status, run.outcome]).toEqual(['DONE', 'OK']);
+        expect(calls.n).toBe(1);
 
-        // A story's link (`related_to`, asked with the story's pack) with a game's entry at one end waits too: the book's
-        // reconcile never saw a level at the end of a link.
         const linkId = (await addRelation(ctx, seeded.gameId, { fromElementId: seeded.orenId, toElementId: seeded.levelId, type: 'related_to' })).id;
         const linkView = await startInterview(ctx, seeded.gameId, { scope: 'SELECTION', relationIds: [linkId], depth: 2, detail: 3 }, DEPS());
         expect(linkView.round!.questions.length).toBeGreaterThan(0);
@@ -487,12 +480,12 @@ describe('the game’s packs and voices (12.5a)', () => {
         }
         await closeRoundAndReconcile(ctx, seeded.gameId, linkView.session.id, String(linkView.round!.number), { skipUnanswered: true }, { reconciler: stubReconciler(calls) });
         const linkRun = await prisma.reconcileRun.findFirstOrThrow({ where: { sessionId: linkView.session.id } });
-        expect([linkRun.status, linkRun.outcome]).toEqual(['REFUSED', 'RECONCILE_NOT_EVALUATED']);
-        expect(calls.n).toBe(0);
+        expect(linkRun.outcome).not.toBe('RECONCILE_NOT_EVALUATED');
+        expect(calls.n).toBe(2);
 
         const story = (await createElement(ctx, seeded.gameId, { kind: 'CHARACTER', name: 'The verger' })).id;
         const other = await seedReconciledRound(ctx, seeded.gameId, story, { reconciler: stubReconciler(calls) });
         expect((await prisma.reconcileRun.findFirstOrThrow({ where: { sessionId: other.sessionId } })).outcome).not.toBe('RECONCILE_NOT_EVALUATED');
-        expect(calls.n).toBe(1);
+        expect(calls.n).toBe(3);
     });
 });

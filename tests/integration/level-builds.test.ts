@@ -296,7 +296,13 @@ it('what was taken back was not built: the next one is compared with the one bef
     const { id: checkpointId, rollback } = await back({ do: 'LOOK' });
     expect((await back({ do: 'GO_BACK', checkpointId, previewSha256: rollback!.shown!.sha256, bytes: rollback!.shown!.bytes, files: {}, others: null })).rollback).toMatchObject({ state: 'DONE' });
     expect((await place()).last!.number).toBe(2);
-    expect((await changesOf(await build(wider))).filter(([, where]) => where!.includes(': '))).toHaveLength(1);
+    // Compared with build 2, not the build taken back: the crate's size changes, and nothing else but what the wider crate
+    // moved (the solver's seed hashes ids made new each run, so another thing may land elsewhere).
+    const wasSolved = new Map([...view.layout!.pieces, ...view.layout!.markers].map((t) => [t.id, JSON.stringify(t.solved)]));
+    const moved = [...wider.layout!.pieces, ...wider.layout!.markers].filter((t) => t.id !== CRATE && JSON.stringify(t.solved) !== wasSolved.get(t.id)).map((t) => `_${t.id.slice(-6)}`);
+    const changed = (await changesOf(await build(wider))).filter(([, where]) => where!.includes(': '));
+    expect(changed.filter(([, where]) => where!.endsWith(`_${CRATE.slice(-6)}`))).toHaveLength(1);
+    expect(changed.filter(([, where]) => !where!.endsWith(`_${CRATE.slice(-6)}`) && !moved.some((tail) => where!.endsWith(tail)))).toEqual([]);
 });
 
 it('an answer that was lost leaves no receipt, and the same one once the project was read back', async () => {

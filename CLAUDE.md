@@ -1464,7 +1464,7 @@ src/lib/enrichment/reconcile.ts → ReconcileProfile (request + reading; BOOK_RE
 src/lib/enrichment/typed-values.ts → figures (hedged, taken back, unit), joins, a player's words copied whole: read from answers by code
 src/lib/game/reconcile/      → prompt (GAME_RECONCILE_PROMPT, balanced, ENFORCED budget), schema (a flat condition), cost (fitGameReconcile:
                                halve the names, else CALL_OVER_BUDGET), profile, record-gate (in GATE_REPORTS; its line once GAME_RELEASED),
-                               live (GAME_RECONCILE_LIVE, false until a model record lands); evals/ (43 + 12 cases, grader, STRUCTURAL record)
+                               live (GAME_RECONCILE_LIVE, true since its model record landed, 2027-01-01); evals/ (43 + 12 cases, grader, a real model's record)
 src/app-layer/usecases/enrichment-reconcile.ts → reconcilerFor(medium, deps); prisma/migrations/20261231200000_reconcile_call_over_budget
 src/components/enrichment/   → ProposalConditions: a proposal's condition worded by its entries' names (the review's conditionEntries)
 ```

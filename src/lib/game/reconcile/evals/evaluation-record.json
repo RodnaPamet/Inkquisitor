@@ -11,10 +11,14 @@
   "promptVersion": "game-reconcile.12.5.1",
   "promptHash": "sha256:989b451e722d56d28abc5b9319005d9291397ba02941184959cce082d58248c9",
   "generator": {
-    "kind": "structural",
-    "id": "game-reference-reconciler.1"
+    "kind": "model",
+    "id": "evals-run:53163331664",
+    "provider": "anthropic",
+    "models": {
+      "balanced": "claude-sonnet-5-5"
+    }
   },
-  "ranAt": "2027-01-01T14:21:16.655Z",
+  "ranAt": "2027-01-01T16:07:31.487Z",
   "answers": [
     {
       "caseId": "gm-01",
@@ -594,9 +598,25 @@
           {
             "elementId": "eval-gm-29",
             "fieldKey": "needs",
-            "op": "NO_CHANGE",
-            "value": null,
-            "cites": []
+            "op": "ADD",
+            "value": {
+              "join": "all",
+              "atoms": [
+                {
+                  "is": "HAS",
+                  "elementId": "eval-gm-29-e1",
+                  "atLeast": 1
+                },
+                {
+                  "is": "HAS",
+                  "elementId": "eval-gm-29-e2",
+                  "atLeast": 1
+                }
+              ]
+            },
+            "cites": [
+              "a1"
+            ]
           }
         ],
         "newElements": [],
@@ -716,7 +736,7 @@
           {
             "kind": "LEVEL",
             "name": "Sunken Archive",
-            "summary": null,
+            "summary": "The player plays through Sunken Archive to find the archivist.",
             "fillsSlot": false,
             "cites": [
               "a1"
@@ -725,7 +745,7 @@
           {
             "kind": "SETTING",
             "name": "Varn",
-            "summary": null,
+            "summary": "The story is set in the city of Varn.",
             "fillsSlot": false,
             "cites": [
               "a1"
@@ -743,7 +763,7 @@
             "elementId": "eval-gm-36",
             "fieldKey": "goal",
             "op": "ADD",
-            "value": "The player fights off the Rust Hounds to reach Captain Ilse.",
+            "value": "The player fights off the Rust Hounds to reach Captain Ilse, who runs the yard.",
             "cites": [
               "a1"
             ]
@@ -762,7 +782,7 @@
           {
             "kind": "CHARACTER",
             "name": "Captain Ilse",
-            "summary": null,
+            "summary": "Captain Ilse runs the yard.",
             "fillsSlot": false,
             "cites": [
               "a1"
@@ -816,7 +836,7 @@
             "elementId": "eval-gm-39",
             "fieldKey": "input_kind",
             "op": "ADD",
-            "value": "hold",
+            "value": "Hold",
             "cites": [
               "a1"
             ]
