@@ -193,14 +193,16 @@ What happened after round 5, in one place. The figures are each repository's own
   linked with a step missing, and, since the second, those in flight whose revision no longer reconciles.
 - **Inflect, depth bound:** the two reports that carry the marker have pages, and say so when the walk stopped at its
   bound: a requirement's Traceability sheet and "Compare with another framework".
-- **Inkquisitor, I2:** similarity ranking was measured as a benchmark arm, and production is unchanged. By the plan's own
+- **Inkquisitor, I2:** similarity ranking was measured as a benchmark arm, and built into the nightly check on 1 January 2027. By the plan's own
   rule it is **not promoted**: on the development books it recovers no pair more than plain word overlap (0 of 30, which
   already shows them all). On the fresh holdout, run once on 31 December, it shows 47 of 60 older pairs against 36 for the live
-  selector, and leaves out twice as many of the recent facts newest-first would send. No model has read what it chooses. On 31 December the owner
+  selector, and leaves out twice as many of the recent facts newest-first would send. On 31 December the owner
   asked for one more test: a new unseen set, then one paid run of at most $15. The arm is adopted only if the model finds clearly more contradictions
   (the 95% interval of the paired difference is above zero), it loses at most 1 more recent pair in 30 than the live selector, and it
-  raises no more false alarms ([ROADMAP.md](ROADMAP.md), "The next test of search by meaning"). The set and the run are
-  prepared; nothing has been run.
+  raises no more false alarms ([ROADMAP.md](ROADMAP.md), "The next test of search by meaning"). **That rule is met.**
+  In the one paid run, on 1 January 2027 ($1.73), over entries with few new facts, the model found 33 of 36 contradictions from its calls and 26 from the live selector's (+0.19, 95% interval
+  0.08 to 0.33); it keeps 24 of 30 recent pairs, as the live selector does; neither raised a false alarm. Part of the gain comes with any order that is not newest-first (shuffled similarities show 27 to 31 of the 36). It is built, and takes effect on a host once that release is
+  deployed there ("The paid run", "Search by meaning in the nightly check").
 - **Inkquisitor, the FRESH run:** the owner approved it on 31 December: once, at most $17.50, published whatever it shows. How its result is
   read was written before the run. It was made that day, 101 calls for $2.09. The check found 24 of 40 seeded contradictions with the typed selector and 10
   with newest-first: +0.35 (95% interval 0.15 to 0.55), the most the run could show. It found every pair it was shown. The other 16 were never sent, and four of
@@ -233,7 +235,7 @@ the model against 9. The reviews since then have made that evidence weaker in fo
 3. **No simpler method was in the comparison the owner saw.** On the fresh holdout the typed selector shows 36 of the 60 older
    pairs, plain word overlap 25 (a lead that is not certain) and newest-first none. It also loses seven of 30 recent pairs
    that newest-first keeps. (Since 31 December: filling the rest of the call by similarity shows 47. That is
-   a benchmark figure; no model has been put to it.)
+   a benchmark figure. Since 1 January 2027 a model has been put to that way of filling a call, on a third set: `ROADMAP.md`, "The paid run".)
 4. **There is no reading from a real book.** Nothing says how often an entry has more facts than one check holds. The report
    that would say it is built (`npm run continuity:report`, counts only) and has nothing to read before books are live.
 

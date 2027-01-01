@@ -47,7 +47,8 @@
  *     named models' rows. The source is a factory the rebuild calls after its
  *     start point, so it is read lazily by type (`RebuildSource`).
  *  5. BOUNDED. `k ≤ MAX_SEARCH_K`, a write batch ≤ `MAX_UPSERT_BATCH`, a key
- *     listing ≤ `MAX_LIST_KEYS` (`./vector-search-params.ts`).
+ *     listing ≤ `MAX_LIST_KEYS`, a similarity reading ≤ `MAX_SIMILARITY_IDS` ids
+ *     a side and `MAX_SIMILARITY_COMPARISONS` (`./vector-search-params.ts`).
  *  6. IDEMPOTENT. Upserting a key whose stored hash and scope are the
  *     record's writes nothing and reports it `unchanged`.
  *
@@ -82,9 +83,13 @@ import {
     MAX_UPSERT_BATCH,
     MAX_WITHIN_IDS,
     MAX_PRESENT_IDS,
+    MAX_SIMILARITY_COMPARISONS,
+    MAX_SIMILARITY_IDS,
     VECTOR_SCOPES,
     VectorStoreError,
     keyOf,
+    type AnchorSimilarities,
+    type AnchorSimilarityQuery,
     type InWorkspace,
     type RebuildOutcome,
     type RevisionCount,
@@ -100,8 +105,10 @@ import {
     type VectorStoreBackend,
 } from './vector/types';
 
-export { MAX_LIST_KEYS, MAX_SEARCH_K, MAX_UPSERT_BATCH, VectorStoreError };
+export { MAX_LIST_KEYS, MAX_SEARCH_K, MAX_SIMILARITY_COMPARISONS, MAX_SIMILARITY_IDS, MAX_UPSERT_BATCH, VectorStoreError };
 export type {
+    AnchorSimilarities,
+    AnchorSimilarityQuery,
     InWorkspace,
     RebuildOutcome,
     RebuiltElsewhere,
@@ -180,6 +187,17 @@ const QUERY = z
     })
     .strict();
 
+const SIMILARITY = z
+    .object({
+        embeddingRevision: EMBEDDING_REVISION,
+        sourceModel: SOURCE_MODEL,
+        bookId: ROW_ID,
+        sourceIds: z.array(ROW_ID).max(MAX_SIMILARITY_IDS),
+        anchorIds: z.array(ROW_ID).max(MAX_SIMILARITY_IDS),
+    })
+    .strict()
+    .refine((q) => q.sourceIds.length * q.anchorIds.length <= MAX_SIMILARITY_COMPARISONS, { path: ['anchorIds'], message: 'too many comparisons' });
+
 const WORKSPACE_ID = z.string().min(1);
 
 /** Parse a scalar argument, refusing with a named reason rather than a ZodError. */
@@ -236,7 +254,7 @@ function boundedLimit(limit: number | undefined): number {
 
 // ─── Outcome metric ──────────────────────────────────────────────────
 
-type Operation = 'upsert' | 'search' | 'list_keys' | 'list_source_keys' | 'delete_source' | 'rebuild' | 'revision_counts' | 'delete_revision';
+type Operation = 'upsert' | 'search' | 'similarity' | 'list_keys' | 'list_source_keys' | 'delete_source' | 'rebuild' | 'revision_counts' | 'delete_revision';
 let requestCounter: ReturnType<ReturnType<typeof metrics.getMeter>['createCounter']> | undefined;
 let requestDuration: ReturnType<ReturnType<typeof metrics.getMeter>['createHistogram']> | undefined;
 
@@ -278,6 +296,12 @@ export interface VectorRepository {
     presentSources(db: VectorDb, workspaceId: string, embeddingRevision: string, sourceModel: string, sourceIds: readonly string[]): Promise<string[]>;
     /** The content hash chunk 0 of each of `sourceIds` holding one was embedded from (A-68: is the vector of the text as it stands?). */
     presentSourceHashes(db: VectorDb, workspaceId: string, embeddingRevision: string, sourceModel: string, sourceIds: readonly string[]): Promise<SourceHash[]>;
+    /**
+     * How close each of `sourceIds` is in meaning to the nearest of `anchorIds`: its highest cosine similarity to any of
+     * them, and every id (on either side) that holds no vector of this revision the book may read. Scores only, and
+     * none when no anchor holds a vector.
+     */
+    similarityToAnchors(db: VectorDb, workspaceId: string, query: AnchorSimilarityQuery): Promise<AnchorSimilarities>;
     /** Every vector of one source row, every revision: call it in the transaction that deletes the row. */
     deleteSource(db: VectorDb, workspaceId: string, sourceModel: string, sourceId: string): Promise<number>;
     /** The workspace's vectors counted by revision and source model (7.4: a model switch's coverage). */
@@ -387,6 +411,18 @@ export function createVectorRepository(store: VectorStoreBackend, options: { sou
                 mustBeRegistered(sourceModel);
                 const ids = must(z.array(ROW_ID).max(MAX_PRESENT_IDS), [...sourceIds], 'sourceIds');
                 return store.presentSourceHashes(db, workspaceId, embeddingRevision, sourceModel, ids);
+            });
+        },
+
+        similarityToAnchors(db, workspaceId, query) {
+            return observed('similarity', workspaceId, async () => {
+                must(WORKSPACE_ID, workspaceId, 'workspaceId');
+                const parsed = SIMILARITY.safeParse(query);
+                if (!parsed.success) throw new VectorStoreError('INVALID_QUERY', `invalid field(s): ${fieldsOf(parsed.error)}`);
+                mustBeRegistered(parsed.data.sourceModel);
+                const { scores, found } = await store.similarityToAnchors(db, workspaceId, parsed.data);
+                const held = new Set(found);
+                return { scores, missing: [...new Set([...parsed.data.sourceIds, ...parsed.data.anchorIds])].filter((id) => !held.has(id)) };
             });
         },
 

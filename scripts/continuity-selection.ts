@@ -169,7 +169,7 @@ if (jsonAt >= 0) {
     const ci = (c: PairedComparison) => `${c.onlyA} gained, ${c.onlyB} lost of ${c.cases}: ${c.difference!.toFixed(2)} [${c.interval![0].toFixed(2)}, ${c.interval![1].toFixed(2)}]`;
     out('\nTYPED against each arm, POSITIVE pairs, 95% bootstrap interval (a development statistic: one generator made every case)');
     for (const [name, rows] of Object.entries(report.paired)) for (const p of rows) out(`  ${name.padEnd(8)} ${p.against.padEnd(15)} by book ${ci(p.byBook)}  · by text (${p.byText.clusters}) [${p.byText.interval![0].toFixed(2)}, ${p.byText.interval![1].toFixed(2)}]`);
-    out('\nsemantic arm (benchmark only) against each simpler arm, POSITIVE pairs');
+    out('\nsemantic arm (built into the nightly check, where every fact has its vector) against each simpler arm, POSITIVE pairs');
     for (const [name, x] of Object.entries(report.semantic)) {
         out(`  ${name}: ${x.semantic.byFamily.POSITIVE.recovered}/${x.semantic.byFamily.POSITIVE.expected}, in-window kept ${x.semantic.byFamily.IN_WINDOW.recovered}/${x.semantic.byFamily.IN_WINDOW.expected}, displaced ${x.semantic.displaced} (${x.vectors}); ${x.work.entries} entries: ${x.work.vectorsRead} stored vectors read (or as many embeddings, in ${x.work.requests} requests), ${x.work.comparisons} comparisons`);
         for (const a of x.against) out(`    over ${a.arm.padEnd(15)} ${ci(a.paired)}  · ${a.displaced} more facts displaced${a.perExtraPair ? `, ${a.perExtraPair.displaced.toFixed(0)} an extra pair` : ''}`);

@@ -29,7 +29,13 @@
  *               is counted in a transaction of its own; the cursor moves past the
  *               subjects it covered, so a stop — or an unexpected error — keeps
  *               every page done, and an oversized subject's selection is explained
- *               in the same transaction. A page that
+ *               in the same transaction. That selection is the typed selector's
+ *               (`history-select.ts`), and what its new facts and their witnesses
+ *               leave of the call is filled BY MEANING: the older facts closest to
+ *               the new ones, from the vectors already stored
+ *               (`continuity-similarity.ts`), read once a night for the subjects
+ *               about to be sent. Where they cannot all be read it is filled newest
+ *               first, as before 1 January 2027. A page that
  *               fails in a way it will fail every night (over the per-call budget,
  *               an answer never valid) is passed over after
  *               `CONTINUITY_PAGE_FAILURES_MAX` such nights in a row (4.H-a, #62
@@ -87,11 +93,12 @@ import { MembershipRepository } from '@/app-layer/repositories/membership.reposi
 import { BibleFactRepository } from '@/app-layer/repositories/source.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
 import { skippedDeletedWorkspace, type DeletedWorkspaceSkip } from '@/app-layer/jobs/workspace-isolation';
+import { getEmbeddingProvider, type EmbeddingProvider } from '@/lib/ai/embeddings';
 import type { AuthorDataBlock } from '@/lib/ai/prompt';
 import { continuityCallWorstCase } from '@/lib/continuity/cost';
 import { defaultContinuityChecker, NIGHTLY_SHARE_REFUSED, type ContinuityChecker } from '@/lib/continuity/model-seam';
 import { planNight, subjectOrderKey, type NightPlan, type PlannedFact } from '@/lib/continuity/night-plan';
-import { selectHistory, type HistorySelection, type SelectableFact } from '@/lib/continuity/history-select';
+import { selectHistoryWithin, type selectHistory, type HistorySelection, type SelectableFact } from '@/lib/continuity/history-select';
 import { CONTINUITY_CALL_COST_BUDGET_MICRO_USD, CONTINUITY_PROMPT_VERSION, continuityBlocks, type CheckedDraftFactLine, type CheckedFactLine } from '@/lib/continuity/prompt';
 import { continuityGate, type ContinuityGateVerdict } from '@/lib/continuity/record-gate';
 import { detectRuleContradictions, type RuleFact } from '@/lib/continuity/rules';
@@ -116,6 +123,7 @@ import {
     type ContinuityOutcome,
     type ContinuityRunStatus,
     type ContradictionKind,
+    type SelectionFill,
 } from '@/lib/continuity/vocabulary';
 import { runInWorkspaceContext, type PrismaTx, jobScope } from '@/lib/db/rls-middleware';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
@@ -123,6 +131,7 @@ import { logger } from '@/lib/observability/logger';
 import { memberContext } from '@/app-layer/member-context';
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
 import { defaultSleep, waitForModelRate } from './bible-facts';
+import { readEntryCloseness, type EntryCloseness } from './continuity-similarity';
 import { deploymentPackRecordMode } from './interview-packs';
 import { modelUnavailableReason, nightShareStop, type NightlyShare } from './model-calls';
 import { nightShareFor } from './night-share';
@@ -159,6 +168,10 @@ export interface ContinuityCheckDeps {
     typedSelector?: boolean;
     /** Tests only: a selector of their own (one that fails). */
     select?: typeof selectHistory;
+    /** Tests only: `false` fills the rest of a call newest first, exactly as the rollback of search by meaning does (the selector given no `similarity`). */
+    fillByMeaning?: boolean;
+    /** The deployment's embedder, asked only which revision its vectors are filed under (tests: one of their own; null: none). */
+    embedder?: () => Pick<EmbeddingProvider, 'revision'> | null;
 }
 
 interface Counts {
@@ -186,9 +199,10 @@ interface Metrics {
     ruleGroupCut?: number;
     /**
      * Reasoning roadmap I (owner decision 2026-12-18): an oversized subject's facts are chosen by the typed selector
-     * (`selectHistory`). A COUNT only, never an id: the witness pairs the night's ANSWERED calls showed together.
+     * (`selectHistory`). COUNTS only, never an id: the witness pairs the night's ANSWERED calls showed together, and how
+     * the rest of those calls was filled, by code (1 January 2027; absent when none of them was a selection).
      */
-    selection?: { witnessPairsShown: number };
+    selection?: { witnessPairsShown: number; fill?: Partial<Record<SelectionFill, number>> };
     /** Subjects of a page the guard refused: passed over in this pass, never retried behind it. */
     guardRefusedSubjects?: number;
     /** #122: subjects in pages the model declined (2.1's MODEL_REFUSED): passed over, the night goes on. */
@@ -721,8 +735,9 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
         const worst = deps.worstCase ?? ((blocks: readonly AuthorDataBlock[]) => continuityCallWorstCase(blocks));
         // The call of a subject that does not go whole (more facts than one call holds, or halved by the budget) is chosen
         // by the typed selector (reasoning roadmap I, owner decision 2026-12-18): the facts new to this pass first, then
-        // the older facts each could contradict (a related predicate and a shared proposition word), then the newest of the
-        // rest. Facts past the pass's target are the next pass's. A subject that fits is sent whole.
+        // the older facts each could contradict (a related predicate and a shared proposition word), then the older facts
+        // closest in meaning to the new ones, or the newest where that cannot be known. Facts past the pass's target are
+        // the next pass's. A subject that fits is sent whole.
         const maxCalls = deps.callsPerNight ?? CONTINUITY_CALLS_PER_NIGHT;
         // The pair rows a call may store: its own part of the run's bound, so one entry's many pairs never leave the
         // night's next entry with none (and an explanation keyed on nothing, which a dismissal would hide for good).
@@ -737,6 +752,17 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
         /** The facts of a subject new to the pass (the selector's own test). */
         const newOf = (sub: NightSubject) => sub.facts.filter((f) => f.createdAt > sub.newSince && f.createdAt <= passTarget.getTime());
         const subjectOf = (key: string) => subjects.find((x) => x.key === key)!;
+        /** Each planned subject's closeness, read once a night: the planner asks for it as it selects, and may plan several times. */
+        const closeness = new Map<string, EntryCloseness>();
+        let embedder: Pick<EmbeddingProvider, 'revision'> | null | undefined;
+        const readCloseness = async (sub: NightSubject): Promise<EntryCloseness> => {
+            if (embedder === undefined) {
+                const chosen = deps.embedder ? null : getEmbeddingProvider();
+                embedder = deps.embedder ? deps.embedder() : chosen?.ok ? chosen.provider : null;
+            }
+            const olderIds = sub.facts.filter((f) => f.createdAt <= sub.newSince).map((f) => f.id);
+            return readEntryCloseness(ctx, { bookId: run.bookId, olderIds, newIds: newOf(sub).map((f) => f.id), holdsDraft: sub.facts.some((f) => draftOf.has(f.id)) }, embedder, run.id);
+        };
         /** The LAST selection made for each subject: a halving selects again, and what the call holds is the last one. */
         const held = new Map<string, HeldSelection>();
         const heldOf = (call: { subjectKeys: readonly string[] }) => (call.subjectKeys.length === 1 ? held.get(call.subjectKeys[0]) : undefined);
@@ -753,7 +779,9 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
                 const planned = new Map(facts.map((f) => [f.id, f] as const));
                 const sub = byFact.get(facts[0].id)!;
                 selecting = sub.key;
-                const chosen = (deps.select ?? selectHistory)<SelectableFact>({
+                // By meaning only where it costs the call no fact: the planner's own budget, asked first (`selectHistoryWithin`).
+                const fits = (picked: readonly SelectableFact[]) => worst(blocksOf(picked.map((f) => planned.get(f.id)!.row))) <= CONTINUITY_CALL_COST_BUDGET_MICRO_USD;
+                const chosen = selectHistoryWithin<SelectableFact>({
                     facts: facts.map((f) => ({ ...asRuleFact(f.row, draftOf.get(f.id)), createdAt: f.createdAt })),
                     maxFacts,
                     fullCall,
@@ -762,7 +790,9 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
                     clock,
                     comparable: mayCompare,
                     exclude,
-                });
+                    // Its rollback is this one argument taken away: the rest of the call newest first (docs/reasoning/ROADMAP.md, "Search by meaning in the nightly check").
+                    ...(deps.fillByMeaning === false ? {} : { similarity: closeness.get(sub.key)?.scores }),
+                }, fits, deps.select);
                 held.set(sub.key, { selection: chosen, factIds: facts.map((f) => f.id), newFactIds: newOf(sub).map((f) => f.id) });
                 const picked = chosen.facts.map((f) => planned.get(f.id)!);
                 selecting = null;
@@ -792,24 +822,50 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
         };
         // What the calls already answered tonight add to the plan's own counts (a night is planned again when the author
         // turns the reading of the draft off in the middle of it).
-        const answered = { calls: 0, cut: 0, pairs: 0 };
+        const answered: { calls: number; cut: number; pairs: number; fill: Partial<Record<SelectionFill, number>> } = { calls: 0, cut: 0, pairs: 0, fill: {} };
+        /** How what a selected call's new facts and witnesses left was filled. Null: closeness was known and not used (the rollback). */
+        const fillOf = (key: string, selection: HeldSelection): SelectionFill | null => {
+            if (selection.selection.rest !== 'NEWEST_FIRST') return selection.selection.rest;
+            const known = closeness.get(key)?.fill ?? null;
+            return known === 'BY_MEANING' ? null : known;
+        };
+        const shownSelection = () => ({ witnessPairsShown: answered.pairs, ...(Object.keys(answered.fill).length > 0 ? { fill: { ...answered.fill } } : {}) });
         const planNow = async (): Promise<Plan> => {
             const maxNow = maxCalls - answered.calls;
-            let next = planWithout(new Set(), subjects, maxNow);
-            // A pair the book already holds a proposal for (tonight's rule sweep's included) would be dropped after the paid
-            // answer, so it takes no witness's place. One read, for the chosen subjects only; none chosen, none made.
-            const chosenIds = next.calls.flatMap((c) => heldOf(c)?.factIds ?? []);
-            if (chosenIds.length > 0) {
+            const proposed = new Set<string>();
+            const asked = new Set<string>();
+            let next = planWithout(proposed, subjects, maxNow);
+            // Two things are read for the subjects this plan selected for (at most one a call and the one it stopped at;
+            // none selected, nothing read), and the night is planned again with them. The second plan selects for the same
+            // subjects unless a different choice of facts costs differently under the budget: then those it reached are read
+            // for too, each round settling at least one subject more.
+            for (let fresh = [...held]; fresh.length > 0; fresh = [...held].filter(([key]) => !asked.has(key))) {
+                let changed = false;
+                for (const [key] of fresh) asked.add(key);
+                // A pair the book already holds a proposal for (tonight's rule sweep's included) would be dropped after the
+                // paid answer, so it takes no witness's place. One read.
+                const chosenIds = fresh.flatMap(([, h]) => h.factIds);
                 const drafts = chosenIds.flatMap((id) => {
                     const side = draftOf.get(id);
                     return side ? [{ id, sceneId: side.sceneId, claimKey: side.claimKey }] : [];
                 });
-                const proposed = await runInWorkspaceContext(ctx, (db) => FactProposalRepository.proposedAmong(db, ctx.workspaceId, chosenIds, drafts));
-                if (proposed.size > 0) next = planWithout(proposed, subjects, maxNow);
+                for (const pair of await runInWorkspaceContext(ctx, (db) => FactProposalRepository.proposedAmong(db, ctx.workspaceId, chosenIds, drafts))) {
+                    proposed.add(pair);
+                    changed = true;
+                }
+                // How close each one's older facts are in meaning to its new ones. One read a subject, kept for the night.
+                for (const [key] of fresh) {
+                    if (closeness.has(key)) continue;
+                    const read = await readCloseness(subjectOf(key));
+                    closeness.set(key, read);
+                    if (read.scores) changed = true;
+                }
+                if (!changed) break;
+                next = planWithout(proposed, subjects, maxNow);
             }
             metrics.subjectFactsCut = answered.cut + next.cut;
             counts.subjectsRemaining = next.remaining + next.covered;
-            metrics.selection = { witnessPairsShown: answered.pairs };
+            metrics.selection = shownSelection();
             return next;
         };
         /** The night's first subject can go in no call: the page fails (counted, and passed over after enough nights in a row). */
@@ -857,6 +913,8 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
                 // of the night is planned again from the cursor, over the bible's facts alone.
                 readsDraft = false;
                 subjects = passSubjects(false);
+                // An entry chosen without closeness for its draft facts holds none any more: it is read for again.
+                for (const [key, c] of closeness) if (c.fill === 'DRAFT_FACTS') closeness.delete(key);
                 plan = await planNow();
                 const halted = await stuck(plan);
                 if (halted) return halted;
@@ -977,7 +1035,9 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
             counts.subjectsRemaining -= call.subjectKeys.length;
             if (only) answered.cut += only.facts.length - call.facts.length;
             answered.pairs += chosen?.selection.pairs.length ?? 0;
-            metrics.selection = { witnessPairsShown: answered.pairs };
+            const fill = chosen ? fillOf(call.subjectKeys[0], chosen) : null;
+            if (fill) answered.fill[fill] = (answered.fill[fill] ?? 0) + 1;
+            metrics.selection = shownSelection();
             cursor = callCursor;
         }
         if (plan.remaining > 0 || plan.overBudget) {

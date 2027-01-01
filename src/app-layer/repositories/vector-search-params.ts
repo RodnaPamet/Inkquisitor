@@ -41,3 +41,10 @@ export const MAX_SEARCH_SOURCE_MODELS = 32;
 export const MAX_WITHIN_IDS = 256;
 /** Source ids `presentSources` is asked about at most a call. */
 export const MAX_PRESENT_IDS = 500;
+/** Ids on either side of one `similarityToAnchors` call: as many facts as the nightly check reads of a book. */
+export const MAX_SIMILARITY_IDS = 4000;
+/**
+ * And their product, the comparisons one call makes: the most two sides of 4,000 ids in all can give. Measured at 768
+ * dimensions through this repository (docs/implementation-notes/2027-01-01-search-by-meaning-live.md): inside a workspace transaction's ten seconds.
+ */
+export const MAX_SIMILARITY_COMPARISONS = 4_000_000;

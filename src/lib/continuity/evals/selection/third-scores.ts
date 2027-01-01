@@ -2,7 +2,7 @@
  * THE THIRD HOLDOUT'S COMMITTED SIMILARITIES, read from the repository. Scripts and tests only (it reads a file).
  *
  * `npm run continuity:embeddings -- … --third --out <file>` makes them once; the paid run reads the committed file and no
- * other, so what it selected by can be replayed. None is committed until the free comparison is made.
+ * other, so what it selected by can be replayed.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';

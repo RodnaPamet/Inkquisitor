@@ -3,14 +3,16 @@
  *
  * COUNTS ONLY. In: a book's finished runs as they were stored (counts, codes, cost), the decisions on what those runs
  * proposed, and how many explanations were dismissed. Out: per book and pass, and per size band, how many nights a pass
- * took, what it cost, what the author did with what it proposed, and how often something was CUT — the read's cap, an
- * entry past one call, the rules' group, the draft's own bound. A book is an ordinal: no id, name or word leaves here.
+ * took, what it cost, what the author did with what it proposed, how the calls of entries past one call were filled (by
+ * meaning, or newest first and why), and how often something was CUT — the read's cap, an entry past one call, the
+ * rules' group, the draft's own bound. A book is an ordinal: no id, name or word leaves here.
  *
  * A PASS is the run of nights from the first that worked on it to the one that completed it (OK, or NO_FACTS). A night
  * skipped (the book deleted, read-only, nobody to act as) or that found nothing new belongs to none, and is counted; one
  * STOPPED that way after a call was made is a night of its pass, its cost, calls and proposals included.
  * Rule 6: a figure over no pass, no decision or no fact is `null` ("not assessed"), never 0% or 100%.
  */
+import { SELECTION_FILLS } from './vocabulary';
 
 export interface ReportRun {
     bookKey: string;
@@ -62,6 +64,8 @@ export interface PassReport {
     calls: number;
     costMicroUsd: number;
     witnessPairs: number;
+    /** How the rest of each answered call of an entry past one call was filled, by code (`SELECTION_FILLS`; none before 1 January 2027). */
+    fills: Record<string, number>;
     /** The nights that stopped without finishing, by outcome. */
     stops: Record<string, number>;
     /** Deep proposals by their status now. */
@@ -94,7 +98,7 @@ export interface BandReport {
 export interface PilotReport {
     books: Array<{ book: number; passes: PassReport[]; skippedNights: number; dismissals: number }>;
     bands: BandReport[];
-    totals: { books: number; passes: number; finished: number; costMicroUsd: number; proposals: Record<string, number>; usefulShare: number | null; dismissals: number };
+    totals: { books: number; passes: number; finished: number; costMicroUsd: number; fills: Record<string, number>; proposals: Record<string, number>; usefulShare: number | null; dismissals: number };
     truncated: boolean;
 }
 
@@ -122,7 +126,7 @@ function usefulShare(proposals: Readonly<Record<string, number>>): number | null
     return total === 0 ? null : decided.filter(([s]) => s !== 'REJECTED').reduce((n, [, c]) => n + c, 0) / total;
 }
 
-const emptyPass = (): PassReport => ({ nights: 0, finished: false, band: null, facts: 0, entriesChecked: 0, calls: 0, costMicroUsd: 0, witnessPairs: 0, stops: {}, proposals: {}, cuts: { read: false, entryFacts: 0, ruleFacts: 0, draftFacts: 0 } });
+const emptyPass = (): PassReport => ({ nights: 0, finished: false, band: null, facts: 0, entriesChecked: 0, calls: 0, costMicroUsd: 0, witnessPairs: 0, fills: {}, stops: {}, proposals: {}, cuts: { read: false, entryFacts: 0, ruleFacts: 0, draftFacts: 0 } });
 
 export function pilotReport(input: ReportInput): PilotReport {
     const byRun = new Map<string, Record<string, number>>();
@@ -140,7 +144,7 @@ export function pilotReport(input: ReportInput): PilotReport {
                 skippedNights++;
                 continue;
             }
-            const m = (typeof r.metrics === 'object' && r.metrics !== null ? r.metrics : {}) as Record<string, unknown> & { selection?: { witnessPairsShown?: unknown } };
+            const m = (typeof r.metrics === 'object' && r.metrics !== null ? r.metrics : {}) as Record<string, unknown> & { selection?: { witnessPairsShown?: unknown; fill?: unknown } };
             pass ??= emptyPass();
             pass.nights++;
             pass.facts = Math.max(pass.facts, r.factsRead);
@@ -151,6 +155,9 @@ export function pilotReport(input: ReportInput): PilotReport {
             // first call sent none of it, and the next night plans the same entry again.
             if (r.callsMade > 0) {
                 pass.witnessPairs += num(m.selection?.witnessPairsShown);
+                const fill = (typeof m.selection?.fill === 'object' && m.selection.fill !== null ? m.selection.fill : {}) as Record<string, unknown>;
+                // Only the codes the check writes: whatever else a stored run holds never reaches the report.
+                for (const code of SELECTION_FILLS) if (num(fill[code]) > 0) add(pass.fills, { [code]: num(fill[code]) });
                 pass.cuts.entryFacts += num(m.subjectFactsCut);
             }
             pass.cuts.read ||= m.factsCut === true;
@@ -198,6 +205,7 @@ export function pilotReport(input: ReportInput): PilotReport {
             passes: passes.length,
             finished: passes.filter((p) => p.finished).length,
             costMicroUsd: passes.reduce((n, p) => n + p.costMicroUsd, 0),
+            fills: passes.reduce<Record<string, number>>((into, p) => (add(into, p.fills), into), {}),
             proposals,
             usefulShare: usefulShare(proposals),
             dismissals: books.reduce((n, b) => n + b.dismissals, 0),
@@ -219,6 +227,7 @@ export function pilotReportLines(r: PilotReport): string[] {
     return [
         `Books ${r.totals.books}; passes ${r.totals.passes}, finished ${r.totals.finished}; cost ${usd(r.totals.costMicroUsd)}.`,
         `Deep proposals: ${counts(r.totals.proposals)}. Useful, of those decided: ${pct(r.totals.usefulShare)}. Explanations dismissed: ${r.totals.dismissals}.`,
+        `Calls of entries past one call, by how their rest was filled: ${counts(r.totals.fills)}.`,
         ...(r.truncated ? ['CUT: more runs exist than were read; the oldest are missing.'] : []),
         '',
         'By size (live facts read):',
@@ -233,7 +242,7 @@ export function pilotReportLines(r: PilotReport): string[] {
             `  Book ${b.book}: ${b.passes.length} passes, ${b.skippedNights} nights skipped or with nothing new, ${b.dismissals} explanations dismissed`,
             ...b.passes.map(
                 (p, i) =>
-                    `    pass ${i + 1}${p.finished ? '' : ' (under way)'}: ${p.nights} nights, ${p.facts} facts, ${p.entriesChecked} entries, ${p.calls} calls, ${usd(p.costMicroUsd)}, ${p.witnessPairs} witness pairs; ` +
+                    `    pass ${i + 1}${p.finished ? '' : ' (under way)'}: ${p.nights} nights, ${p.facts} facts, ${p.entriesChecked} entries, ${p.calls} calls, ${usd(p.costMicroUsd)}, ${p.witnessPairs} witness pairs, rest filled ${counts(p.fills)}; ` +
                     `proposals ${counts(p.proposals)}; stops ${counts(p.stops)}; cut: read ${p.cuts.read ? 'yes' : 'no'}, entries ${p.cuts.entryFacts}, rules ${p.cuts.ruleFacts}, draft ${p.cuts.draftFacts}`,
             ),
         ]),

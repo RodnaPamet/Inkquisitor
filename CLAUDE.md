@@ -1924,7 +1924,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`RebuildSource`, #32 item 4) the rebuild calls only after its start point, returning an async iterable
   that reads the source rows as it goes (an array is not one). A rebuild of an empty source is refused unless
   `allowEmpty` (rule 6), and even then erases only the named models' rows. Search is exact (no HNSW index until the production
-  model is chosen; see `vector-search-params.ts`). The migration's `CREATE
+  model is chosen; see `vector-search-params.ts`). `similarityToAnchors` is the one other scored reading: each named row's highest
+  cosine to some others, in one bounded statement, scores only (none when no anchor holds one), and exactly the ids that hold no vector (`missing`). The migration's `CREATE
   EXTENSION vector` needs a superuser: the image's `POSTGRES_USER` in the dev
   stack and CI, an operator once in production (the migration's header).
   Embeddings come from `getEmbeddingProvider()`: the stub unless
@@ -3142,6 +3143,23 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   the `selectOversized` argument taken away, never a revert
   (`docs/reasoning/ROADMAP.md`, "Rolling the selector back"; a test takes the
   same step with `typedSelector: false`).
+  THE REST OF THE CALL IS FILLED BY MEANING (the owner's rule met, 2027-01-01): what the new facts and their witnesses
+  leave goes to the older facts by their highest cosine to any of the pass's new facts (`selectHistory`'s `similarity`,
+  the ONE function the benchmark arm calls too, `similarityScore` the one scaling), ties the newest; it moves no new fact,
+  no witness and no prompt (a call's cost may differ with its sentences' length, inside the same budget; where the newest facts
+  would be over it and the closest are not, the call holds MORE and the night may reach one entry further). NEVER FEWER FACTS FOR IT (`selectHistoryWithin`): where the closest facts put the call over its per-call budget and
+  the typed choice at that size is inside it, the typed one is sent (`OVER_BUDGET`), never a halved call. ALL OR NOTHING per entry (`continuity-similarity.ts`): every older AND new fact
+  with a stored vector under `SIMILARITY_EMBEDDING_REVISION`, the embedder that was measured, else the newest-first call
+  exactly, never a ranking against some; an entry holding any draft fact (never embedded; with `deepReadsDraft` on, probably most large entries) always so
+  (ranking only the others is not what was tested: do not), and a read that fails
+  too (a code logged, the night goes on). Vectors are only READ, in one statement an entry a night
+  (`getVectorRepository().similarityToAnchors`), for the entries the plan selected for, which is then planned again;
+  never embed anything there. A fact found with NO VECTOR is queued again (an `EmbeddingTask`, `queueTasks`, at most
+  `SIMILARITY_REQUEUE_MAX` an entry, its own transaction, a failure a code in the log): the dispatcher drops a task after
+  five failures and a finished backfill does not come back, so without it one outage of TEI would turn the entry off for
+  good. `metrics.selection.fill` counts the answered calls by `SELECTION_FILLS`; a `VECTORS_MISSING` that stays means TEI. ITS
+  ROLLBACK is the `similarity` argument of `selectHistoryWithin` taken away (a test's `fillByMeaning: false`; `docs/reasoning/ROADMAP.md`, "Search by meaning in
+  the nightly check"). Changing the embedding model, its size or its prefix turns it off until it is measured again.
   THE SELECTION (hardened 2026-12-24): the pass's NEW facts get their places
   first (`NEW_FACT_SHARE` of a full call, 50, however the call is halved, less
   `WITNESS_RESERVE` of it; past that the ones with a witness first), THEN their
@@ -3155,15 +3173,14 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   draft mismatch by its bible fact, scene and claim, since a scene read again stores
   the same claim as another fact). A new fact the call lacks is `NEW_FACTS_CUT`;
   `metrics.selection` counts the ANSWERED calls' witness
-  pairs shown, never an id. THE READ (`listLiveForBook`, past 4,000 facts) keeps
+  pairs shown and how their rest was filled, never an id. THE READ (`listLiveForBook`, past 4,000 facts) keeps
   the newest by ARRIVAL, a source fact's being its confirmation (`arrivedAt`),
   never by `createdAt`: ordered so, one confirmed late was cut and then covered
   unread. A CHANGE TO THE SELECTOR is measured with `npm run
   continuity:selection` (its many-new-facts rows too) and judged on a holdout no
-  arm has seen: both frozen sets are used (the first three times,
-  `fresh-cases.ts` once). A third (`third-cases.ts`) is frozen with its rule (`third-rule.ts`) for one test of the semantic arm:
-  run no arm on it, and look at none, before its similarities are committed. For anything else make another, commit its digest first and run every
-  arm once. A run over the CLEAN60 sample is judged by `clean-false-alarms.ts` as it stood before the run, one over THIRD by `third-rule.ts`, and one over
+  arm has seen: all three frozen sets are used (the first three times,
+  `fresh-cases.ts` once, `third-cases.ts` once, for the semantic arm by `third-rule.ts`, its paid run made on 2027-01-01). Make a fourth, commit its
+  digest first and run every arm once. A run over the CLEAN60 sample is judged by `clean-false-alarms.ts` as it stood before the run, one over THIRD by `third-rule.ts`, and one over
   FRESH by "How the FRESH run will be read" in `docs/reasoning/ROADMAP.md`: a change to any of them after its run is a new question. A frozen set is never edited (its digest is pinned); what its arms
   scored is in `docs/reasoning/ROADMAP.md`. The evaluation modules are never
   imported by the check.

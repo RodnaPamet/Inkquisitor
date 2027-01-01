@@ -13,10 +13,12 @@
  */
 import { cosine } from '@/lib/ai/embeddings/calibration';
 import { MAX_EMBED_BATCH } from '@/lib/ai/embeddings/types';
+import { SIMILARITY_SCALE, similarityScore } from '../../similarity';
 import type { SelectionCase } from './cases';
 import { benchmarkStatementsDigest, type SemanticScores } from './semantic';
 
-export const SCORE_SCALE = 1_000;
+/** The check's own scale and rounding, so a tie here is a tie there. */
+export const SCORE_SCALE = SIMILARITY_SCALE;
 
 /** Embeds one batch, in order, or says why it could not. */
 export type EmbedStatements = (texts: readonly string[]) => Promise<{ ok: true; vectors: ReadonlyArray<readonly number[]> } | { ok: false; reason: string }>;
@@ -54,7 +56,7 @@ export async function makeSemanticScores(
             const to = against === 'ENTRY' ? (newOf.get(f.subjectId) ?? []) : fresh;
             if (f.arrivedAt > c.coveredThrough || to.length === 0) return -1;
             // A similarity below zero is none at all: -1 is kept for "no score".
-            return Math.max(0, Math.round(Math.max(...to.map((n) => cosine(vectorOf.get(f.statement)!, vectorOf.get(n.statement)!))) * SCORE_SCALE));
+            return similarityScore(Math.max(...to.map((n) => cosine(vectorOf.get(f.statement)!, vectorOf.get(n.statement)!))));
         });
     }
     return {

@@ -173,6 +173,57 @@ describe('upsert and search through the seam', () => {
     });
 });
 
+describe('how close each row is to the nearest of some others (similarityToAnchors)', () => {
+    const HAND = `hand-${randomBytes(4).toString('hex')}@4:d4:p00000000`;
+    const OTHER = `other-${randomBytes(4).toString('hex')}@4:d4:p00000000`;
+    const hand = (sourceId: string, embedding: number[], bookId: string | null, over: Partial<VectorRecord> = {}): VectorRecord => ({ sourceModel: 'FixtureNote', sourceId, chunkIndex: 0, embeddingRevision: HAND, bookId, contentHash: vectorContentHash(FIXTURE_HASH_SCOPE, `${sourceId}:${over.chunkIndex ?? 0}`), embedding, ...over });
+    const id = { near: uid('near'), far: uid('far'), two: uid('two'), series: uid('series'), otherBook: uid('other-book'), otherRev: uid('other-rev'), otherModel: uid('other-model'), theirs: uid('theirs'), n1: uid('n1'), n2: uid('n2') };
+    const ask = (sourceIds: string[], anchorIds = [id.n1, id.n2], over: { bookId?: string; embeddingRevision?: string } = {}) => ({ embeddingRevision: HAND, sourceModel: 'FixtureNote', bookId: aBible.bookId, sourceIds, anchorIds, ...over });
+    const rounded = (r: { scores: Array<{ sourceId: string; score: number }> }) => Object.fromEntries(r.scores.map((s) => [s.sourceId, Number(s.score.toFixed(3))]));
+
+    beforeAll(async () => {
+        const secondBook = (await seedBible(actx, 'vec-a2')).bookId;
+        await inA(async (db) => {
+            await repo.upsert(db, actx.workspaceId, [
+                hand(id.near, [5, 5, 0, 0], aBible.bookId),
+                hand(id.far, [0, 0, 0, 1], aBible.bookId),
+                // Two chunks: the row's score is its better one's.
+                hand(id.two, [0, 0, 0, 1], aBible.bookId),
+                hand(id.two, [0, 0.8, 0.6, 0], aBible.bookId, { chunkIndex: 1 }),
+                hand(id.series, [0, 1, 0, 0], null),
+                hand(id.otherBook, [1, 0, 0, 0], secondBook),
+                hand(id.otherModel, [1, 0, 0, 0], aBible.bookId, { sourceModel: 'FixtureElement' }),
+                hand(id.n1, [1, 0, 0, 0], aBible.bookId),
+                hand(id.n2, [0, 3, 0, 0], aBible.bookId),
+            ]);
+            await repo.upsert(db, actx.workspaceId, [hand(id.otherRev, [1, 0, 0, 0], aBible.bookId, { embeddingRevision: OTHER })]);
+        });
+        await inB((db) => repo.upsert(db, bctx.workspaceId, [hand(id.theirs, [1, 0, 0, 0], bBible.bookId)]));
+    });
+
+    it('the highest cosine to any anchor over the row’s chunks, whatever the vectors’ lengths; a vector of no book is read', async () => {
+        const r = await inA((db) => repo.similarityToAnchors(db, actx.workspaceId, ask([id.near, id.far, id.two, id.series])));
+        expect(rounded(r)).toEqual({ [id.near]: 0.707, [id.far]: 0, [id.two]: 0.8, [id.series]: 1 });
+        expect(r.missing).toEqual([]);
+    });
+
+    it('another book’s, revision’s, model’s or workspace’s vector is missing, never a score, on either side', async () => {
+        const hidden = [id.otherBook, id.otherRev, id.otherModel, id.theirs];
+        const r = await inA((db) => repo.similarityToAnchors(db, actx.workspaceId, ask([id.near, ...hidden])));
+        expect([Object.keys(rounded(r)), r.missing]).toEqual([[id.near], hidden]);
+        const anchors = await inA((db) => repo.similarityToAnchors(db, actx.workspaceId, ask([id.near], [id.n2, ...hidden])));
+        expect([rounded(anchors), anchors.missing]).toEqual([{ [id.near]: 0.707 }, hidden]);
+        // With no anchor left nothing is scored, and only those that hold none are named; asked with none at all, nothing is read.
+        expect(await inA((db) => repo.similarityToAnchors(db, actx.workspaceId, ask([id.near], hidden)))).toEqual({ scores: [], missing: hidden });
+        expect(await inA((db) => repo.similarityToAnchors(db, actx.workspaceId, ask([id.near], [], {})))).toEqual({ scores: [], missing: [id.near] });
+    });
+
+    it('is refused outside the workspace’s own transaction', async () => {
+        expect(await refusal(repo.similarityToAnchors(prisma, actx.workspaceId, ask([id.near])))).toBe('NOT_IN_WORKSPACE_CONTEXT');
+        expect(await refusal(inB((db) => repo.similarityToAnchors(db, actx.workspaceId, ask([id.near]))))).toBe('NOT_IN_WORKSPACE_CONTEXT');
+    });
+});
+
 describe('content-hash idempotence', () => {
     it('the same key and hash writes nothing (updatedAt and the vector stay); a new hash replaces the vector', async () => {
         const id = uid('q-idem');

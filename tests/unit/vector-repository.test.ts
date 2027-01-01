@@ -39,6 +39,8 @@ import {
     createVectorRepository,
     getVectorRepository,
     MAX_SEARCH_K,
+    MAX_SIMILARITY_COMPARISONS,
+    MAX_SIMILARITY_IDS,
     VectorStoreError,
     type InWorkspace,
     type RebuildSource,
@@ -162,6 +164,47 @@ describe('search: top-k by cosine, within a book and source models when asked', 
         await repo.upsert(DB, A, [rec('z9', 0, [0, 0, 1, 0]), rec('a1', 0, [0, 0, 2, 0])]);
         const hits = await repo.search(DB, A, { embeddingRevision: REV, embedding: [0, 0, 1, 0], k: 2 });
         expect(hits.map((h) => h.sourceId)).toEqual(['a1', 'z9']);
+    });
+});
+
+describe('how close each row is to the nearest of some others', () => {
+    const ask = (over: Partial<Parameters<VectorRepository['similarityToAnchors']>[2]> = {}) => ({ embeddingRevision: REV, sourceModel: 'Question', bookId: BOOK, sourceIds: ['q1', 'q2'], anchorIds: ['n1', 'n2'], ...over });
+    const scoresOf = (r: { scores: Array<{ sourceId: string; score: number }> }) => Object.fromEntries(r.scores.map((s) => [s.sourceId, Number(s.score.toFixed(3))]));
+
+    beforeEach(async () => {
+        await repo.upsert(DB, A, [...DOC1, ...DOC2, rec('n1', 0, [0, 0, 2, 0]), rec('n2', 0, [3, 3, 0, 0])]);
+    });
+
+    it('the highest cosine over its chunks and the anchors, whatever the vectors’ lengths', async () => {
+        const r = await repo.similarityToAnchors(DB, A, ask());
+        // q1's second chunk leans towards n2 a little more than its first.
+        expect(scoresOf(r)).toEqual({ q1: 0.781, q2: 0.707 });
+        expect(r.missing).toEqual([]);
+    });
+
+    it('names every id, on either side, that holds no vector, and no other; with no anchor left, nothing is scored', async () => {
+        expect(await repo.similarityToAnchors(DB, A, ask({ sourceIds: ['q1', 'gone'], anchorIds: ['n1', 'unread'] }))).toMatchObject({ missing: ['gone', 'unread'] });
+        const none = await repo.similarityToAnchors(DB, A, ask({ anchorIds: ['unread'] }));
+        expect(none).toEqual({ scores: [], missing: ['unread'] });
+    });
+
+    it('never another workspace’s, another book’s or another revision’s vector; one filed under no book is read', async () => {
+        await repo.upsert(DB, B, [rec('q9', 0, [1, 0, 0, 0])]);
+        await repo.upsert(DB, A, [rec('q8', 0, [1, 0, 0, 0], 'q8', 'book-2'), rec('q7', 0, [0, 0, 1, 0], 'q7', null)]);
+        await repo.upsert(DB, A, [{ ...rec('q6', 0, [1, 0, 0, 0]), embeddingRevision: 'other@4:d4:p00000000' }]);
+        const r = await repo.similarityToAnchors(DB, A, ask({ sourceIds: ['q9', 'q8', 'q7', 'q6'] }));
+        expect([scoresOf(r), r.missing]).toEqual([{ q7: 1 }, ['q9', 'q8', 'q6']]);
+        // Nor as an anchor.
+        expect((await repo.similarityToAnchors(DB, A, ask({ anchorIds: ['q9', 'q8', 'q6'] }))).scores).toEqual([]);
+    });
+
+    it('is bounded on each side and in their product, and takes a registered model and no other member', async () => {
+        const many = (n: number) => Array.from({ length: n }, (_, i) => `x${i}`);
+        expect(await refusal(repo.similarityToAnchors(DB, A, ask({ sourceIds: many(MAX_SIMILARITY_IDS + 1) })))).toBe('INVALID_QUERY');
+        expect(await refusal(repo.similarityToAnchors(DB, A, ask({ sourceIds: many(MAX_SIMILARITY_COMPARISONS / 1_000), anchorIds: many(1_001) })))).toBe('INVALID_QUERY');
+        await expect(repo.similarityToAnchors(DB, A, ask({ sourceIds: many(2_000), anchorIds: many(2_000) }))).resolves.toMatchObject({ scores: [] });
+        expect(await refusal(repo.similarityToAnchors(DB, A, ask({ sourceModel: 'Comment' })))).toBe('UNREGISTERED_SOURCE_MODEL');
+        expect(await refusal(repo.similarityToAnchors(DB, A, { ...ask(), embedding: [1] } as never))).toBe('INVALID_QUERY');
     });
 });
 
