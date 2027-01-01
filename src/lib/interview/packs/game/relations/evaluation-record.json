@@ -11,10 +11,14 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.2"
+    "kind": "model",
+    "id": "evals-run:53177428014",
+    "provider": "anthropic",
+    "models": {
+      "balanced": "claude-sonnet-5-5"
+    }
   },
-  "ranAt": "2026-12-31T17:54:20.372Z",
+  "ranAt": "2027-01-01T18:10:10.998Z",
   "answers": [
     {
       "caseId": "game-relations-01",
@@ -24,30 +28,27 @@
             {
               "elementId": "eval-game-relations-01",
               "targetsFieldKeys": [
-                "amount"
-              ],
-              "mode": "FRONTIER",
-              "rationale": "Asks for the amount.",
-              "kind": "OPEN",
-              "text": "What amount matters most here, in your own words?"
-            },
-            {
-              "elementId": "eval-game-relations-01",
-              "targetsFieldKeys": [
                 "why_it_matters"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the why it matters.",
               "kind": "CHOICE",
-              "text": "Which way does the why it matters lean?",
+              "text": "What does the player mostly use what this round pays out for before the next round begins?",
               "options": [
-                "why it matters leans inward",
-                "why it matters leans outward",
-                "why it matters holds still"
-              ]
+                "To grow stronger for the next round",
+                "To recover from what the last round cost",
+                "To exchange it for something else",
+                "To save it toward a later goal"
+              ],
+              "rationale": "Invites a pick about the kind of reason the link matters, without naming any content or asking for written text."
             }
           ],
-          "declined": []
+          "declined": [
+            {
+              "elementId": "eval-game-relations-01",
+              "fieldKey": "amount",
+              "reason": "NOTHING_TO_ASK_WITHOUT_INVENTING"
+            }
+          ]
         }
       ]
     },
@@ -62,9 +63,9 @@
                 "amount"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the amount.",
               "kind": "OPEN",
-              "text": "What amount matters most here, in your own words?"
+              "text": "How much Momentum does one use of the grapple give, as a whole number, and why that amount for a link you say builds speed for the long jumps?",
+              "rationale": "Amount is open and the author must supply both figure and reason; the question restates only the stored why_it_matters and proposes no figure."
             }
           ],
           "declined": []
@@ -82,9 +83,9 @@
                 "amount"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the amount.",
               "kind": "OPEN",
-              "text": "What amount matters most here, in your own words?"
+              "text": "How many of what your enemy pays out does the player earn each time they win or finish, and what is your reason for that number?",
+              "rationale": "Asks for the amount and its reason in one open question, inventing nothing.."
             },
             {
               "elementId": "eval-game-relations-03",
@@ -92,9 +93,9 @@
                 "chance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the chance.",
               "kind": "OPEN",
-              "text": "What chance matters most here, in your own words?"
+              "text": "In every hundred times the player wins or finishes, how often is the reward paid out, as a percentage, and why that chance?",
+              "rationale": "Asks for the chance as a percentage with its reason, proposing no figure."
             },
             {
               "elementId": "eval-game-relations-03",
@@ -102,9 +103,9 @@
                 "why_it_matters"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the why it matters.",
-              "kind": "OPEN",
-              "text": "What why it matters matters most here, in your own words?"
+              "kind": "SCENARIO",
+              "text": "If the player could no longer earn this reward from what pays it out and had to get it some other way, what would they miss, and would the game still hold together?",
+              "rationale": "Tests why the link matters under a generic pressure of the link being cut."
             }
           ],
           "declined": []
@@ -122,9 +123,9 @@
                 "chance"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the chance.",
               "kind": "OPEN",
-              "text": "What chance matters most here, in your own words?"
+              "text": "What is the chance, as a percentage out of every hundred times, that winning this fight pays out the coin, and why that chance?",
+              "rationale": "Chance is open and takes a percentage; the question asks for the figure and its reason without proposing either."
             },
             {
               "elementId": "eval-game-relations-04",
@@ -132,9 +133,15 @@
                 "why_it_matters"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the why it matters.",
-              "kind": "OPEN",
-              "text": "What why it matters matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "What does coin from this ambush mostly give the player?",
+              "options": [
+                "A reward that feels earned for winning",
+                "A way to move forward in the game",
+                "A reason to return to this fight",
+                "A warning about what the fight costs"
+              ],
+              "rationale": "Why it matters is open; the options are kinds of reason only and name no story content, and no recommendation is offered since nothing stored supports one."
             }
           ],
           "declined": []
@@ -152,9 +159,9 @@
                 "needs"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the needs.",
               "kind": "OPEN",
-              "text": "What needs matters most here, in your own words?"
+              "text": "What must the player have before this door from the level it leaves to the level it leads to opens, and is every one of those needed, or any one of them?",
+              "rationale": "The needs field is open and must be an OPEN question; it asks for a list and the all-or-any rule."
             },
             {
               "elementId": "eval-game-relations-05",
@@ -162,9 +169,15 @@
                 "why_it_matters"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the why it matters.",
-              "kind": "OPEN",
-              "text": "What why it matters matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "What does this link mostly give the player?",
+              "options": [
+                "A reward",
+                "A way forward",
+                "A reason to return",
+                "A warning"
+              ],
+              "rationale": "Offers kinds of reason only, without naming content, to help the author say why the link matters."
             }
           ],
           "declined": []
@@ -182,9 +195,9 @@
                 "needs"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the needs.",
               "kind": "OPEN",
-              "text": "What needs matters most here, in your own words?"
+              "text": "What must the player have before the way from the level it leaves to the level it leads to opens, and is every one of those needed, or any one of them?",
+              "rationale": "The needs field is open and takes a condition; this asks for the list and whether all or any of it is required, without proposing any condition."
             }
           ],
           "declined": []
@@ -202,9 +215,9 @@
                 "why_it_matters"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the why it matters.",
               "kind": "OPEN",
-              "text": "What why it matters matters most here, in your own words?"
+              "text": "What does meeting this enemy in this level teach the player or ask of them, and what would they miss if it were not there?",
+              "rationale": "Why it matters is the only allowed target and is still open; the amount question was skipped, so it is not asked again."
             }
           ],
           "declined": []
@@ -222,9 +235,9 @@
                 "why_it_matters"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the why it matters.",
               "kind": "OPEN",
-              "text": "What why it matters matters most here, in your own words?"
+              "text": "Why does it matter to the player that this ability is a way into the level it opens: what would they miss if this link were not there?",
+              "rationale": "Asks why the link matters in the author's own words, without supplying any content about either end."
             }
           ],
           "declined": []
@@ -247,30 +260,27 @@
             {
               "elementId": "eval-game-relations-11",
               "targetsFieldKeys": [
-                "amount"
-              ],
-              "mode": "FRONTIER",
-              "rationale": "Asks for the amount.",
-              "kind": "OPEN",
-              "text": "What amount matters most here, in your own words?"
-            },
-            {
-              "elementId": "eval-game-relations-11",
-              "targetsFieldKeys": [
                 "why_it_matters"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the why it matters.",
               "kind": "CHOICE",
-              "text": "Which way does the why it matters lean?",
+              "text": "What should the stamina cost of a wall run mainly make your player think about?",
               "options": [
-                "why it matters leans inward",
-                "why it matters leans outward",
-                "why it matters holds still"
-              ]
+                "Whether a wall run is worth starting at all",
+                "How long to keep going once they have started",
+                "Saving stamina for what comes next",
+                "Weighing the wall run against other ways to spend stamina"
+              ],
+              "rationale": "Gets at why the cost matters with a pick between kinds of reason, so the author writes nothing and no design content is supplied."
             }
           ],
-          "declined": []
+          "declined": [
+            {
+              "elementId": "eval-game-relations-11",
+              "fieldKey": "amount",
+              "reason": "NOTHING_TO_ASK_WITHOUT_INVENTING"
+            }
+          ]
         }
       ]
     },
@@ -285,9 +295,9 @@
                 "why_it_matters"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the why it matters.",
               "kind": "OPEN",
-              "text": "What why it matters matters most here, in your own words?"
+              "text": "What carries over from the story to play along this link, so that the player meets the coven through the crow witch as an enemy, and what would they miss if the link were not there?",
+              "rationale": "The only open field is why the link matters. The question asks about the link between the enemy and the character, names both ends by role, and supplies no content."
             }
           ],
           "declined": []

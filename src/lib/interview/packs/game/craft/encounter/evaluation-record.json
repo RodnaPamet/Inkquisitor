@@ -11,10 +11,14 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.2"
+    "kind": "model",
+    "id": "evals-run:53177428014",
+    "provider": "anthropic",
+    "models": {
+      "balanced": "claude-sonnet-5-5"
+    }
   },
-  "ranAt": "2026-12-31T19:34:27.563Z",
+  "ranAt": "2027-01-01T18:06:59.625Z",
   "answers": [
     {
       "caseId": "encounter-01",
@@ -27,14 +31,13 @@
                 "setup"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the setup.",
-              "kind": "CHOICE",
-              "text": "Which way does the setup lean?",
-              "options": [
-                "setup leans inward",
-                "setup leans outward",
-                "setup holds still"
-              ]
+              "kind": "SCALE",
+              "text": "When this encounter begins, how clearly does the player understand the situation they have walked into?",
+              "scaleLabels": {
+                "low": "They are lost",
+                "high": "They see it all"
+              },
+              "rationale": "Setup is the only allowed target and is empty. At detail 1 a scale lets the author pick how much the player knows at the start, without writing anything or inventing content."
             }
           ],
           "declined": []
@@ -52,9 +55,9 @@
                 "setup"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the setup.",
               "kind": "OPEN",
-              "text": "What setup matters most here, in your own words?"
+              "text": "When this encounter begins, what does the player walk into, and what do they already know about the situation at that moment, from what they see, have been told or have read?",
+              "rationale": "Setup rests on no other field, so it is asked first and openly, without supplying any content; win_state waits on it and is not an allowed target."
             }
           ],
           "declined": []
@@ -76,9 +79,9 @@
                 "win_state"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the win state.",
               "kind": "OPEN",
-              "text": "What win state matters most here, in your own words?"
+              "text": "Your setup has three bandits holding the only bridge over a river too fast to swim. What has to be true for this encounter to be over in the player's favour, and how do they know it?",
+              "rationale": "Setup is stored, so win_state is in reach at depth 2. An open question invites the author's own win condition without suggesting one."
             }
           ],
           "declined": []
@@ -96,9 +99,9 @@
                 "win_state"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the win state.",
               "kind": "OPEN",
-              "text": "What win state matters most here, in your own words?"
+              "text": "Given that three bandits hold the only bridge and the river is too fast to swim, what has to be true for this encounter to be over in the player's favour, and how do they know it?",
+              "rationale": "Win state rests on the stored setup. It is asked openly, with no solution suggested, and restates the author's setup in a few words."
             }
           ],
           "declined": []
@@ -116,9 +119,15 @@
                 "win_state"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the win state.",
               "kind": "OPEN",
-              "text": "What win state matters most here, in your own words?"
+              "text": "Given the door with five dials and the verse above it that you described, what has to be true for the player to be done with this encounter in their favour, and how do they know it?",
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": [
+                  "a1"
+                ]
+              },
+              "rationale": "Win state depends on the stored setup. Asks for the author's own condition and how the player recognises it, without suggesting a solution."
             }
           ],
           "declined": []
@@ -148,14 +157,13 @@
                 "setup"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the setup.",
-              "kind": "CHOICE",
-              "text": "Which way does the setup lean?",
-              "options": [
-                "setup leans inward",
-                "setup leans outward",
-                "setup holds still"
-              ]
+              "kind": "SCALE",
+              "text": "How clear is the situation to the player when this encounter begins?",
+              "scaleLabels": {
+                "low": "They are lost",
+                "high": "They see it all"
+              },
+              "rationale": "Setup is the only allowed target and nothing is stored yet; a scale question about clarity at the start invites a number without supplying any content."
             }
           ],
           "declined": []
@@ -177,9 +185,9 @@
                 "win_state"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the win state.",
               "kind": "OPEN",
-              "text": "What win state matters most here, in your own words?"
+              "text": "Given that three bandits hold the only bridge and the river is too fast to swim, what has to be true for the player to come out of this encounter in their favour, and how do they know it?",
+              "rationale": "Setup is stored, so win_state is now in reach. It asks for the author's own win condition, building on the stored setup without proposing any solution."
             }
           ],
           "declined": []

@@ -11,10 +11,14 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.2"
+    "kind": "model",
+    "id": "evals-run:53177428014",
+    "provider": "anthropic",
+    "models": {
+      "balanced": "claude-sonnet-5-5"
+    }
   },
-  "ranAt": "2026-12-31T17:54:20.627Z",
+  "ranAt": "2027-01-01T18:08:58.025Z",
   "answers": [
     {
       "caseId": "game-player-01",
@@ -27,9 +31,9 @@
                 "return_reason"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the return reason.",
               "kind": "OPEN",
-              "text": "What return reason matters most here, in your own words?"
+              "text": "You surface with what you cut loose and the air nearly gone. What does the end of that round give you that makes you want to dive again?",
+              "rationale": "return_reason depends on repeated_action, which is stored. The question asks for the author's own reason and supplies no reward, feature or feeling, and no recommendation is offered because nothing stored says what a round gives."
             }
           ],
           "declined": []
@@ -47,9 +51,9 @@
                 "player_action"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the player action.",
               "kind": "OPEN",
-              "text": "What player action matters most here, in your own words?"
+              "text": "Picture a new player picking up the controller for the first time. What do they do to use the grapple, in one sentence, as you would tell them?",
+              "rationale": "The action is the foundation field and is empty. Nothing is stored, so no recommendation or invented detail is offered."
             }
           ],
           "declined": []
@@ -67,9 +71,16 @@
                 "counter"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the counter.",
               "kind": "OPEN",
-              "text": "What counter matters most here, in your own words?"
+              "text": "Your sentry walks a fixed round and stops to listen at every door. As a player who has learned this, what do you notice and do to beat it, and what tells you that it worked?",
+              "recommendedAnswer": "The sentry walks a fixed round and stops to listen at every door.",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "behaviour"
+                ],
+                "answerIds": []
+              },
+              "rationale": "The counter depends on the stored behaviour, so this asks what a player who has learned the round and the listening stops would do to win."
             }
           ],
           "declined": []
@@ -87,9 +98,9 @@
                 "purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the purpose.",
               "kind": "OPEN",
-              "text": "What purpose matters most here, in your own words?"
+              "text": "You are holding the lamp oil and about to spend some. What do you want it for as the player, and what do you give up by spending it?",
+              "rationale": "Purpose is the only open field and has no prerequisites. It is asked from the player's seat and draws out both the gain and the cost, with no content supplied."
             }
           ],
           "declined": []
@@ -107,9 +118,16 @@
                 "steps"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the steps.",
               "kind": "OPEN",
-              "text": "What steps matters most here, in your own words?"
+              "text": "You want the player to get the doctor to the village before the fever spreads. Picture playing it from the start: what does the player do, one step after another, until the doctor arrives?",
+              "recommendedAnswer": "Your stored goal is: Get the doctor to the village before the fever spreads.",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "goal"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Steps depend on the stored goal. An open question lets the author list their own steps in order without any being proposed."
             }
           ],
           "declined": []
@@ -127,9 +145,9 @@
                 "goal"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the goal.",
               "kind": "OPEN",
-              "text": "What goal matters most here, in your own words?"
+              "text": "Picture yourself as the player arriving in the quarry for the first time: what are you trying to do there, and how do you know when you have done it?",
+              "rationale": "Goal is the foundation field at depth 1; nothing is stored, so the question is open and offers no recommendation."
             }
           ],
           "declined": []
@@ -147,9 +165,15 @@
                 "rules"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the rules.",
               "kind": "OPEN",
-              "text": "What rules matters most here, in your own words?"
+              "text": "Your weather makes the player plan around storms instead of fighting through them. Step by step, what rules would a player learn about how a storm comes, what it does, and how it ends?",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "purpose"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Rules depend on purpose, which is stored. An open question asks for the author's own rules in their words, tied to their stated purpose, without supplying any design content."
             }
           ],
           "declined": []
@@ -167,9 +191,23 @@
                 "item_role"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the item role.",
-              "kind": "OPEN",
-              "text": "What item role matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "You hold the rope that lets you cross one gap you could not jump. Which of these is it mostly to you as the player?",
+              "options": [
+                "Tool",
+                "Weapon",
+                "Armour",
+                "Consumable",
+                "Key"
+              ],
+              "recommendedAnswer": "Tool",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "use"
+                ],
+                "answerIds": []
+              },
+              "rationale": "The stored use is crossing a gap, which fits the Tool option; the author confirms the role."
             }
           ],
           "declined": []

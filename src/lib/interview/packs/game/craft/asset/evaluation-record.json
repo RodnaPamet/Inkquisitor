@@ -11,10 +11,14 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.2"
+    "kind": "model",
+    "id": "evals-run:53177428014",
+    "provider": "anthropic",
+    "models": {
+      "balanced": "claude-sonnet-5-5"
+    }
   },
-  "ranAt": "2026-12-31T19:34:27.221Z",
+  "ranAt": "2027-01-01T18:06:28.229Z",
   "answers": [
     {
       "caseId": "asset-01",
@@ -27,14 +31,13 @@
                 "purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the purpose.",
-              "kind": "CHOICE",
-              "text": "Which way does the purpose lean?",
+              "kind": "EITHER_OR",
+              "text": "Is this asset seen up close by the player, or mostly from a distance?",
               "options": [
-                "purpose leans inward",
-                "purpose leans outward",
-                "purpose holds still"
-              ]
+                "Up close",
+                "From a distance"
+              ],
+              "rationale": "Purpose is the only open foundation field; a simple either-or on viewing distance starts it without supplying any content."
             }
           ],
           "declined": []
@@ -52,9 +55,9 @@
                 "purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the purpose.",
               "kind": "OPEN",
-              "text": "What purpose matters most here, in your own words?"
+              "text": "Where in the game does the player first meet this gate lever, what must it tell them when they see it, and what do you want them to do or understand as a result?",
+              "rationale": "Purpose has no prerequisites and nothing is stored yet, so an open question asks where it is met and what it must convey, without supplying any content."
             }
           ],
           "declined": []
@@ -76,9 +79,23 @@
                 "asset_type"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the asset type.",
-              "kind": "OPEN",
-              "text": "What asset type matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Your lantern shows the player from far off where the guards stand. What type of asset has to be made for it?",
+              "options": [
+                "Prop",
+                "Effect",
+                "Building piece",
+                "Interface art",
+                "Audio"
+              ],
+              "recommendedAnswer": "Prop",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "purpose"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Asset type rests on the stored purpose; the options are the template's own types, and the element's name calls it a prop."
             }
           ],
           "declined": []
@@ -96,9 +113,21 @@
                 "asset_type"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the asset type.",
-              "kind": "OPEN",
-              "text": "What asset type matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Given that this asset shows the player from far off where the guards stand, what type of asset has to be made?",
+              "options": [
+                "Effect",
+                "Audio",
+                "Prop",
+                "Interface art"
+              ],
+              "recommendedAnswer": "Audio",
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": [],
+                "summary": false
+              },
+              "rationale": "Purpose is stored, so type is now in reach. The element is named a sound, but the stored purpose does not state a type, so the recommendation is not grounded and should be dropped."
             }
           ],
           "declined": []
@@ -116,9 +145,16 @@
                 "asset_type"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the asset type.",
-              "kind": "OPEN",
-              "text": "What asset type matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Given that this asset marks every door that can be opened, what type of asset does it need to be made as?",
+              "options": [
+                "Prop",
+                "Building piece",
+                "Material",
+                "Effect",
+                "Interface art"
+              ],
+              "rationale": "Asset type depends on purpose, which is now answered. The options are cut to five from the template's own list, keeping those that could mark a door; no recommendation, since the purpose does not clearly settle one type."
             }
           ],
           "declined": []
@@ -148,14 +184,15 @@
                 "purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the purpose.",
               "kind": "CHOICE",
-              "text": "Which way does the purpose lean?",
+              "text": "What does this smoke effect mostly do for the player?",
               "options": [
-                "purpose leans inward",
-                "purpose leans outward",
-                "purpose holds still"
-              ]
+                "Shows them where to go",
+                "Shows them a danger",
+                "Fills the world",
+                "Marks a reward"
+              ],
+              "rationale": "Purpose is the first field in reach and nothing is stored yet. A pick from craft-level options fits the low detail dial, and no recommendation is offered because nothing the author wrote supports one."
             }
           ],
           "declined": []
@@ -177,9 +214,15 @@
                 "asset_type"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the asset type.",
               "kind": "OPEN",
-              "text": "What asset type matters most here, in your own words?"
+              "text": "You said this asset shows the player from far off where the guards stand. Thinking of what actually has to be made for that, what kind of thing is it, and why does that kind suit the purpose?",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "purpose"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Asset type rests on the stored purpose. An open question lets the author name the type and reasoning in their own words, without offering content."
             }
           ],
           "declined": []

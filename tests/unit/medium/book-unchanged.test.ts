@@ -145,17 +145,17 @@ if (WRITE) {
             expect(mounts.size).toBe(Object.keys(baseline().wholeBookPins).length);
         });
 
-        it('every committed pack record of a book mounts in production’s mode; a game’s structural ones do not (12.5a)', async () => {
+        it('every committed pack record of a book mounts in production’s mode, and so, since their round (2027-01-01), do a game’s', async () => {
             const registry = getPacks();
             const mounts = await packMounts(registry, 'model');
             const ofGame = (name: string) => registry.files[name].dir.startsWith(`game${path.sep}`);
             const book = [...mounts].filter(([name]) => !ofGame(name));
             expect(book.length).toBeGreaterThanOrEqual(27);
             expect(book.filter(([, v]) => !v.ok)).toEqual([]);
-            // Until the owner's round lands a model's record, production answers PACKS_NOT_MOUNTABLE for each of them.
+            // Their records are a real model's since Evals run 53177428014 (12.5a's round, approved by the owner).
             const game = [...mounts].filter(([name]) => ofGame(name));
             expect(game).toHaveLength(16);
-            expect(game.filter(([, v]) => v.ok || v.reason !== 'STRUCTURAL_RECORD_REFUSED')).toEqual([]);
+            expect(game.filter(([, v]) => !v.ok)).toEqual([]);
         });
 
         it('the golden bundle is byte-identical', () => {

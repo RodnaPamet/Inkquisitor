@@ -11,10 +11,14 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.2"
+    "kind": "model",
+    "id": "evals-run:53177428014",
+    "provider": "anthropic",
+    "models": {
+      "balanced": "claude-sonnet-5-5"
+    }
   },
-  "ranAt": "2026-12-31T17:54:21.095Z",
+  "ranAt": "2027-01-01T18:09:34.019Z",
   "answers": [
     {
       "caseId": "game-producer-01",
@@ -27,9 +31,16 @@
                 "asset_type"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the asset type.",
-              "kind": "OPEN",
-              "text": "What asset type matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "The sentry model has to show from far off where the guards stand. Which type of asset will have to be made for it?",
+              "options": [
+                "Character",
+                "Creature",
+                "Prop",
+                "Building piece",
+                "Interface art"
+              ],
+              "rationale": "Purpose is stored, so type is now in reach. Options are the template's own choices; no recommendation because the purpose does not decide the type."
             }
           ],
           "declined": []
@@ -47,9 +58,13 @@
                 "steps"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the steps.",
               "kind": "OPEN",
-              "text": "What steps matters most here, in your own words?"
+              "text": "Your goal is to get the doctor to the village before the fever spreads. What steps does the player take to reach it, one by one, and which of them would the quest fall apart without?",
+              "scaleLabels": {
+                "low": "x",
+                "high": "y"
+              },
+              "rationale": "Steps depend on the stored goal. Asking for the must-have steps separates the core of the quest from what could wait, without proposing any step."
             }
           ],
           "declined": []
@@ -67,14 +82,15 @@
                 "setup"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the setup.",
               "kind": "CHOICE",
-              "text": "Which way does the setup lean?",
+              "text": "What does the player find when the bridge ambush begins?",
               "options": [
-                "setup leans inward",
-                "setup leans outward",
-                "setup holds still"
-              ]
+                "A blocked way",
+                "A trap closing",
+                "A demand for payment",
+                "A threat the player only notices late"
+              ],
+              "rationale": "Setup is the only allowed target and nothing is stored, so a low-detail pick of the opening situation comes first. No recommendation is offered because nothing the author wrote supports one."
             }
           ],
           "declined": []
@@ -92,9 +108,9 @@
                 "goal"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the goal.",
               "kind": "OPEN",
-              "text": "What goal matters most here, in your own words?"
+              "text": "Your quarry level has to be made and played, so start with its core: what is the player trying to do here, and how do they know when it is done?",
+              "rationale": "Goal is the only foundation field in reach at depth 1; asked in open, neutral terms with no design content supplied."
             }
           ],
           "declined": []
@@ -112,9 +128,9 @@
                 "player_action"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the player action.",
               "kind": "OPEN",
-              "text": "What player action matters most here, in your own words?"
+              "text": "In one sentence, as you would tell a new player, what does the player do to use the grapple?",
+              "rationale": "The action is the root field and nothing is stored yet, so it is asked openly with no recommendation and no invented content."
             }
           ],
           "declined": []
@@ -132,9 +148,15 @@
                 "rules"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the rules.",
               "kind": "OPEN",
-              "text": "What rules matters most here, in your own words?"
+              "text": "Your weather exists to make the player plan around storms instead of fighting through them. What rules does it follow, step by step, as the player would come to learn them while playing?",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "purpose"
+                ],
+                "answerIds": []
+              },
+              "rationale": "Rules depend on purpose, which is stored. An open question keeps the rules in the author's own words and invents no design content."
             }
           ],
           "declined": []
@@ -152,9 +174,16 @@
                 "item_role"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the item role.",
-              "kind": "OPEN",
-              "text": "What item role matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Since the rope lets the player cross one gap they could not jump, what does it mostly count as to the player once it is made and in their hands?",
+              "options": [
+                "Tool",
+                "Weapon",
+                "Armour",
+                "Consumable",
+                "Key"
+              ],
+              "rationale": "Use is stored, so role is now in reach. Options are the template's own choices; the recommendation is left out because nothing stored settles the role."
             }
           ],
           "declined": []
@@ -172,9 +201,15 @@
                 "return_reason"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the return reason.",
-              "kind": "OPEN",
-              "text": "What return reason matters most here, in your own words?"
+              "kind": "CHOICE",
+              "text": "Once your player surfaces with what they cut loose, what mainly makes them want to dive again?",
+              "options": [
+                "Something gained that they can use next time",
+                "Something in the wreck still left unfinished",
+                "A better way to try the dive",
+                "Curiosity about what lies deeper"
+              ],
+              "rationale": "The repeated action is stored; this asks what the end of a round gives the player, as cheap craft-level kinds of reward without naming any features."
             }
           ],
           "declined": []

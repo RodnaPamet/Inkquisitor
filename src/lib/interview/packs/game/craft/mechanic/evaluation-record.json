@@ -11,10 +11,14 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.2"
+    "kind": "model",
+    "id": "evals-run:53177428014",
+    "provider": "anthropic",
+    "models": {
+      "balanced": "claude-sonnet-5-5"
+    }
   },
-  "ranAt": "2026-12-31T19:34:28.149Z",
+  "ranAt": "2027-01-01T18:08:02.237Z",
   "answers": [
     {
       "caseId": "mechanic-01",
@@ -27,14 +31,13 @@
                 "player_action"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the player action.",
-              "kind": "CHOICE",
-              "text": "Which way does the player action lean?",
+              "kind": "EITHER_OR",
+              "text": "Is the grapple something the player does at a moment of their choosing, or only when the game offers it?",
               "options": [
-                "player action leans inward",
-                "player action leans outward",
-                "player action holds still"
-              ]
+                "Whenever they choose",
+                "Only when the game offers it"
+              ],
+              "rationale": "Commits the author to the basic nature of the action without supplying any design content; player_action is the only allowed target at depth 1."
             }
           ],
           "declined": []
@@ -52,9 +55,9 @@
                 "player_action"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the player action.",
               "kind": "OPEN",
-              "text": "What player action matters most here, in your own words?"
+              "text": "Describe, as you would to a brand-new player, what they physically do in the game to perform a parry, and at what kind of moment they would choose to do it?",
+              "rationale": "The player's action is the first field in reach and nothing is stored, so an open question in the author's own words asks for it without supplying content."
             }
           ],
           "declined": []
@@ -76,9 +79,15 @@
                 "rule"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the rule.",
               "kind": "OPEN",
-              "text": "What rule matters most here, in your own words?"
+              "text": "When your player fires the hook at a ring and swings on it, what rule decides how the game answers, and when does it refuse?",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "player_action"
+                ],
+                "answerIds": []
+              },
+              "rationale": "The action is stored, so the rule that answers it is now in reach. It also asks when the game says no, as the field's help text does."
             }
           ],
           "declined": []
@@ -96,9 +105,9 @@
                 "rule"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the rule.",
               "kind": "OPEN",
-              "text": "What rule matters most here, in your own words?"
+              "text": "You said the player fires the hook at a ring and swings on it. What does the game do in answer when they fire, and in what situations does it refuse to let the hook attach?",
+              "rationale": "The rule depends on the stored action. This asks for the answer and the refusal cases in one reply without supplying any design content."
             }
           ],
           "declined": []
@@ -116,9 +125,15 @@
                 "rule"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the rule.",
               "kind": "OPEN",
-              "text": "What rule matters most here, in your own words?"
+              "text": "You said the player holds the button as a blow lands to turn it aside; what rule decides whether the blow is turned aside, and when does the game say no?",
+              "recommendationBasis": {
+                "fieldKeys": [],
+                "answerIds": [
+                  "a1"
+                ]
+              },
+              "rationale": "The action is stored, so the rule that answers it is now in reach; the question restates the author's own words and invents nothing."
             }
           ],
           "declined": []
@@ -148,14 +163,13 @@
                 "player_action"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the player action.",
-              "kind": "CHOICE",
-              "text": "Which way does the player action lean?",
+              "kind": "EITHER_OR",
+              "text": "Is brewing something the player does at a moment of their choosing, or only when the game offers it?",
               "options": [
-                "player action leans inward",
-                "player action leans outward",
-                "player action holds still"
-              ]
+                "Whenever they choose",
+                "Only when the game offers it"
+              ],
+              "rationale": "The player action is the first field and depends on nothing; this commits the author on when the action is available without supplying any design content."
             }
           ],
           "declined": []
@@ -177,9 +191,15 @@
                 "rule"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the rule.",
               "kind": "OPEN",
-              "text": "What rule matters most here, in your own words?"
+              "text": "You've said the player fires the hook at a ring and swings on it. When they do that, what does the game do in answer, and in what situations does it refuse the action? Please describe it in as much detail as you can.",
+              "recommendationBasis": {
+                "fieldKeys": [
+                  "player_action"
+                ],
+                "answerIds": []
+              },
+              "rationale": "The rule depends on the stored action; this asks for the game's answer and its refusals in the author's own words without suggesting any content."
             }
           ],
           "declined": []

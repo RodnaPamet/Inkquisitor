@@ -11,10 +11,14 @@
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
   "generator": {
-    "kind": "structural",
-    "id": "structural-generator.2"
+    "kind": "model",
+    "id": "evals-run:53177428014",
+    "provider": "anthropic",
+    "models": {
+      "balanced": "claude-sonnet-5-5"
+    }
   },
-  "ranAt": "2026-12-31T19:34:28.527Z",
+  "ranAt": "2027-01-01T18:08:31.329Z",
   "answers": [
     {
       "caseId": "resource-01",
@@ -27,14 +31,16 @@
                 "purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the purpose.",
               "kind": "CHOICE",
-              "text": "Which way does the purpose lean?",
+              "text": "What does this resource mostly buy the player when they spend it?",
               "options": [
-                "purpose leans inward",
-                "purpose leans outward",
-                "purpose holds still"
-              ]
+                "Time",
+                "Safety",
+                "Power",
+                "Access to new places",
+                "Another try"
+              ],
+              "rationale": "Purpose is the only open field and depends on nothing; a pick at low detail lets the author state what spending it does without any content being supplied."
             }
           ],
           "declined": []
@@ -52,9 +58,9 @@
                 "purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the purpose.",
               "kind": "OPEN",
-              "text": "What purpose matters most here, in your own words?"
+              "text": "Thinking about Coin as something your player gathers and spends, what does the player want it for, and what do they give up each time they spend it?",
+              "rationale": "Purpose is the only allowed target and nothing is stored yet, so this asks openly about what spending lets the player do and what it costs them, without supplying content."
             }
           ],
           "declined": []
@@ -72,9 +78,9 @@
                 "purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the purpose.",
               "kind": "OPEN",
-              "text": "What purpose matters most here, in your own words?"
+              "text": "What is stamina for in your game: what does the player want it for, and what do they give up each time they spend it?",
+              "rationale": "Purpose is the only allowed target and nothing is stored yet. An open question asks for both what spending it allows and what it costs, without supplying any design content."
             }
           ],
           "declined": []
@@ -112,9 +118,9 @@
                 "purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the purpose.",
               "kind": "OPEN",
-              "text": "What purpose matters most here, in your own words?"
+              "text": "What is this resource for: what does the player want it for, and what do they give up by spending it?",
+              "rationale": "Purpose comes first per the craft pack; asked openly so no design content is supplied."
             }
           ],
           "declined": []
@@ -132,9 +138,9 @@
                 "purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the purpose.",
               "kind": "OPEN",
-              "text": "What purpose matters most here, in your own words?"
+              "text": "What is this resource for: what does the player want it for, and what do they give up by spending it?",
+              "rationale": "Purpose is the only open field and has no prerequisites. It asks what spending lets the player do and what it costs, without suggesting any content."
             }
           ],
           "declined": []
@@ -152,9 +158,9 @@
                 "purpose"
               ],
               "mode": "FRONTIER",
-              "rationale": "Asks for the purpose.",
               "kind": "OPEN",
-              "text": "What purpose matters most here, in your own words?"
+              "text": "What do you want the player to use this resource for, and what do they give up each time they spend it? Describe it in as much detail as you like, in your own words.",
+              "rationale": "Purpose is the only allowed target and nothing else is stored, so an open question asks what spending it lets the player do and what it costs them, with no recommendation."
             }
           ],
           "declined": []

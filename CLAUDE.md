@@ -1447,7 +1447,7 @@ Phase 12.5, first pull request (a game's craft packs, its relations pack and its
 
 ```
 src/lib/interview/packs/game/ → craft/<kind>/ (the eleven, 12 cases each), relations/ (`game-relations`: exactly the four keys of
-                               relationFieldKeysFor('GAME')), personas/<game-*>/ (four voices, each its own situations.json); STRUCTURAL records
+                               relationFieldKeysFor('GAME')), personas/<game-*>/ (four voices, each its own situations.json); real-model records (2027-01-01)
 src/lib/interview/packs.ts   → per-pack fixed bullets (a game's: no words a player reads), open-only keys (a non-OPEN example on one is refused),
                                relationPackNameOf (a link type a game template declares → game-relations, else relations), isGamePackFile
 src/lib/interview/vocabulary.ts, game-personas.ts → GAME_PERSONA_KEYS, personasFor(medium); prisma/migrations/20261231190000_game_personas
