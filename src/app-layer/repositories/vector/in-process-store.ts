@@ -184,7 +184,7 @@ export function createInProcessVectorStore(): VectorStoreBackend {
                 .map((r) => ({ sourceId: r.sourceId, contentHash: r.contentHash }));
         },
 
-        async similarityToAnchors(_db, workspaceId, q): Promise<{ scores: SourceScore[]; anchorsFound: string[] }> {
+        async similarityToAnchors(_db, workspaceId, q): Promise<{ scores: SourceScore[]; found: string[] }> {
             const readable = [...(workspaces.get(workspaceId)?.values() ?? [])].filter(
                 (r) => r.embeddingRevision === q.embeddingRevision && r.sourceModel === q.sourceModel && (r.bookId === q.bookId || r.bookId === null),
             );
@@ -195,7 +195,7 @@ export function createInProcessVectorStore(): VectorStoreBackend {
                 if (!sources.has(row.sourceId)) continue;
                 for (const a of anchors) best.set(row.sourceId, Math.max(best.get(row.sourceId) ?? -1, cosineSimilarity(row.embedding, a.embedding)));
             }
-            return { scores: [...best].map(([sourceId, score]) => ({ sourceId, score })), anchorsFound: [...new Set(anchors.map((a) => a.sourceId))] };
+            return { scores: [...best].map(([sourceId, score]) => ({ sourceId, score })), found: readable.map((r) => r.sourceId).filter((id) => sources.has(id) || anchorIds.has(id)) };
         },
 
         async listSourceKeys(_db, workspaceId, embeddingRevision, sourceModel, sourceId, limit): Promise<StoredVectorKey[]> {

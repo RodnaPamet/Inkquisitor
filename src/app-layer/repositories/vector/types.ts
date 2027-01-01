@@ -173,9 +173,10 @@ export interface VectorStoreBackend {
     presentSourceHashes(db: VectorDb, workspaceId: string, embeddingRevision: string, sourceModel: string, sourceIds: readonly string[]): Promise<SourceHash[]>;
     /**
      * For each of `sourceIds` holding a vector, the highest cosine similarity of any of its chunks to any chunk of any
-     * of `anchorIds`; and which anchors hold one. One statement. Only vectors of `query.bookId` or of no book are read.
+     * of `anchorIds` (none when no anchor holds one); and every id, on either side, that holds one. One statement. Only
+     * vectors of `query.bookId` or of no book are read.
      */
-    similarityToAnchors(db: VectorDb, workspaceId: string, query: AnchorSimilarityQuery): Promise<{ scores: SourceScore[]; anchorsFound: string[] }>;
+    similarityToAnchors(db: VectorDb, workspaceId: string, query: AnchorSimilarityQuery): Promise<{ scores: SourceScore[]; found: string[] }>;
     /** Every vector of one source, every revision. */
     deleteSource(db: VectorDb, workspaceId: string, sourceModel: string, sourceId: string): Promise<number>;
     /** How many vectors the workspace holds, by revision and source model (7.4: a model switch's coverage). */
@@ -222,7 +223,7 @@ export interface SourceScore {
     score: number;
 }
 
-/** The scores, and every id asked about (on either side) that holds no vector here: with one, the scores are not of the whole question. */
+/** The scores (none when no anchor holds a vector), and every id asked about (on either side) that holds no vector here: with one, the scores are not of the whole question. */
 export interface AnchorSimilarities {
     scores: SourceScore[];
     missing: string[];

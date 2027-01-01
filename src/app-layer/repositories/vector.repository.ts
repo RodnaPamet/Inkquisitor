@@ -298,7 +298,8 @@ export interface VectorRepository {
     presentSourceHashes(db: VectorDb, workspaceId: string, embeddingRevision: string, sourceModel: string, sourceIds: readonly string[]): Promise<SourceHash[]>;
     /**
      * How close each of `sourceIds` is in meaning to the nearest of `anchorIds`: its highest cosine similarity to any of
-     * them, and every id (on either side) that holds no vector of this revision the book may read. Scores only.
+     * them, and every id (on either side) that holds no vector of this revision the book may read. Scores only, and
+     * none when no anchor holds a vector.
      */
     similarityToAnchors(db: VectorDb, workspaceId: string, query: AnchorSimilarityQuery): Promise<AnchorSimilarities>;
     /** Every vector of one source row, every revision: call it in the transaction that deletes the row. */
@@ -419,8 +420,8 @@ export function createVectorRepository(store: VectorStoreBackend, options: { sou
                 const parsed = SIMILARITY.safeParse(query);
                 if (!parsed.success) throw new VectorStoreError('INVALID_QUERY', `invalid field(s): ${fieldsOf(parsed.error)}`);
                 mustBeRegistered(parsed.data.sourceModel);
-                const { scores, anchorsFound } = await store.similarityToAnchors(db, workspaceId, parsed.data);
-                const held = new Set([...scores.map((s) => s.sourceId), ...anchorsFound]);
+                const { scores, found } = await store.similarityToAnchors(db, workspaceId, parsed.data);
+                const held = new Set(found);
                 return { scores, missing: [...new Set([...parsed.data.sourceIds, ...parsed.data.anchorIds])].filter((id) => !held.has(id)) };
             });
         },

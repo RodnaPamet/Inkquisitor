@@ -182,10 +182,10 @@ describe('how close each row is to the nearest of some others', () => {
         expect(r.missing).toEqual([]);
     });
 
-    it('names every id, on either side, that holds no vector; with no anchor left, all of them', async () => {
+    it('names every id, on either side, that holds no vector, and no other; with no anchor left, nothing is scored', async () => {
         expect(await repo.similarityToAnchors(DB, A, ask({ sourceIds: ['q1', 'gone'], anchorIds: ['n1', 'unread'] }))).toMatchObject({ missing: ['gone', 'unread'] });
         const none = await repo.similarityToAnchors(DB, A, ask({ anchorIds: ['unread'] }));
-        expect(none).toEqual({ scores: [], missing: ['q1', 'q2', 'unread'] });
+        expect(none).toEqual({ scores: [], missing: ['unread'] });
     });
 
     it('never another workspace’s, another book’s or another revision’s vector; one filed under no book is read', async () => {

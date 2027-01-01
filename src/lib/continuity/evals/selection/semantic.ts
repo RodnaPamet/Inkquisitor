@@ -1,7 +1,8 @@
 /**
- * THE SEMANTIC ARM (reasoning roadmap I2). Pure. Measured as a benchmark arm from 22 December 2026; since 1 January 2027
- * the nightly check fills a call the same way (docs/reasoning/ROADMAP.md, "Search by meaning in the nightly check"), and
- * both hand their scores to ONE function, `selectHistory`'s `similarity`, so what was tested is what runs.
+ * THE SEMANTIC ARM (reasoning roadmap I2). Pure. Measured as a benchmark arm from 22 December 2026, and built into the
+ * nightly check on 1 January 2027 (docs/reasoning/ROADMAP.md, "Search by meaning in the nightly check"; in effect on a host
+ * once that release is deployed there). Both hand their scores to ONE function, `selectHistory`'s `similarity`. The check adds
+ * one thing no case here meets: where the closest facts would put a call over its budget and the newest do not, it takes the newest.
  *
  *   SEMANTIC  `selectHistory` exactly as TYPED for the new facts and their witnesses; the REST of the call — which TYPED
  *             fills newest first — is filled by similarity instead: the pass's remaining new facts first (newest first,

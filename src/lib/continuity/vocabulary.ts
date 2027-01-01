@@ -174,12 +174,16 @@ export const CONTINUITY_FACTS_PER_CALL_MIN = 10;
 export const CONTINUITY_FACTS_READ_MAX = 4_000;
 /**
  * How the rest of an oversized entry's call was filled (search by meaning, 1 January 2027; `metrics.selection.fill`, a
- * count of answered calls by code): BY_MEANING, or NEWEST FIRST because there was no older fact to order (a first pass, a
- * retried entry), the deployment embeds nothing, it embeds with another model than the one measured, a fact had no
- * stored vector, the entry holds draft facts (never embedded), or the vectors could not be read.
+ * count of answered calls by code): BY_MEANING; NO_ROOM, the new facts and their witnesses having left no place to fill
+ * (the same call either way); or NEWEST FIRST because the closest facts would have put the call over its budget and the
+ * newest do not (OVER_BUDGET), there was no older fact to order (NOTHING_OLDER: a first pass, a retried entry), the
+ * deployment embeds nothing, it embeds with another model than the one measured, a fact had no stored vector (it is
+ * queued to be embedded again), the entry holds draft facts (never embedded), or the vectors could not be read.
  */
-export const SELECTION_FILLS = ['BY_MEANING', 'NOTHING_OLDER', 'NO_EMBEDDER', 'OTHER_EMBEDDER', 'VECTORS_MISSING', 'DRAFT_FACTS', 'READ_FAILED'] as const;
+export const SELECTION_FILLS = ['BY_MEANING', 'NO_ROOM', 'OVER_BUDGET', 'NOTHING_OLDER', 'NO_EMBEDDER', 'OTHER_EMBEDDER', 'VECTORS_MISSING', 'DRAFT_FACTS', 'READ_FAILED'] as const;
 export type SelectionFill = (typeof SELECTION_FILLS)[number];
+/** The facts without a stored vector one entry's read queues to be embedded again at most, a night; the rest the nights after. */
+export const SIMILARITY_REQUEUE_MAX = 1_000;
 /**
  * D35 addendum A: a book's live DRAFT facts the deep check reads at most when its author turned that on, and how many
  * of one subject's (its newest) join that subject's bible facts in a call — so a long manuscript never pushes a

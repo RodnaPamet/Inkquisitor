@@ -428,13 +428,13 @@ export function createPgvectorStore(): VectorStoreBackend {
                   AND "sourceModel" = ${sourceModel} AND "chunkIndex" = 0 AND "sourceId" = ANY(${[...sourceIds]}::text[])`);
         },
 
-        async similarityToAnchors(db, workspaceId, query): Promise<{ scores: SourceScore[]; anchorsFound: string[] }> {
+        async similarityToAnchors(db, workspaceId, query): Promise<{ scores: SourceScore[]; found: string[] }> {
             await assertReady(db, workspaceId);
-            if (query.sourceIds.length === 0 || query.anchorIds.length === 0) return { scores: [], anchorsFound: [] };
+            if (query.sourceIds.length === 0 || query.anchorIds.length === 0) return { scores: [], found: [] };
             const rows = await db.$queryRaw<Array<{ sourceId: string; score: number | null; isAnchor: boolean }>>(buildAnchorSimilarityQuery(workspaceId, query));
             return {
                 scores: rows.flatMap((r) => (r.isAnchor || r.score === null ? [] : [{ sourceId: r.sourceId, score: Number(r.score) }])),
-                anchorsFound: rows.filter((r) => r.isAnchor).map((r) => r.sourceId),
+                found: rows.map((r) => r.sourceId),
             };
         },
 

@@ -8,12 +8,15 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { embeddingRevisionOf } from '@/lib/ai/embeddings/revision';
-import { splitCases, type SelectionCase } from '@/lib/continuity/evals/selection/cases';
+import { mulberry32, splitCases, type SelectionCase } from '@/lib/continuity/evals/selection/cases';
 import { freshCases } from '@/lib/continuity/evals/selection/fresh-cases';
 import { replayPass, SHIPPED_LIMITS, type OversizedSelector, type PlannedSelectionFact } from '@/lib/continuity/evals/selection/pipeline';
 import { semanticSelector, type SemanticScores } from '@/lib/continuity/evals/selection/semantic';
 import { thirdCases } from '@/lib/continuity/evals/selection/third-cases';
-import { selectHistory, type SelectableFact } from '@/lib/continuity/history-select';
+import { continuityCallWorstCase } from '@/lib/continuity/cost';
+import { selectHistory, selectHistoryWithin, type HistorySelection, type SelectableFact } from '@/lib/continuity/history-select';
+import { planNight } from '@/lib/continuity/night-plan';
+import { CONTINUITY_CALL_COST_BUDGET_MICRO_USD, continuityBlocks } from '@/lib/continuity/prompt';
 import { SIMILARITY_EMBEDDING, SIMILARITY_EMBEDDING_REVISION, SIMILARITY_SCALE, similarityScore } from '@/lib/continuity/similarity';
 import { PRODUCTION_EMBEDDING } from '@/lib/launch/checklist';
 
@@ -23,6 +26,10 @@ const SETS: Array<[string, SemanticScores, () => SelectionCase[]]> = [
     ['the fresh holdout', fixture('fresh-scores.json'), freshCases],
     ['the third holdout', fixture('third-scores.json'), thirdCases],
 ];
+
+/** What the nightly check asks of a call's facts: its worst case, in the very blocks the call would send. */
+const costOf = (facts: ReadonlyArray<{ predicate: string; statement: string; storyTimeFrom: string | null; storyTimeTo: string | null }>, name: string): number =>
+    continuityCallWorstCase(continuityBlocks({ facts: facts.map((f) => ({ predicate: f.predicate, subjectName: name, statement: f.statement, storyTimeFrom: f.storyTimeFrom, storyTimeTo: f.storyTimeTo, at: null })), orders: [] }));
 
 const newestFirst = (a: PlannedSelectionFact, b: PlannedSelectionFact): number => b.createdAt - a.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -57,6 +64,7 @@ function armAsJudged(c: SelectionCase, scores: SemanticScores): OversizedSelecto
 describe('what was tested is what runs', () => {
     it.each(SETS)('over %s, every call is the one the judged arm made, fact for fact and in its order', (_name, scores, cases) => {
         let compared = 0;
+        let dearest = 0;
         for (const c of cases()) {
             const oracle = armAsJudged(c, scores);
             const arm = semanticSelector(c, scores);
@@ -76,11 +84,16 @@ describe('what was tested is what runs', () => {
                     expect([c.id, live.facts.map((f) => f.id)]).toEqual([c.id, wanted]);
                     expect([c.id, arm(facts, maxFacts).map((f) => f.id)]).toEqual([c.id, wanted]);
                     compared++;
+                    // The one thing the check does besides (never over the budget where the typed call is not) is a case none
+                    // of these entries reaches: every call made here is inside it.
+                    if (live.facts.length === SHIPPED_LIMITS.maxFacts) dearest = Math.max(dearest, costOf(live.facts, c.target));
                     return arm(facts, maxFacts);
                 },
             });
         }
         expect(compared).toBeGreaterThanOrEqual(60);
+        expect(dearest).toBeGreaterThan(0);
+        expect(dearest).toBeLessThanOrEqual(CONTINUITY_CALL_COST_BUDGET_MICRO_USD);
     });
 });
 
@@ -128,6 +141,78 @@ describe('the rest of a call, by meaning', () => {
     it('with nothing older there is nothing to order, whatever it is given', () => {
         const fresh = Array.from({ length: 6 }, (_, i) => fact(`n${i}`, 11 + i, `matter${i}`));
         expect(pick(new Map(fresh.map((f) => [f.id, 500])), { facts: fresh, maxFacts: 4 }).rest).toBe('NEWEST_FIRST');
+    });
+});
+
+describe('a place for an older fact', () => {
+    it('none left once the new facts have theirs: counted apart, and the call is the typed one', () => {
+        const fresh = Array.from({ length: 5 }, (_, i) => fact(`n${i}`, 11 + i, `matter${i}`));
+        const over = { facts: [...OLD, ...fresh], maxFacts: 5 };
+        const chosen = pick(scored({ o1: 900 }), over);
+        expect(chosen).toEqual({ ...pick(undefined, over), rest: 'NO_ROOM' });
+        expect(ids(pick(scored({ o1: 900 }), { ...over, maxFacts: 6 }))).toContain('o1');
+        expect(pick(scored({ o1: 900 }), { ...over, maxFacts: 6 }).rest).toBe('BY_MEANING');
+    });
+
+    it('nor is a witness one: the only older fact of the call being a new one’s witness, nothing was ordered', () => {
+        expect(pick(scored({ o1: 900 }), { maxFacts: 2 })).toMatchObject({ rest: 'NO_ROOM', reasons: [] });
+    });
+});
+
+describe('a budget', () => {
+    type Planned = SelectableFact;
+    /** The night's plan of one oversized entry, by meaning or as the typed selector has it: what its one call holds. */
+    function planned(facts: readonly SelectableFact[], similarity: ReadonlyMap<string, number> | undefined, changedSince: number, budget: number, worst: (f: readonly Planned[]) => number, maxFacts = 100) {
+        let last: HistorySelection<Planned> | null = null;
+        const plan = planNight<Planned>({
+            subjects: [{ key: 'CHARACTER:a', facts }],
+            cursor: null,
+            maxCalls: 1,
+            maxFacts,
+            minFacts: 10,
+            budget,
+            worst,
+            selectOversized: (all, n) => (last = selectHistoryWithin<Planned>({ facts: all, maxFacts: n, fullCall: maxFacts, changedSince, ...(similarity ? { similarity } : {}) }, (f) => worst(f) <= budget)).facts,
+        });
+        return { facts: plan.calls[0]?.facts.map((f) => f.id) ?? [], rest: (last as HistorySelection<Planned> | null)?.rest };
+    }
+    const pad = (id: string, length: number) => `${id} `.padEnd(length, `${id}x `).slice(0, length);
+
+    it('the reviewer’s entry: the closest facts are longer sentences and over the production budget, the newest are inside it, and the call keeps its hundred', () => {
+        const older = [...Array.from({ length: 100 }, (_, i) => fact(`close${i}`, i, pad(`close${i}`, 118))), ...Array.from({ length: 100 }, (_, i) => fact(`recent${i}`, 100 + i, pad(`recent${i}`, 110)))];
+        const facts = [...older, fact('n', 1_000, pad('new', 110))];
+        const similarity = new Map(older.map((f) => [f.id, f.id.startsWith('close') ? 900 : 100] as const));
+        const cost = (f: readonly Planned[]) => costOf(f, 'Ada Vance');
+        // The premise, in the check's own figures: a hundred of each, one over $0.75 and the other not.
+        const [near, recent] = [selectHistory({ facts, maxFacts: 100, changedSince: 500, similarity }), selectHistory({ facts, maxFacts: 100, changedSince: 500 })];
+        expect([cost(near.facts) > CONTINUITY_CALL_COST_BUDGET_MICRO_USD, cost(recent.facts) > CONTINUITY_CALL_COST_BUDGET_MICRO_USD]).toEqual([true, false]);
+
+        const typed = planned(facts, undefined, 500, CONTINUITY_CALL_COST_BUDGET_MICRO_USD, cost);
+        expect(typed.facts).toHaveLength(100);
+        expect(planned(facts, similarity, 500, CONTINUITY_CALL_COST_BUDGET_MICRO_USD, cost)).toEqual({ facts: typed.facts, rest: 'OVER_BUDGET' });
+        // Both over at a hundred: halved as ever, and there the closest fit again.
+        const halved = planned(facts, similarity, 500, cost(recent.facts) - 1, cost);
+        expect([halved.facts.length, halved.rest, halved.facts.slice(1).every((id) => id.startsWith('close'))]).toEqual([50, 'BY_MEANING', true]);
+    });
+
+    it('whatever the sentences’ lengths, the scores and the budget, a call holds at least the facts it would have held, and every new fact it would have', () => {
+        const random = mulberry32(20_270_101);
+        let fell = 0;
+        for (let round = 0; round < 300; round++) {
+            const n = 30 + Math.floor(random() * 60);
+            const since = Math.floor(n * (0.7 + random() * 0.3));
+            const facts = Array.from({ length: n }, (_, i) => fact(`f${i}`, i, pad(`f${i}`, 10 + Math.floor(random() * 90))));
+            const similarity = new Map(facts.map((f) => [f.id, Math.floor(random() * 1_000)] as const));
+            const length = (f: readonly Planned[]) => f.reduce((sum, x) => sum + x.statement.length, 0);
+            // About what the typed call costs, a little under or over: where the two choices part.
+            const budget = length(selectHistory({ facts, maxFacts: 20, changedSince: since }).facts) * (0.9 + random() * 0.2);
+            const [typed, now] = [planned(facts, undefined, since, budget, length, 20), planned(facts, similarity, since, budget, length, 20)];
+            const fresh = (p: { facts: string[] }) => p.facts.filter((id) => Number(id.slice(1)) > since);
+            expect([round, now.facts.length >= typed.facts.length, fresh(typed).every((id) => now.facts.includes(id))]).toEqual([round, true, true]);
+            if (now.rest === 'OVER_BUDGET') fell++;
+        }
+        // The case under test was among them, often.
+        expect(fell).toBeGreaterThan(10);
     });
 });
 

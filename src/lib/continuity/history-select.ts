@@ -13,11 +13,11 @@
  *   2. THEIR WITNESSES, in the places left: round-robin over the new facts, each one's strongest witness before any
  *      one's second, at most `WITNESSES_PER_FACT_MAX` places for one new fact. A witness never takes a new fact's place.
  *   3. THE REST: the pass's other new facts, then older history, then what arrived after the pass's target (the next
- *      pass covers it). The older history is ordered BY MEANING when `similarity` is given (live since 1 January 2027,
+ *      pass covers it). The older history is ordered BY MEANING when `similarity` is given (built 1 January 2027,
  *      the owner's rule being met: docs/reasoning/ROADMAP.md, "Search by meaning in the nightly check"): the facts
  *      closest to any of the pass's new ones first, ties to the newest, then the id. ALL OR NOTHING: with no scores, or
  *      one older fact without one, it is the newest first, for a fact nobody scored would sort last and look irrelevant
- *      for having been missed.
+ *      for having been missed. And never at the cost of a fact: `selectHistoryWithin`.
  *
  * An older fact is a WITNESS of a new one when, all of:
  *
@@ -223,8 +223,12 @@ export interface HistorySelection<F extends SelectableFact> {
     readonly omitted: number;
     /** Why the selection is what it is: NEW_FACTS_CUT when a fact new to the pass is not in it; NO_WITNESS when it holds new facts and older ones, and no earlier fact was related to a new one (all new, or nothing new: there is nothing to say). */
     readonly reasons: readonly ('NEW_FACTS_CUT' | 'NO_WITNESS')[];
-    /** How the older facts that are no new fact's witness were ordered. */
-    readonly rest: 'BY_MEANING' | 'NEWEST_FIRST';
+    /**
+     * How the older facts that are no new fact's witness were ordered: by meaning; by meaning with no place left for any
+     * (NO_ROOM: the call is the typed one); newest first, because a closer choice is over the call's budget where the
+     * typed one is not (OVER_BUDGET, `selectHistoryWithin`); or newest first, no scores being given for them all.
+     */
+    readonly rest: 'BY_MEANING' | 'NO_ROOM' | 'OVER_BUDGET' | 'NEWEST_FIRST';
 }
 
 export interface HistorySelectionInput<F extends SelectableFact> extends WitnessLimits {
@@ -341,5 +345,20 @@ export function selectHistory<F extends SelectableFact>(input: HistorySelectionI
     const reasons: Array<'NEW_FACTS_CUT' | 'NO_WITNESS'> = [];
     if (fresh.some((f) => !shown.has(f.id))) reasons.push('NEW_FACTS_CUT');
     if (related === 0 && out.some((f) => freshIds.has(f.id)) && out.some((f) => f.createdAt <= input.changedSince)) reasons.push('NO_WITNESS');
-    return { facts: out, pairs, witnessIds: new Set([...witnessesOf.values()].flat()), pairsOmitted: found - pairs.length, omitted: facts.length - out.length, reasons, rest: byMeaning ? 'BY_MEANING' : 'NEWEST_FIRST' };
+    const witnessIds = new Set([...witnessesOf.values()].flat());
+    return { facts: out, pairs, witnessIds, pairsOmitted: found - pairs.length, omitted: facts.length - out.length, reasons, rest: !byMeaning ? 'NEWEST_FIRST' : older.some((f) => shown.has(f.id) && !witnessIds.has(f.id)) ? 'BY_MEANING' : 'NO_ROOM' };
+}
+
+/**
+ * The selection for a call with a BUDGET: `selectHistory`'s, except that an order by meaning never costs the call a fact.
+ * The closest facts may be longer sentences than the newest, and so be over the budget at a size where the typed choice
+ * is inside it; the planner would then halve the call, and it would hold fewer facts than without the scores, new ones
+ * among them. There the typed choice is made instead (`rest` OVER_BUDGET). Where both are over, the planner halves the
+ * call as it always did and asks again at the smaller size; so at every size this one stops no later than the typed.
+ */
+export function selectHistoryWithin<F extends SelectableFact>(input: HistorySelectionInput<F>, fits: (facts: readonly F[]) => boolean, select: typeof selectHistory = selectHistory): HistorySelection<F> {
+    const chosen = select(input);
+    if (chosen.rest !== 'BY_MEANING' || fits(chosen.facts)) return chosen;
+    const typed = select({ ...input, similarity: undefined });
+    return fits(typed.facts) ? { ...typed, rest: 'OVER_BUDGET' } : chosen;
 }

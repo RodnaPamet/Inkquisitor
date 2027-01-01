@@ -213,8 +213,8 @@ describe('how close each row is to the nearest of some others (similarityToAncho
         expect([Object.keys(rounded(r)), r.missing]).toEqual([[id.near], hidden]);
         const anchors = await inA((db) => repo.similarityToAnchors(db, actx.workspaceId, ask([id.near], [id.n2, ...hidden])));
         expect([rounded(anchors), anchors.missing]).toEqual([{ [id.near]: 0.707 }, hidden]);
-        // With no anchor left, nothing is scored and every id is named.
-        expect(await inA((db) => repo.similarityToAnchors(db, actx.workspaceId, ask([id.near], hidden)))).toEqual({ scores: [], missing: [id.near, ...hidden] });
+        // With no anchor left nothing is scored, and only those that hold none are named; asked with none at all, nothing is read.
+        expect(await inA((db) => repo.similarityToAnchors(db, actx.workspaceId, ask([id.near], hidden)))).toEqual({ scores: [], missing: hidden });
         expect(await inA((db) => repo.similarityToAnchors(db, actx.workspaceId, ask([id.near], [], {})))).toEqual({ scores: [], missing: [id.near] });
     });
 

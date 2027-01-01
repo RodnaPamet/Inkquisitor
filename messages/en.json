@@ -1971,8 +1971,8 @@
         },
         "selection": {
             "title": "Why these facts were checked together",
-            "intro": "From the check of {when}. When an entry holds more facts than one check can read, the check reads its new facts and, beside each, the older facts it could contradict. What room is left goes to other older facts: those closest in meaning to the new ones, or the newest.",
-            "introUndated": "When an entry holds more facts than one check can read, the check reads its new facts and, beside each, the older facts it could contradict. What room is left goes to other older facts: those closest in meaning to the new ones, or the newest.",
+            "intro": "From the check of {when}. When an entry holds more facts than one check can read, the check reads its new facts and, beside each, the older facts it could contradict. What room is left goes to the entry’s other new facts, then to older ones: those closest in meaning to the new ones, or the newest.",
+            "introUndated": "When an entry holds more facts than one check can read, the check reads its new facts and, beside each, the older facts it could contradict. What room is left goes to the entry’s other new facts, then to older ones: those closest in meaning to the new ones, or the newest.",
             "subjectGone": "An entry no longer in the bible",
             "facts": "Facts counted as new: {fresh}. Facts checked: {sent}; left out: {omitted}.",
             "pairsCount": "Pairs checked side by side: {shown}; found but not checked side by side: {omitted}.",

@@ -672,6 +672,11 @@ or an earlier model is:
 5. **The nightly check's search by meaning** was measured with one embedding model (`src/lib/continuity/similarity.ts`).
    With another, a large entry's call is filled newest first again, and `npm run continuity:report` counts
    `OTHER_EMBEDDER`. Nothing breaks; it stays so until the new model is measured (`docs/reasoning/ROADMAP.md`).
+   The same report counts `VECTORS_MISSING`: an entry with a fact that has no stored vector. The night queues such facts to be
+   embedded again, so a few after an outage clear by themselves, each at the entry's next check. **A count that stays means TEI is not answering**:
+   look at it first (its container's log and memory; `facts.embedding_failed` and `facts.embedding_tasks_dropped` in the worker's log
+   name the reason). Once it answers, `node dist/embeddings-admin.mjs restart` in a web container looks through every workspace
+   for rows with no vector, and need not wait for the nights.
 
 ## Stripe's webhook and its settings
 

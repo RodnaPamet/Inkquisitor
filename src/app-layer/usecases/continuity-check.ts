@@ -98,7 +98,7 @@ import type { AuthorDataBlock } from '@/lib/ai/prompt';
 import { continuityCallWorstCase } from '@/lib/continuity/cost';
 import { defaultContinuityChecker, NIGHTLY_SHARE_REFUSED, type ContinuityChecker } from '@/lib/continuity/model-seam';
 import { planNight, subjectOrderKey, type NightPlan, type PlannedFact } from '@/lib/continuity/night-plan';
-import { selectHistory, type HistorySelection, type SelectableFact } from '@/lib/continuity/history-select';
+import { selectHistoryWithin, type selectHistory, type HistorySelection, type SelectableFact } from '@/lib/continuity/history-select';
 import { CONTINUITY_CALL_COST_BUDGET_MICRO_USD, CONTINUITY_PROMPT_VERSION, continuityBlocks, type CheckedDraftFactLine, type CheckedFactLine } from '@/lib/continuity/prompt';
 import { continuityGate, type ContinuityGateVerdict } from '@/lib/continuity/record-gate';
 import { detectRuleContradictions, type RuleFact } from '@/lib/continuity/rules';
@@ -779,7 +779,9 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
                 const planned = new Map(facts.map((f) => [f.id, f] as const));
                 const sub = byFact.get(facts[0].id)!;
                 selecting = sub.key;
-                const chosen = (deps.select ?? selectHistory)<SelectableFact>({
+                // By meaning only where it costs the call no fact: the planner's own budget, asked first (`selectHistoryWithin`).
+                const fits = (picked: readonly SelectableFact[]) => worst(blocksOf(picked.map((f) => planned.get(f.id)!.row))) <= CONTINUITY_CALL_COST_BUDGET_MICRO_USD;
+                const chosen = selectHistoryWithin<SelectableFact>({
                     facts: facts.map((f) => ({ ...asRuleFact(f.row, draftOf.get(f.id)), createdAt: f.createdAt })),
                     maxFacts,
                     fullCall,
@@ -790,7 +792,7 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
                     exclude,
                     // Its rollback is this one argument taken away: the rest of the call newest first (docs/reasoning/ROADMAP.md, "Search by meaning in the nightly check").
                     ...(deps.fillByMeaning === false ? {} : { similarity: closeness.get(sub.key)?.scores }),
-                });
+                }, fits, deps.select);
                 held.set(sub.key, { selection: chosen, factIds: facts.map((f) => f.id), newFactIds: newOf(sub).map((f) => f.id) });
                 const picked = chosen.facts.map((f) => planned.get(f.id)!);
                 selecting = null;
@@ -823,7 +825,7 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
         const answered: { calls: number; cut: number; pairs: number; fill: Partial<Record<SelectionFill, number>> } = { calls: 0, cut: 0, pairs: 0, fill: {} };
         /** How what a selected call's new facts and witnesses left was filled. Null: closeness was known and not used (the rollback). */
         const fillOf = (key: string, selection: HeldSelection): SelectionFill | null => {
-            if (selection.selection.rest === 'BY_MEANING') return 'BY_MEANING';
+            if (selection.selection.rest !== 'NEWEST_FIRST') return selection.selection.rest;
             const known = closeness.get(key)?.fill ?? null;
             return known === 'BY_MEANING' ? null : known;
         };
