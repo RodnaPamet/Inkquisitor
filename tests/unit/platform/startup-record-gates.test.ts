@@ -54,10 +54,10 @@ it('production: every committed record is a real model\u2019s, so no gate is lef
     }
 });
 
-it('the game reconcile\u2019s record is owed (12.5b): its gate refuses it in production, and its line is written only once games are released', async () => {
-    expect(await gameReconcileGate('model')).toMatchObject({ mounted: false, reason: 'STRUCTURAL_RECORD_REFUSED' });
+it('the game reconcile\u2019s record is a real model\u2019s (2027-01-01): its gate mounts it in production, and no line is written', async () => {
+    expect(await gameReconcileGate('model')).toMatchObject({ mounted: true });
     expect(await gameReconcileGateReport('model')).toBeNull();
-    expect(await gameReconcileGateReport('model', true)).toMatch(/^the game's reconcile has no evaluation record this deployment accepts \(STRUCTURAL_RECORD_REFUSED\)/);
+    expect(await gameReconcileGateReport('model', true)).toBeNull();
     expect(await gameReconcileGateReport('structural', true)).toBeNull();
 });
 
