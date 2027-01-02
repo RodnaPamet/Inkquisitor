@@ -59,7 +59,8 @@ export interface ScopeElement {
     relation?: { fromName: string; toName: string; label: string };
     fieldLabels?: Record<string, string>;
     /** Phase 3.3: the element not yet created between two beats. */
-    pending?: { afterName: string; beforeName: string };
+    /** 8.4b: a story plan step's slot names one neighbour at the start or the end of the order. */
+    pending?: { afterName: string | null; beforeName: string | null };
 }
 
 export interface InterviewSessionProps {
@@ -112,7 +113,12 @@ export function InterviewSession(props: InterviewSessionProps) {
             elementName: (id) => {
                 const subject = byId.get(id);
                 // The element not yet created (Phase 3.3) is named from its two neighbours.
-                if (subject?.pending) return tScope('pending', { a: subject.pending.afterName, b: subject.pending.beforeName });
+                if (subject?.pending) {
+                    const { afterName, beforeName } = subject.pending;
+                    if (afterName === null) return tScope('pendingBefore', { b: beforeName ?? '' });
+                    if (beforeName === null) return tScope('pendingAfter', { a: afterName });
+                    return tScope('pending', { a: afterName, b: beforeName });
+                }
                 return subject?.name ?? tScope('unknownElement');
             },
             fieldLabel: (id, key) => {
@@ -319,7 +325,11 @@ export function InterviewSession(props: InterviewSessionProps) {
                 ? t('titleStale', { name: elements.find((e) => !e.pending)?.name || tScope('unknownElement') })
                 : scope === 'SELECTION'
                 ? t('titleSelection', { count: elements.length })
-                : scope === 'BETWEEN'
+                : scope === 'BETWEEN' && pendingSubject && pendingSubject.afterName === null && pendingSubject.beforeName !== null
+                  ? t('titleBefore', { b: pendingSubject.beforeName })
+                  : scope === 'BETWEEN' && pendingSubject && pendingSubject.beforeName === null && pendingSubject.afterName !== null
+                  ? t('titleAfter', { a: pendingSubject.afterName })
+                  : scope === 'BETWEEN'
                   ? t('titleBetween', { a: pendingSubject?.afterName ?? tScope('unknownElement'), b: pendingSubject?.beforeName ?? tScope('unknownElement') })
                   : scope === 'SCENE'
                     ? t('titleScene', { name: elements[0]?.name || tScope('unknownScene') })

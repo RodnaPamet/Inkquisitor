@@ -18,6 +18,10 @@
  *                 (`decidableSourceIds`: a series source's only for a full member, D46 answer 12)
  *   continuity    pending CONTRADICTED proposals whose facts are about an element in scope, OPEN threads about one,
  *                 and timeline gaps among the scope's placed events
+ *   patterns      (8.4b) a PLAN session's story plan: the elements bound to its roles, with the fields `role-fields`
+ *                 names for their kind (none while the table is unreviewed in production, D62), and the beats that
+ *                 realize its steps, every field; only elements in the session's scope (the plan as it was when the
+ *                 session started, a role or step since gone asking nothing). None while the PATTERNS switch is off
  *   held          the fields with an enrichment proposal still PENDING (an element's FIELD, a relation's
  *                 RELATION_FIELD) and the pairs with a NEW_RELATION pending between them: no generator asks about
  *                 one until the author decides it (owner decision 2026-11-26, A: hold follow-ups)
@@ -41,10 +45,14 @@ import { refKey, type FrontierResult } from '@/lib/interview/frontier';
 import { generatorsOn } from '@/lib/interview/dial-settings';
 import { PENDING_SUBJECT_ID, pairSubjectId, sceneOfSubject, sceneSubjectId } from '@/lib/interview/subjects';
 import { PAIR_ANGLE_FIELD } from '@/lib/interview/generators/wording';
-import { ladderKey, type ContinuityInput, type GeneratorInput, type GeneratorSubject, type PairInput, type PendingFactInput } from '@/lib/interview/generators';
+import { ladderKey, type ContinuityInput, type GeneratorInput, type GeneratorSubject, type PairInput, type PatternTarget, type PendingFactInput } from '@/lib/interview/generators';
 import { PAIR_ANGLES, type PairAngle } from '@/lib/interview/vocabulary';
 import { decodeHeadingPath } from '@/lib/sources/storage';
 import { fieldAnsweredBy } from '@/lib/sources/vocabulary';
+import { RecombinationPlanRepository } from '@/app-layer/repositories/recombination-plan.repository';
+import { roleFieldsOf, roleFieldsReviewed } from '@/lib/patterns/role-fields';
+import { deploymentPackRecordMode } from './interview-packs';
+import { patternsPageOffered } from './patterns-offered';
 import { bookSourceSet, decidableSourceIds } from './source-common';
 import { fieldText, type InterviewState } from './interview-state';
 
@@ -246,7 +254,36 @@ export async function loadGeneratorInputs(
     // asked about by no generator until they decide it; a pair with a new relation pending between them likewise.
     const heldByProposals = await fieldHoldsFor(db, ctx, session.bookId, { elementIds, relationIds, pairs, slotBeatProposalId: state.slotBeatProposalId });
 
-    return { depth: session.depth, detail: session.detail, enabled, subjects: state.elements, frontier, ladder: { answered, askedInSession }, factsHeld, pairs, pendingFacts, continuity, heldByProposals, historyCut };
+    // PATTERNS (8.4b, D59): what a PLAN session's story plan needs of the elements in its scope.
+    const patternTargets = enabled.has('PATTERNS') && session.recombinationPlanId && patternsPageOffered() ? await planTargets(db, ctx, session.recombinationPlanId, plain) : [];
+
+    return { depth: session.depth, detail: session.detail, enabled, subjects: state.elements, frontier, ladder: { answered, askedInSession }, factsHeld, pairs, pendingFacts, continuity, heldByProposals, historyCut, patternTargets };
+}
+
+/**
+ * A story plan's needs of the scope's elements (8.4b): each bound role's element, the fields `role-fields` names for its
+ * kind, and each beat realizing a step, every field. Production asks nothing from `role-fields` while the owner has not
+ * reviewed it (D62), as the proposals make nothing from an unreviewed table; a beat's fields need no table.
+ */
+async function planTargets(db: PrismaTx, ctx: WorkspaceRequestContext, planId: string, plain: readonly GeneratorSubject[]): Promise<PatternTarget[]> {
+    const inScope = new Map(plain.map((e) => [e.elementId, e] as const));
+    const rolesAsked = deploymentPackRecordMode() !== 'model' || roleFieldsReviewed();
+    const out = new Map<string, PatternTarget>();
+    if (rolesAsked) {
+        for (const r of await RecombinationPlanRepository.roles(db, ctx.workspaceId, planId)) {
+            const subject = r.elementId && !r.elementLost ? inScope.get(r.elementId) : undefined;
+            if (!subject) continue;
+            const fields = roleFieldsOf(subject.kind);
+            if (fields.length === 0) continue;
+            const had = out.get(subject.elementId);
+            out.set(subject.elementId, { elementId: subject.elementId, target: 'ROLE', fieldKeys: new Set([...(had?.fieldKeys ?? []), ...fields]) });
+        }
+    }
+    for (const s of await RecombinationPlanRepository.steps(db, ctx.workspaceId, planId)) {
+        const subject = s.beatId && !s.beatLost && !s.skipped ? inScope.get(s.beatId) : undefined;
+        if (subject) out.set(subject.elementId, { elementId: subject.elementId, target: 'BEAT', fieldKeys: null });
+    }
+    return [...out.values()];
 }
 
 type HistoryRow = Awaited<ReturnType<typeof QuestionRepository.listGeneratorHistory>>[number];

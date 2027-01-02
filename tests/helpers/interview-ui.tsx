@@ -77,6 +77,8 @@ export function interview(over: { questions?: QuestionView[]; status?: Interview
             scopeRelationIds: [],
             slot: null,
             sceneId: null,
+            recombinationPlanId: null,
+            patternStepId: null,
             dials: { depth: 3, detail: 3 },
             personaKeys: [],
             offerRecommended: true,

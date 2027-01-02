@@ -18,10 +18,17 @@
  *              reconcile proposes it as a NEW_ELEMENT that fills the slot, and
  *              accepting it places it between them through the order move.
  *              Anything else is 400 SLOT_INVALID naming the problem.
+ *   PLAN       (8.4b) a SELECTION over a story plan: the elements bound to
+ *              its roles and the beats realizing its steps, as they are when
+ *              it starts (then frozen, as every selection is). A plan with
+ *              none is 400 SCOPE_EMPTY, more than a selection holds 400
+ *              SCOPE_TOO_LARGE. Its slot's twin, the STEP session, is
+ *              `resolveStepSlot` (`story-slot.ts`).
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { BibleElementRepository, BibleRelationRepository } from '@/app-layer/repositories/bible.repository';
-import { SELECTION_RELATIONS_MAX } from '@/app-layer/schemas/interview';
+import { SELECTION_ELEMENTS_MAX, SELECTION_RELATIONS_MAX } from '@/app-layer/schemas/interview';
+import { RecombinationPlanRepository } from '@/app-layer/repositories/recombination-plan.repository';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { SceneCardRepository } from '@/app-layer/repositories/scene-card.repository';
@@ -44,7 +51,7 @@ export async function resolveSceneScope(db: PrismaTx, ctx: WorkspaceRequestConte
 }
 
 // BETWEEN slots live in `story-slot.ts`, which the bible's write path may import (this module reaches the dials).
-export { resolveBetweenSlot, SLOT_KIND, type BetweenSlot } from './story-slot';
+export { resolveBetweenSlot, resolveStepSlot, SLOT_KIND, type BetweenSlot, type StepSlot } from './story-slot';
 
 export interface SelectionScope {
     elementIds: string[];
@@ -97,3 +104,24 @@ export async function resolveSelection(db: PrismaTx, ctx: WorkspaceRequestContex
     return { elementIds: elements.map((e) => e.id), relationIds, kinds: [...new Set(elements.map((e) => e.kind as BibleKind))], links };
 }
 
+
+/**
+ * A PLAN session's selection (8.4b): the elements bound to the plan's roles (not lost) and the beats realizing its
+ * steps (not lost, not left out), then the selection's own rules (`resolveSelection`: every id the book's, the
+ * relations between them added). A plan the book does not hold is a 404.
+ */
+export async function resolvePlanSelection(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, planId: string): Promise<SelectionScope> {
+    const plan = await RecombinationPlanRepository.find(db, ctx.workspaceId, bookId, planId);
+    if (!plan) throw new NotFoundError('Plan not found.');
+    const roles = await RecombinationPlanRepository.roles(db, ctx.workspaceId, planId);
+    const steps = await RecombinationPlanRepository.steps(db, ctx.workspaceId, planId);
+    const ids = [
+        ...new Set([
+            ...roles.flatMap((r) => (r.elementId && !r.elementLost ? [r.elementId] : [])),
+            ...steps.flatMap((st) => (st.beatId && !st.beatLost && !st.skipped ? [st.beatId] : [])),
+        ]),
+    ];
+    if (ids.length === 0) throw new ValidationError('This story plan has no bound role or realized step to ask about yet.', { reason: 'SCOPE_EMPTY' });
+    if (ids.length > SELECTION_ELEMENTS_MAX) throw new ValidationError('That story plan names more elements than one interview can ask about.', { reason: 'SCOPE_TOO_LARGE', max: SELECTION_ELEMENTS_MAX });
+    return resolveSelection(db, ctx, bookId, { elementIds: ids });
+}

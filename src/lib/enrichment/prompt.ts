@@ -139,7 +139,7 @@ export interface ReconcilePromptElement {
     /** Phase 3.3: the subject is a relation. */
     relation?: RelationSubject;
     /** Phase 3.3: the subject is the BETWEEN slot's element not yet created. */
-    pending?: { afterName: string; beforeName: string; proposedName?: string };
+    pending?: { afterName: string | null; beforeName: string | null; proposedName?: string };
     /** Phase 5.3: the subject is a scene's card (the scene named by `name`; its fields the card's). */
     scene?: boolean;
 }

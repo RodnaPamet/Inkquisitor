@@ -65,10 +65,11 @@ import { generatorsOn } from '@/lib/interview/dial-settings';
 import { GAME_RELATIONS_PACK_NAME, getPacks, RELATIONS_PACK_NAME } from '@/lib/interview/packs';
 import { PacksNotMountableError, packNamesFor, pinForRow, pinsFor, relationPackOptions } from '@/lib/interview/pack-mount';
 import { readElementsUnderCap, requireBook, requireElement } from './bible-common';
-import { assertInterviewable, kindNotInterviewable, resolveBetweenSlot, resolveSceneScope, resolveSelection, SLOT_KIND, type BetweenSlot, type SelectionScope } from './interview-scope';
+import { assertInterviewable, kindNotInterviewable, resolveBetweenSlot, resolvePlanSelection, resolveSceneScope, resolveSelection, resolveStepSlot, SLOT_KIND, type BetweenSlot, type SelectionScope, type StepSlot } from './interview-scope';
+import { patternsPageOffered } from './patterns-offered';
 import { BibleRelationRepository } from '@/app-layer/repositories/bible.repository';
 import { getRelationType, relationFieldDefs } from '@/lib/bible/templates';
-import { PENDING_SUBJECT_ID, relationSubjectName, sceneSubjectId } from '@/lib/interview/subjects';
+import { PENDING_SUBJECT_ID, pendingSubjectName, relationSubjectName, sceneSubjectId } from '@/lib/interview/subjects';
 import { SCENE_CARD_FIELDS, sceneCarrierOf } from '@/lib/manuscript/scene-card';
 import { SceneCardRepository } from '@/app-layer/repositories/scene-card.repository';
 import { defaultLayersFor } from './interview-defaults';
@@ -177,11 +178,20 @@ export async function startInterview(ctx: WorkspaceRequestContext, bookId: strin
         assertPersonasInMedium(medium, parsed.personaKeys);
         let kinds: BibleKind[];
         let selection: SelectionScope | null = null;
-        let slot: BetweenSlot | null = null;
+        let slot: BetweenSlot | StepSlot | null = null;
+        // 8.4b: a story plan's session (its plan, or one of its steps): the PATTERNS switch (the plan routes' 404), a book's
+        // own plan (a game has none), and the story plans feature, before anything is read of the plan.
+        const fromPlan = parsed.recombinationPlanId !== undefined || parsed.patternStepId !== undefined;
+        if (fromPlan) {
+            if (!patternsPageOffered() || medium !== 'BOOK') throw new NotFoundError('Plan not found.');
+            await assertFeature(db, ctx, 'PATTERN_PLANS');
+        }
         if (parsed.scope === 'ELEMENT' || parsed.scope === 'BETWEEN') await assertInterviewable(db, ctx, bookId, [parsed.elementId, parsed.afterElementId, parsed.beforeElementId].filter((id): id is string => !!id));
         if (parsed.scope === 'ELEMENT') kinds = [(await requireElement(db, ctx, bookId, parsed.elementId!)).kind];
         else if (parsed.scope === 'SELECTION') {
-            selection = await resolveSelection(db, ctx, bookId, { elementIds: parsed.elementIds, relationIds: parsed.relationIds });
+            selection = parsed.recombinationPlanId
+                ? await resolvePlanSelection(db, ctx, bookId, parsed.recombinationPlanId)
+                : await resolveSelection(db, ctx, bookId, { elementIds: parsed.elementIds, relationIds: parsed.relationIds });
             kinds = selection.kinds;
             // Phase 4.2 (D28): "Grill me on what changed" — the flag must stand for this very element, still open.
             if (parsed.staleFlagId) await requireStandingFlag(db, ctx, bookId, parsed.staleFlagId, selection.elementIds[0]);
@@ -193,7 +203,8 @@ export async function startInterview(ctx: WorkspaceRequestContext, bookId: strin
                 }
             }
         } else if (parsed.scope === 'BETWEEN') {
-            slot = await resolveBetweenSlot(db, ctx, bookId, parsed.afterElementId!, parsed.beforeElementId!);
+            // 8.4b: a step session's slot is the plan's (`resolveStepSlot`), one end possibly NULL.
+            slot = parsed.patternStepId ? await resolveStepSlot(db, ctx, bookId, parsed.patternStepId) : await resolveBetweenSlot(db, ctx, bookId, parsed.afterElementId!, parsed.beforeElementId!);
             kinds = [slot.kind];
         } else if (parsed.scope === 'SCENE') {
             // Phase 5.3 ("Grill me on this scene"): the scene must be the book's (404) and name an element its questions are
@@ -254,6 +265,9 @@ export async function startInterview(ctx: WorkspaceRequestContext, bookId: strin
             staleFlagId: parsed.staleFlagId ?? null,
             stressTestId: parsed.stressTestId ?? null,
             sceneId: parsed.scope === 'SCENE' ? parsed.sceneId! : null,
+            recombinationPlanId: parsed.recombinationPlanId ?? null,
+            patternStepId: parsed.patternStepId ?? null,
+            slotFromPlan: parsed.patternStepId !== undefined,
             depth,
             detail,
             personaKeys,
@@ -282,6 +296,8 @@ export async function startInterview(ctx: WorkspaceRequestContext, bookId: strin
                     ...(parsed.staleFlagId ? { staleFlagId: parsed.staleFlagId } : {}),
                     ...(parsed.stressTestId ? { stressTestId: parsed.stressTestId } : {}),
                     ...(parsed.scope === 'SCENE' ? { sceneId: parsed.sceneId } : {}),
+                    ...(parsed.recombinationPlanId ? { recombinationPlanId: parsed.recombinationPlanId } : {}),
+                    ...(parsed.patternStepId ? { patternStepId: parsed.patternStepId } : {}),
                     depth,
                     detail,
                     personaKeys,
@@ -338,7 +354,7 @@ export interface ScopeElementView {
     name: string;
     kind: BibleElementKind;
     relation?: { fromName: string; toName: string; label: string };
-    pending?: { afterName: string; beforeName: string };
+    pending?: { afterName: string | null; beforeName: string | null };
     /** A relation's field labels by key (its type's, not its kind's). */
     fieldLabels?: Record<string, string>;
 }
@@ -350,7 +366,8 @@ export type ScopeQuery =
     | { scope: 'BOOK' }
     /** `frozen`: a started session's scope, exactly as the start resolved it (no relation made since is added). */
     | { scope: 'SELECTION'; elementIds: readonly string[]; relationIds: readonly string[]; frozen?: boolean }
-    | { scope: 'BETWEEN'; afterElementId: string; beforeElementId: string }
+    /** 8.4b: a STEP session's slot may name one neighbour only (the start or the end of the order). */
+    | { scope: 'BETWEEN'; afterElementId: string | null; beforeElementId: string | null }
     /** Phase 5.3: the scene whose card is asked about (its subject `scene:<id>`, its card's fields). */
     | { scope: 'SCENE'; sceneId: string };
 
@@ -391,15 +408,17 @@ export async function interviewScopeElements(ctx: WorkspaceRequestContext, bookI
         }
         if (scope.scope === 'BETWEEN') {
             // The two neighbours, named, and the element not yet created between them.
-            const ends = await BibleElementRepository.listByIds(db, ctx.workspaceId, bookId, [scope.afterElementId, scope.beforeElementId]);
-            const after = ends.find((e) => e.id === scope.afterElementId);
-            const before = ends.find((e) => e.id === scope.beforeElementId);
-            if (!after || !before) throw new NotFoundError('Element not found.');
+            const ids = [scope.afterElementId, scope.beforeElementId].filter((x): x is string => x !== null);
+            const ends = await BibleElementRepository.listByIds(db, ctx.workspaceId, bookId, ids);
+            const after = scope.afterElementId ? ends.find((e) => e.id === scope.afterElementId) : undefined;
+            const before = scope.beforeElementId ? ends.find((e) => e.id === scope.beforeElementId) : undefined;
+            if (ids.length === 0 || (scope.afterElementId && !after) || (scope.beforeElementId && !before)) throw new NotFoundError('Element not found.');
+            const afterName = after?.name ?? null;
+            const beforeName = before?.name ?? null;
             return {
                 elements: [
-                    { id: after.id, name: after.name, kind: after.kind },
-                    { id: before.id, name: before.name, kind: before.kind },
-                    { id: PENDING_SUBJECT_ID, name: `${after.name} → … → ${before.name}`, kind: SLOT_KIND, pending: { afterName: after.name, beforeName: before.name } },
+                    ...[after, before].flatMap((e) => (e ? [{ id: e.id, name: e.name, kind: e.kind }] : [])),
+                    { id: PENDING_SUBJECT_ID, name: pendingSubjectName(null, afterName, beforeName), kind: SLOT_KIND, pending: { afterName, beforeName } },
                 ],
                 truncated: false,
             };

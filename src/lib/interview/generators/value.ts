@@ -22,6 +22,8 @@
  *               −10 for each live fact already held about that very field (at most −30): the facts already say more
  *   RELATIONS   a pair with no relation yet: WANTS / COLLIDE 50, HIDDEN 40; an existing relation's empty field is
  *               scored as a frontier field
+ *   PATTERNS    (8.4b) an empty field a story plan needs: the frontier's score for that field, +8 (the plan needs it,
+ *               so it is asked, in the plan's words, before the frontier's own question on it)
  *
  * MINOR: a candidate below `MINOR_VALUE_FLOOR` (30) is minor. A round asks only candidates at or above the floor;
  * when every candidate left is minor the session says so and asks whether to go on (VALUE_FELL), instead of padding
@@ -38,6 +40,7 @@ export const FRONTIER_VALUE = Object.freeze({ core: 70, optional: 45, perDependa
 export const SOURCE_VALUE = Object.freeze({ emptyField: 90, filledField: 35 });
 export const CONTINUITY_VALUE = Object.freeze({ CONTRADICTION: 85, UNPAID_SETUP: 70, TIMELINE_GAP: 65, THREAD: 55 });
 export const LADDER_VALUE = Object.freeze({ first: 60, step: 9, core: 8, perFact: 10, factsMax: 30 });
+export const PATTERN_VALUE = Object.freeze({ bonus: 8 });
 export const PAIR_VALUE: Readonly<Record<PairAngle, number>> = Object.freeze({ WANTS: 50, COLLIDE: 50, HIDDEN: 40 });
 
 export function clampValue(v: number): number {
@@ -47,6 +50,11 @@ export function clampValue(v: number): number {
 export function frontierValue(f: { required: boolean; level: number; dependants: number }): number {
     const base = f.required ? FRONTIER_VALUE.core : FRONTIER_VALUE.optional;
     return clampValue(base + Math.min(FRONTIER_VALUE.dependantsMax, f.dependants * FRONTIER_VALUE.perDependant) - Math.max(0, f.level - 1) * FRONTIER_VALUE.perLevel);
+}
+
+/** A story plan's question about an empty field (8.4b): the frontier's value of that field, raised by the plan's need. */
+export function patternValue(frontier: number): number {
+    return clampValue(frontier + PATTERN_VALUE.bonus);
 }
 
 export function sourceValue(fieldFilled: boolean): number {

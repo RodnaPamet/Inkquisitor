@@ -90,6 +90,10 @@ export const InterviewStartInput = z
         stressTestId: id.optional(),
         /** Phase 5.3, SCENE: "Grill me on this scene" — the manuscript scene whose card the session asks about. */
         sceneId: id.optional(),
+        /** Phase 8.4b, SELECTION: a story plan's session — its bound elements and realized beats, named by the server. */
+        recombinationPlanId: id.optional(),
+        /** Phase 8.4b, BETWEEN: a story plan's step — the slot the plan defines for it, resolved by the server. */
+        patternStepId: id.optional(),
         /** The session's own dials (Phase 2.3: up to three personas); unset ones come from the book's and workspace's defaults. */
         ...dialFields,
         /** Phase 4.4 (D23): the session's length; omitted, `DEFAULT_SESSION_LENGTH`. */
@@ -100,7 +104,10 @@ export const InterviewStartInput = z
         if ((v.scope === 'ELEMENT') !== (v.elementId !== undefined)) ctx.addIssue({ code: 'custom', message: 'An element interview names its element, and only it does.', path: ['elementId'] });
         if ((v.scope === 'KIND') !== (v.kind !== undefined)) ctx.addIssue({ code: 'custom', message: 'A kind interview names its kind, and only it does.', path: ['kind'] });
         const selecting = v.elementIds !== undefined || v.relationIds !== undefined;
-        if ((v.scope === 'SELECTION') !== selecting) ctx.addIssue({ code: 'custom', message: 'A selection names its elements and relations, and only it does.', path: ['elementIds'] });
+        // 8.4b: a plan session's selection is the plan's, so it names the plan and no element or relation.
+        if (v.recombinationPlanId !== undefined) {
+            if (v.scope !== 'SELECTION' || selecting || v.staleFlagId !== undefined || v.stressTestId !== undefined) ctx.addIssue({ code: 'custom', message: 'A story plan session is a selection of the plan alone.', path: ['recombinationPlanId'] });
+        } else if ((v.scope === 'SELECTION') !== selecting) ctx.addIssue({ code: 'custom', message: 'A selection names its elements and relations, and only it does.', path: ['elementIds'] });
         if (v.staleFlagId !== undefined && (v.scope !== 'SELECTION' || v.elementIds?.length !== 1 || (v.relationIds?.length ?? 0) > 0)) {
             ctx.addIssue({ code: 'custom', message: 'A grill on what changed is a selection of its one element.', path: ['staleFlagId'] });
         }
@@ -109,7 +116,10 @@ export const InterviewStartInput = z
         }
         if ((v.scope === 'SCENE') !== (v.sceneId !== undefined)) ctx.addIssue({ code: 'custom', message: 'A scene interview names its scene, and only it does.', path: ['sceneId'] });
         const slot = v.afterElementId !== undefined || v.beforeElementId !== undefined;
-        if (v.scope === 'BETWEEN' ? v.afterElementId === undefined || v.beforeElementId === undefined : slot) {
+        // 8.4b: a step session's slot is the plan's, so it names the step and no neighbour.
+        if (v.patternStepId !== undefined) {
+            if (v.scope !== 'BETWEEN' || slot) ctx.addIssue({ code: 'custom', message: 'A story plan step session is a between interview of the step alone.', path: ['patternStepId'] });
+        } else if (v.scope === 'BETWEEN' ? v.afterElementId === undefined || v.beforeElementId === undefined : slot) {
             ctx.addIssue({ code: 'custom', message: 'A between interview names both neighbours, and only it does.', path: ['afterElementId'] });
         }
     });

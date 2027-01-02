@@ -80,6 +80,8 @@ model RecombinationPlan {
   steps       RecombinationStep[]
   constraints RecombinationConstraint[]
   proposals   PatternProposal[]
+  /// Phase 8.4: the interview sessions asked about this plan.
+  sessions    InterviewSession[]       @relation("InterviewSessionPlan")
 
   @@unique([workspaceId, bookId, id])
   /// The book's list, oldest first.
@@ -177,6 +179,8 @@ model RecombinationStep {
   plan      RecombinationPlan @relation(fields: [workspaceId, bookId, planId], references: [workspaceId, bookId, id], onDelete: Cascade)
   beat      BibleElement?     @relation("PlanStepBeat", fields: [bookId, beatId], references: [bookId, id], onDelete: NoAction)
   proposals PatternProposal[]
+  /// Phase 8.4: the step sessions asked about this step's slot.
+  sessions  InterviewSession[] @relation("InterviewSessionStep")
 
   @@unique([planId, stepKey])
   @@unique([workspaceId, bookId, id])

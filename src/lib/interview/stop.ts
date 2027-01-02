@@ -92,9 +92,10 @@ export const PLAN_QUESTIONS_LIMIT = 'PLAN_QUESTIONS';
 
 /**
  * What the plan no longer allows a session's next round (owner decision 2026-12-05), in the order they are asked:
- * the book is read-only on the plan, the panel is not in the plan, a stress test's session needs the deep tier.
+ * the book is read-only on the plan, the panel is not in the plan, a stress test's session needs the deep tier, and
+ * (8.4b) a story plan's session needs the story plans feature.
  */
-export const PLAN_HOLD_LIMITS = ['BOOK_READ_ONLY', 'PLAN_PANEL', 'PLAN_DEEP_TIER'] as const;
+export const PLAN_HOLD_LIMITS = ['BOOK_READ_ONLY', 'PLAN_PANEL', 'PLAN_DEEP_TIER', 'PLAN_PATTERNS'] as const;
 export type PlanHoldLimit = (typeof PLAN_HOLD_LIMITS)[number];
 
 /** Every `stopDetail.limit` of a QUESTION_BUDGET stop that is the plan's, not the session's own number: each a pause. */

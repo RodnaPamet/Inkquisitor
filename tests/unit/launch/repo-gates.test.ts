@@ -102,6 +102,7 @@ function holdsSentence(file: string): boolean {
  */
 const PATTERN_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
     'src/lib/patterns/switch.ts': 'The PATTERNS switch (8.2, D65): its one sentence is the start-up refusal an operator reads in a log when the switch is on where it may not be.',
+    'src/lib/patterns/table-hash.ts': "The reviewed tables' content hash, moved out of the loader so the PATTERNS generator reads one table without the vocabulary's words: its one sentence is the error a value that is no JSON is refused with, for a developer in a test. No page shows it.",
     'src/lib/patterns/relations.ts': "The reviewed tables' loader: each table's purpose, for developers and for the owner reviewing the table, and the problems a malformed table or vocabulary is refused with at module load. No page shows either.",
     'src/lib/patterns/input-shape.ts': "The engine's input builder: the refusals a malformed work or pattern is met with, which a developer reads in a test or a log. No page shows them.",
     'src/lib/patterns/framework-names.ts': "The launch's framework names, each with its pattern, copied so that the model-label refusals (and later the catalogue's mount gate) can apply them in product code; a test holds the copy equal to the launch's list, both ways. No page shows them, and it is not pattern wording: the framework-name scan would read every name in it.",
@@ -174,7 +175,6 @@ const PATTERN_PATHS_NOT_BUILT: Readonly<Record<string, string>> = {
     'src/lib/patterns/catalogue/patterns.json': '8.2',
     'src/lib/patterns/catalogue/works/commedia/review.json': '8.2',
     'src/lib/patterns/catalogue/works/odyssey/review.json': '8.2',
-    'src/lib/patterns/wording.ts': '8.4',
     'docs/user/patterns.md': '8.H',
     'docs/user/how-to/patterns-*.md': '8.H',
 };

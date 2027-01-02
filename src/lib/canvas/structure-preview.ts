@@ -83,8 +83,8 @@ export function structurePreview(pending: readonly PendingStructureView[], boxes
         }
         // A changed slot, or one the order was too long to check (#55 item 2), is not drawn between its neighbours.
         const slot = p.slot && !p.slot.changed && !p.slot.unavailable ? p.slot : null;
-        const after = slot ? boxes.get(slot.afterElementId) : undefined;
-        const before = slot ? boxes.get(slot.beforeElementId) : undefined;
+        const after = slot?.afterElementId ? boxes.get(slot.afterElementId) : undefined;
+        const before = slot?.beforeElementId ? boxes.get(slot.beforeElementId) : undefined;
         let box: PreviewBox;
         if (after && before) {
             const a = centre(after);

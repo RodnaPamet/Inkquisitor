@@ -30,7 +30,7 @@ import { MINOR_VALUE_FLOOR, ORDER_TIE_BAND, VALUE_MAX } from './value';
 export const PAIRS_PER_ROUND_MAX = 2;
 
 /** Equal values break by generator: a decision the author can make at once, then a contradiction, then a gap, then depth. */
-export const GENERATOR_PRIORITY: readonly QuestionGeneratorKey[] = ['SOURCES', 'CONTINUITY', 'FRONTIER', 'RELATIONS', 'LADDER'];
+export const GENERATOR_PRIORITY: readonly QuestionGeneratorKey[] = ['SOURCES', 'CONTINUITY', 'PATTERNS', 'FRONTIER', 'RELATIONS', 'LADDER'];
 
 export const CANDIDATE_REFUSALS = ['UNKNOWN_SUBJECT', 'UNKNOWN_FIELD', 'NO_FIELD', 'BAD_VALUE', 'BAD_TEXT', 'BAD_OPTIONS'] as const;
 export type CandidateRefusal = (typeof CANDIDATE_REFUSALS)[number];

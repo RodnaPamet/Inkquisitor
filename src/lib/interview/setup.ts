@@ -76,7 +76,7 @@ export interface InterviewSetup {
     personaKeys: PersonaKey[];
     offerRecommended: boolean;
     preferChoice: boolean;
-    /** Phase 4.4 (D30): the question generators switched off, in `QUESTION_GENERATORS` order (never all five). */
+    /** Phase 4.4 (D30): the question generators switched off, in `QUESTION_GENERATORS` order (never all of them). */
     generatorsOff: QuestionGeneratorKey[];
     /** Phase 4.4 (D23): how long the session runs: rounds, questions, or until the author stops. */
     length: SessionLength;
@@ -248,6 +248,13 @@ export function startRequestBody(target: InterviewTarget, setup: InterviewSetup)
 }
 
 /** A generator switched on or off in a setup, never all five off (D30): switching off the last one on is refused (the setup unchanged). */
+/**
+ * 8.4b: the generators the setup sheet offers a switch for. The story plan's asks only in a plan's own session, which
+ * the plan page starts (8.4c) and no target here names, so the sheet leaves it out; a stored setting naming it is kept.
+ * The sheet keeps one of THESE on, so a session it starts never runs the plan's generator alone.
+ */
+export const SETUP_SHEET_GENERATORS: readonly QuestionGeneratorKey[] = QUESTION_GENERATORS.filter((g) => g !== 'PATTERNS');
+
 export function withGenerator(setup: InterviewSetup, generator: QuestionGeneratorKey, on: boolean): InterviewSetup {
     const off = on ? setup.generatorsOff.filter((g) => g !== generator) : [...new Set([...setup.generatorsOff, generator])];
     const ordered = QUESTION_GENERATORS.filter((g) => off.includes(g));

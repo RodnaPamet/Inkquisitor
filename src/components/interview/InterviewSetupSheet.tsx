@@ -39,13 +39,14 @@ import {
     panelSetup,
     previewEffects,
     sessionLengthFrom,
+    SETUP_SHEET_GENERATORS,
     withGenerator,
     type InterviewSetup,
     type InterviewTarget,
     type SetupOptions,
     type SetupSource,
 } from '@/lib/interview/setup';
-import { QUESTION_GENERATORS, type PersonaKey } from '@/lib/interview/vocabulary';
+import type { PersonaKey } from '@/lib/interview/vocabulary';
 import type { SessionLength } from '@/lib/interview/session-length';
 import { planAllows, planUnlocking } from '@/lib/billing/plans';
 import { PlanGate } from '@/components/billing/PlanGate';
@@ -197,9 +198,9 @@ export function InterviewSetupSheet({ open, setOpen, workspaceSlug, bookId, targ
                             </p>
                             <p className="text-xs text-content-muted">{t('generators.help')}</p>
                             <ul className="space-y-tight">
-                                {QUESTION_GENERATORS.map((g) => {
+                                {SETUP_SHEET_GENERATORS.map((g) => {
                                     const on = !setup.generatorsOff.includes(g);
-                                    const last = on && setup.generatorsOff.length === QUESTION_GENERATORS.length - 1;
+                                    const last = on && SETUP_SHEET_GENERATORS.filter((x) => !setup.generatorsOff.includes(x)).length === 1;
                                     return (
                                         <li key={g} className="flex items-start gap-tight">
                                             <Checkbox

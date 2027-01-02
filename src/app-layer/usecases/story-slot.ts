@@ -20,7 +20,13 @@
  *                        already holds (the session goes on with it, D25);
  *   slotTakenBy          whether it holds one;
  *   slotSubjectNameNow   what its beat not yet created is named now (the
- *                        question dedupe rekey's name, #43 item 1).
+ *                        question dedupe rekey's name, #43 item 1);
+ *   resolveStepSlot      (8.4b) a STEP session's slot: the one a story plan
+ *                        defines for an unrealized step (`resolvePlanSlot`),
+ *                        after the beat realizing the step before it and
+ *                        before the next, or at the end of the order when no
+ *                        step is realized; one end may be NULL, and how it
+ *                        changed is judged against the plan (D25).
  */
 import type { BibleElementKind } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
@@ -34,6 +40,8 @@ import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import { decodeNewElementFields } from '@/lib/enrichment/storage';
 import { pendingSubjectName } from '@/lib/interview/subjects';
 import { logger } from '@/lib/observability/logger';
+import { RecombinationPlanRepository } from '@/app-layer/repositories/recombination-plan.repository';
+import { resolvePlanSlot, type PlacedBeat } from '@/lib/patterns/plans/slot';
 import { actsOf, readPlacedOrder } from './bible-order';
 
 /** The kind a BETWEEN session's element not yet created takes: a plot beat (the plot board's slots). */
@@ -74,6 +82,42 @@ export async function resolveBetweenSlot(db: PrismaTx, ctx: WorkspaceRequestCont
     return { kind: SLOT_KIND, afterElementId: afterId, beforeElementId: beforeId, act };
 }
 
+/** A STEP session's slot (8.4b): the plan's, one end possibly NULL, and the step and plan it is of. */
+export interface StepSlot {
+    kind: BibleKind;
+    afterElementId: string | null;
+    beforeElementId: string | null;
+    act: string | null;
+    planId: string;
+    stepKey: string;
+}
+
+/**
+ * The slot a story plan defines for one of its steps NOW (8.4b; D25): `resolvePlanSlot` over the beats realizing the
+ * plan's other steps, placed; and when no step before or after it has a placed beat, the end of the whole order (after
+ * its last placed beat). A step a beat realizes already is 409 STEP_TAKEN, one the author left out 409 STEP_SKIPPED, and a
+ * book with no placed beat at all, so that the slot has no end, 409 STEP_SLOT_EMPTY (accept the step's proposed beat
+ * instead, which may go unplaced). A step the book does not hold is a 404.
+ */
+export async function resolveStepSlot(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, stepId: string): Promise<StepSlot> {
+    const step = await RecombinationPlanRepository.findStep(db, ctx.workspaceId, bookId, stepId);
+    if (!step) throw new NotFoundError('Step not found.');
+    if (step.skipped) throw new ConflictError('This step is left out of the book now.', { reason: 'STEP_SKIPPED' });
+    if (step.beatId !== null) throw new ConflictError('A beat already realizes this step.', { reason: 'STEP_TAKEN' });
+    const steps = await RecombinationPlanRepository.steps(db, ctx.workspaceId, step.planId);
+    const beatIds = steps.flatMap((s) => (s.beatId && !s.skipped ? [s.beatId] : []));
+    const rows = beatIds.length > 0 ? await BibleElementRepository.listByIds(db, ctx.workspaceId, bookId, beatIds) : [];
+    const acts = await actsOf(db, ctx, rows.map((r) => r.id));
+    const beats = new Map<string, PlacedBeat>(rows.filter((r) => r.kind === SLOT_KIND).map((r) => [r.id, { id: r.id, orderRank: r.orderRank, act: acts.get(r.id) ?? null }] as const));
+    const slot = resolvePlanSlot({ steps: steps.map((s) => ({ key: s.stepKey, rank: s.rank, beatId: s.beatId, skipped: s.skipped })) }, beats, step.stepKey, compareRanks);
+    if (slot.after !== null || slot.before !== null) return { kind: SLOT_KIND, afterElementId: slot.after, beforeElementId: slot.before, act: slot.act, planId: step.planId, stepKey: step.stepKey };
+    // No step around it is realized: the end of the order, after its last placed beat.
+    const ranked = await readPlacedOrder(db, ctx, bookId, SLOT_KIND as BibleElementKind);
+    const last = [...ranked].sort((a, b) => compareRanks(a.orderRank, b.orderRank)).pop();
+    if (!last) throw new ConflictError('There is no placed beat yet for this step to follow.', { reason: 'STEP_SLOT_EMPTY' });
+    return { kind: SLOT_KIND, afterElementId: last.id, beforeElementId: null, act: null, planId: step.planId, stepKey: step.stepKey };
+}
+
 /**
  * How a BETWEEN session's slot has changed since the session started (Phase
  * 3.H, issue #53 item 2, owner decision D25: "refuse and ask"), or null when
@@ -88,8 +132,10 @@ export async function slotChangeOf(
     db: PrismaTx,
     ctx: WorkspaceRequestContext,
     bookId: string,
-    session: { slotAfterElementId: string | null; slotBeforeElementId: string | null; slotAct: string | null },
+    session: { slotAfterElementId: string | null; slotBeforeElementId: string | null; slotAct: string | null; slotFromPlan?: boolean; patternStepId?: string | null },
 ): Promise<SlotChange | null> {
+    // 8.4b: a STEP session's slot is the plan's: it stands while the plan still defines the same one for its step.
+    if (session.slotFromPlan) return planSlotChangeOf(db, ctx, bookId, session);
     if (!session.slotAfterElementId || !session.slotBeforeElementId) return 'NEIGHBOUR_GONE';
     try {
         const slot = await resolveBetweenSlot(db, ctx, bookId, session.slotAfterElementId, session.slotBeforeElementId);
@@ -102,6 +148,31 @@ export async function slotChangeOf(
         if (problem.problem === 'NOT_ADJACENT') return 'GAP_FILLED';
         return 'NEIGHBOUR_MOVED';
     }
+}
+
+/**
+ * How a STEP session's slot changed (8.4b): the step gone (its pattern removed, or the plan deleted) or taken by a beat
+ * since is NEIGHBOUR_GONE; a slot the plan now defines otherwise (a step around it realized, a neighbour moved, deleted or
+ * unplaced) is NEIGHBOUR_MOVED; null while the plan still defines the same slot, ends and act alike.
+ */
+async function planSlotChangeOf(
+    db: PrismaTx,
+    ctx: WorkspaceRequestContext,
+    bookId: string,
+    session: { slotAfterElementId: string | null; slotBeforeElementId: string | null; slotAct: string | null; patternStepId?: string | null },
+): Promise<SlotChange | null> {
+    if (!session.patternStepId) return 'NEIGHBOUR_GONE';
+    let now: StepSlot;
+    try {
+        now = await resolveStepSlot(db, ctx, bookId, session.patternStepId);
+    } catch (err) {
+        if (err instanceof NotFoundError) return 'NEIGHBOUR_GONE';
+        const reason = err instanceof ConflictError ? (err.details as { reason?: string } | undefined)?.reason : undefined;
+        if (reason === 'STEP_TAKEN' || reason === 'STEP_SKIPPED' || reason === 'STEP_SLOT_EMPTY') return 'NEIGHBOUR_GONE';
+        throw err;
+    }
+    const same = now.afterElementId === session.slotAfterElementId && now.beforeElementId === session.slotBeforeElementId && (now.act ?? null) === (session.slotAct ?? null);
+    return same ? null : 'NEIGHBOUR_MOVED';
 }
 
 /** Beats a changed slot's beat may be placed among: the placed beats of the slot's act, in story order. */
@@ -141,7 +212,7 @@ export async function slotForReview(
     db: PrismaTx,
     ctx: WorkspaceRequestContext,
     bookId: string,
-    session: { slotAfterElementId: string | null; slotBeforeElementId: string | null; slotAct: string | null },
+    session: { slotAfterElementId: string | null; slotBeforeElementId: string | null; slotAct: string | null; slotFromPlan?: boolean; patternStepId?: string | null },
 ): Promise<{ changed: SlotChange | null; choices: Array<{ elementId: string; name: string }>; truncated: boolean; unavailable: SlotUnavailable | null }> {
     let changed: SlotChange | null;
     try {
@@ -271,16 +342,33 @@ export async function slotSubjectNameNow(
     workspaceId: string,
     session: { id: string; bookId: string; scope: string; slotKind: string | null; slotAfterElementId: string | null; slotBeforeElementId: string | null },
 ): Promise<string | null> {
-    if (session.scope !== 'BETWEEN' || !session.slotKind || !session.slotAfterElementId || !session.slotBeforeElementId) return null;
-    const ends = await BibleElementRepository.listByIds(db, workspaceId, session.bookId, [session.slotAfterElementId, session.slotBeforeElementId]);
-    const after = ends.find((e) => e.id === session.slotAfterElementId);
-    const before = ends.find((e) => e.id === session.slotBeforeElementId);
-    if (!after || !before) return null;
+    const ends = await slotEnds(db, workspaceId, session);
+    if (!ends) return null;
     const found = await slotHolder(db, workspaceId, session);
-    return pendingSubjectName(found ? beatNameOf(found) : null, after.name, before.name);
+    return pendingSubjectName(found ? beatNameOf(found) : null, ends.after?.name ?? null, ends.before?.name ?? null);
 }
 
 /** Whether a BETWEEN session's slot already holds its beat (`slotBeat`). */
 export async function slotTakenBy(db: PrismaTx, ctx: WorkspaceRequestContext, session: { id: string; bookId: string }): Promise<boolean> {
     return (await slotBeat(db, ctx, session)) !== null;
+}
+
+/**
+ * A BETWEEN session's two neighbours as they stand, or null when it has no slot left to ask about: not a BETWEEN
+ * session, or a neighbour it names gone. 8.4b: a STEP session's slot may name one end only (the start or the end of the
+ * order); the other is then null, and the slot stands while the one it names does.
+ */
+export async function slotEnds(
+    db: PrismaTx,
+    workspaceId: string,
+    session: { bookId: string; scope: string; slotKind: string | null; slotAfterElementId: string | null; slotBeforeElementId: string | null },
+): Promise<{ after: { id: string; name: string; kind: string; summary: string | null } | null; before: { id: string; name: string; kind: string; summary: string | null } | null } | null> {
+    if (session.scope !== 'BETWEEN' || !session.slotKind || (!session.slotAfterElementId && !session.slotBeforeElementId)) return null;
+    const ids = [session.slotAfterElementId, session.slotBeforeElementId].filter((x): x is string => x !== null);
+    const rows = await BibleElementRepository.listByIds(db, workspaceId, session.bookId, ids);
+    const after = session.slotAfterElementId ? rows.find((e) => e.id === session.slotAfterElementId) : undefined;
+    const before = session.slotBeforeElementId ? rows.find((e) => e.id === session.slotBeforeElementId) : undefined;
+    if ((session.slotAfterElementId && !after) || (session.slotBeforeElementId && !before)) return null;
+    const view = (e: (typeof rows)[number] | undefined) => (e ? { id: e.id, name: e.name, kind: e.kind as string, summary: e.summary ?? null } : null);
+    return { after: view(after), before: view(before) };
 }

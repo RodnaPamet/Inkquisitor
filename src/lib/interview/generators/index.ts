@@ -28,6 +28,11 @@
  *   CONTINUITY  4.2's pending contradictions (the field the facts disagree about), open threads (an unpaid promise,
  *               an unfound clue, an open question, landing in the field that tracks them) and timeline gaps (an
  *               event with no story time between two placed events that have one)
+ *   PATTERNS    (8.4b, D59) a story plan's needs, in a PLAN session: a bound role's element's empty `role-fields`
+ *               fields, and a realized step's beat's empty fields, each a prose field still on the frontier (so never
+ *               one the bible or a fact answers, nor one this session touched: rule 5), worded by code
+ *               (`src/lib/patterns/wording.ts`) from the element's name and the field's label alone. An unbound role
+ *               is never asked about: it is a gap a NEW_ELEMENT proposal fills (8.4a)
  *
  * A generator the author switched off proposes nothing (`enabled`). Questions only ever fill template fields or
  * relation fields, or decide facts: a candidate with nowhere to land is never made.
@@ -39,7 +44,8 @@ import { refKey, type FieldRef, type FrontierResult } from '../frontier';
 import { pairSubjectId, type PendingSubject, type RelationSubject } from '../subjects';
 import { LADDER_LAYERS, PAIR_ANGLES, type LadderLayer, type PairAngle, type QuestionGeneratorKey, type SourceAngle } from '../vocabulary';
 import { ladderDepthFor } from './ladder-depth';
-import { CONTINUITY_VALUE, PAIR_VALUE, clampValue, frontierValue, ladderValue, sourceValue } from './value';
+import { planFieldQuestion, type PlanQuestionTarget } from '@/lib/patterns/wording';
+import { CONTINUITY_VALUE, PAIR_VALUE, clampValue, frontierValue, ladderValue, patternValue, sourceValue } from './value';
 import { PAIR_ANGLE_FIELD, contradictionQuestion, ladderQuestion, pairQuestion, sourceQuestion, threadQuestion, timelineGapQuestion, unpaidSetupQuestion, type WordedQuestion } from './wording';
 
 /** A subject of the session's scope, as the generators read it (the round's `RoundElement`, structurally). */
@@ -132,6 +138,16 @@ export type ContinuityInput =
       }
     | { type: 'TIMELINE_GAP'; elementId: string; fieldKey: string; before: { name: string; time: string }; after: { name: string; time: string } };
 
+/**
+ * 8.4b: what a PLAN session's story plan needs of one element in scope: `ROLE`, the fields `role-fields` names for the
+ * kind of the role it plays; `BEAT`, every field of a beat realizing one of the plan's steps (`fieldKeys` null).
+ */
+export interface PatternTarget {
+    elementId: string;
+    target: PlanQuestionTarget;
+    fieldKeys: ReadonlySet<string> | null;
+}
+
 export interface GeneratorInput {
     depth: number;
     detail: number;
@@ -157,6 +173,8 @@ export interface GeneratorInput {
      * questions then ask nothing: a layer or angle in the unread part cannot be proved unanswered (rule 5).
      */
     historyCut?: boolean;
+    /** 8.4b: a PLAN session's story plan's needs (`PatternTarget`); absent or empty for every other session. */
+    patternTargets?: readonly PatternTarget[];
 }
 
 export { ladderDepthFor };
@@ -308,7 +326,41 @@ function continuityCandidates(input: GeneratorInput): TargetCandidate[] {
     return out;
 }
 
+/** The field types a story plan's question asks about: prose, which an OPEN answer fills (the frontier words the rest). */
+const PATTERN_FIELD_TYPES: ReadonlySet<string> = new Set(['text', 'richtext']);
+
+/**
+ * THE PATTERNS GENERATOR (8.4b): a frontier entry (rule 5 already applied) on an element the plan targets, of a field the
+ * plan needs, re-worded by code and valued a little above the frontier's own question on it, so the plan's question is
+ * the one asked. A game has no plans, and a subject that is a relation or the element not yet created is none of a
+ * plan's targets.
+ */
+function patternCandidates(input: GeneratorInput): TargetCandidate[] {
+    if (!input.enabled.has('PATTERNS') || !input.patternTargets || input.patternTargets.length === 0) return [];
+    const subjects = new Map(input.subjects.map((s) => [s.elementId, s] as const));
+    const targets = new Map(input.patternTargets.map((t) => [t.elementId, t] as const));
+    const out: TargetCandidate[] = [];
+    for (const f of input.frontier.frontier) {
+        const target = targets.get(f.elementId);
+        const subject = subjects.get(f.elementId);
+        if (!target || !subject || subject.relation || subject.pending || isGameKind(subject.kind)) continue;
+        if (target.fieldKeys !== null && !target.fieldKeys.has(f.fieldKey)) continue;
+        const field = subject.fields.find((x) => x.key === f.fieldKey);
+        if (!field || !PATTERN_FIELD_TYPES.has(field.type) || (field.type === 'text' && field.playerText === true)) continue;
+        out.push({
+            generator: 'PATTERNS',
+            elementId: f.elementId,
+            fieldKey: f.fieldKey,
+            level: f.level,
+            required: f.required,
+            value: patternValue(frontierValue({ required: f.required, level: f.level, dependants: dependantsOf(subject.fields, f.fieldKey) })),
+            worded: planFieldQuestion(target.target, subject.name, field.label),
+        });
+    }
+    return out;
+}
+
 /** Every generator's candidates, in generator order (the frontier first, in frontier order). Selection orders them by value. */
 export function generateCandidates(input: GeneratorInput): TargetCandidate[] {
-    return [...frontierCandidates(input), ...sourceCandidates(input), ...continuityCandidates(input), ...ladderCandidates(input), ...pairCandidates(input)];
+    return [...frontierCandidates(input), ...sourceCandidates(input), ...continuityCandidates(input), ...patternCandidates(input), ...ladderCandidates(input), ...pairCandidates(input)];
 }

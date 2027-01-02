@@ -15,10 +15,10 @@ import { fakeGenerator } from './fake-question-generator';
 export const stubQuestionEmbedder = embedderFrom(new StubEmbeddingProvider());
 
 /**
- * Phase 4.4 (D30): the four generators beside the frontier switched off — for a test about the frontier's own rules
+ * Phase 4.4 (D30): the generators beside the frontier (the plan's since 8.4b) switched off — for a test about the frontier's own rules
  * (rule 5, what a round targets, the stop precedence), which the ladder's follow-ups on answered fields would cross.
  */
-export const FRONTIER_ONLY = ['LADDER', 'RELATIONS', 'SOURCES', 'CONTINUITY'] as const;
+export const FRONTIER_ONLY = ['LADDER', 'RELATIONS', 'SOURCES', 'CONTINUITY', 'PATTERNS'] as const;
 
 /** An element interview with its first round generated and its first question answered. */
 export async function seedInterview(ctx: WorkspaceRequestContext, bookId: string, elementId: string, marker = 'seed') {

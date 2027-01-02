@@ -76,7 +76,7 @@ import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import { BOOK_KINDS, isGameKind, kindsForMedium, mediumOf, type BibleKind } from '@/lib/bible/kinds';
 import { getRelationType, getTemplate, relationFieldDefs } from '@/lib/bible/templates';
 import { slotBeat } from './story-slot';
-import { pairOfSubject, PENDING_SUBJECT_ID, relationSubjectName, sceneSubjectId, subjectIdOf, type RelationSubject } from '@/lib/interview/subjects';
+import { pairOfSubject, pendingSubjectName, PENDING_SUBJECT_ID, relationSubjectName, sceneSubjectId, subjectIdOf, type RelationSubject } from '@/lib/interview/subjects';
 import { SCENE_CARD_FIELD_KEYS, SCENE_CARD_FIELDS } from '@/lib/manuscript/scene-card';
 import { SceneCardRepository } from '@/app-layer/repositories/scene-card.repository';
 import { defaultReconciler } from '@/lib/enrichment/model-seam';
@@ -239,8 +239,10 @@ async function relationEndsOf(db: PrismaTx, ctx: WorkspaceRequestContext, sessio
         const rows = await BibleElementRepository.listByIds(db, ctx.workspaceId, session.bookId, ids);
         return rows.map((e) => ({ elementId: e.id, kind: e.kind as BibleKind, name: e.name }));
     }
-    if (session.scope === 'BETWEEN' && session.slotAfterElementId && session.slotBeforeElementId) {
-        const rows = await BibleElementRepository.listByIds(db, ctx.workspaceId, session.bookId, [session.slotAfterElementId, session.slotBeforeElementId]);
+    if (session.scope === 'BETWEEN' && (session.slotAfterElementId || session.slotBeforeElementId)) {
+        // 8.4b: a STEP session's slot names one neighbour when it lies at the start or the end of the order.
+        const ids = [session.slotAfterElementId, session.slotBeforeElementId].filter((x): x is string => x !== null);
+        const rows = await BibleElementRepository.listByIds(db, ctx.workspaceId, session.bookId, ids);
         return rows.map((e) => ({ elementId: e.id, kind: e.kind as BibleKind, name: e.name, neighbour: true }));
     }
     return [];
@@ -347,21 +349,25 @@ export async function loadRoundInput(
     // and its ADDs become field proposals for that beat (`targetProposalId`), waiting for it.
     const relationEnds = await relationEndsOf(db, ctx, session);
     let slot: ReconcileRoundInput['slot'] = null;
-    if (session.scope === 'BETWEEN' && session.slotKind && relationEnds.length === 2) {
+    // Every neighbour the slot names must remain (8.4b: a STEP session's slot may name only one).
+    const after = session.slotAfterElementId ? relationEnds.find((e) => e.elementId === session.slotAfterElementId) : undefined;
+    const before = session.slotBeforeElementId ? relationEnds.find((e) => e.elementId === session.slotBeforeElementId) : undefined;
+    const slotStands = (!session.slotAfterElementId || after !== undefined) && (!session.slotBeforeElementId || before !== undefined) && (after !== undefined || before !== undefined);
+    if (session.scope === 'BETWEEN' && session.slotKind && slotStands) {
         const beat = await slotBeat(db, ctx, session);
         slot = { kind: session.slotKind as BibleKind, ...(beat ? { taken: true, beatProposalId: beat.proposalId } : {}) };
         if (questions.some((q) => q.aboutPending)) {
             const targeted = targetedOf(PENDING_SUBJECT_ID);
-            const after = relationEnds.find((e) => e.elementId === session.slotAfterElementId)!;
-            const before = relationEnds.find((e) => e.elementId === session.slotBeforeElementId)!;
+            const afterName = after?.name ?? null;
+            const beforeName = before?.name ?? null;
             elements.push({
                 elementId: PENDING_SUBJECT_ID,
                 kind: slot.kind,
-                name: beat && beat.name !== '' ? beat.name : `${after.name} → … → ${before.name}`,
+                name: pendingSubjectName(beat?.name, afterName, beforeName),
                 customLabel: null,
                 stored: beat?.fields ?? new Map(),
                 scopeKeys: getTemplate(slot.kind).fields.filter((f) => targeted.has(f.key)).map((f) => f.key),
-                pending: { afterName: after.name, beforeName: before.name, ...(beat ? { proposedName: beat.name } : {}) },
+                pending: { afterName, beforeName, ...(beat ? { proposedName: beat.name } : {}) },
             });
         }
     }
