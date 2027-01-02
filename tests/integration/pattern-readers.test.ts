@@ -15,6 +15,11 @@ import { addRelation } from '@/app-layer/usecases/bible-relations';
 import { getWorkspaceInterviewDefaults } from '@/app-layer/usecases/interview-defaults';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
+
+afterAll(async () => {
+    await prisma.$disconnect();
+});
+
 async function fixture() {
     const ctx = workspaceCtx(await createAccount());
     const bookId = (await createBook(ctx, { title: 'The plan' })).id;
