@@ -268,6 +268,8 @@ export async function getPlan(ctx: WorkspaceRequestContext, bookId: string, plan
 /** The writable, planned book's transaction: seam first, then the feature, then the plan's lock and version. */
 async function inPlan<T>(ctx: WorkspaceRequestContext, bookId: string, planId: string, expectedVersion: number | (() => number), body: (db: PrismaTx) => Promise<T>, options: { feature?: boolean } = {}): Promise<T> {
     return runInWritableBook(ctx, bookId, async (db) => {
+        // The book first: a plan of a deleted book is the 404 the book is, never a version or catalogue refusal.
+        await requireBook(db, ctx, bookId);
         if (options.feature !== false) await assertFeature(db, ctx, 'PATTERN_PLANS');
         // A version that comes with no body (a DELETE) is read here, after the book: a gone book is the 404 it is.
         const expected = typeof expectedVersion === 'function' ? expectedVersion() : expectedVersion;
@@ -293,6 +295,7 @@ export async function createPlan(ctx: WorkspaceRequestContext, bookId: string, i
     const planTitle = titleOf(parsed.title);
     const planNotes = notesOf(parsed.notes);
     const created = await runInWritableBook(ctx, bookId, async (db) => {
+        await requireBook(db, ctx, bookId);
         await assertFeature(db, ctx, 'PATTERN_PLANS');
         await RecombinationPlanRepository.lockBookPlans(db, bookId);
         if ((await RecombinationPlanRepository.count(db, ctx.workspaceId, bookId)) >= PLANS_PER_BOOK_MAX) {
