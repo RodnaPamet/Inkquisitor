@@ -63,7 +63,9 @@ The owner answered twelve of the seventeen decisions on 27 December 2026, and co
 | D111 | The catalogue reading uses the alias and figure tables only once the owner has reviewed both; a model run of `npm run patterns:dissect` is refused while either is unreviewed or stale ("review first, then run") |
 | D112 | The mount gate asks the alias and figure tables only (ties are not mounted; `tie-relation-type` rejoins with them); coverage is per unit (NOT_FOUND over a wholly covered work, NOT_FOUND_IN_REVIEWED when not found over the covered units alone, UNKNOWN when none is covered); a witnessless pattern refuses the whole catalogue; citations keep the review page's form |
 
-Open, with a recommended default, to be confirmed when the subphase that needs it starts: D59 (code words the PATTERNS questions, 8.4) and D63 (CHAIN and OVERLAY first, 8.3).
+D63 (CHAIN and OVERLAY first) was decided on 2027-01-02 by the owner, as written, when 8.3 started.
+
+Open, with a recommended default, to be confirmed when the subphase that needs it starts: D59 (code words the PATTERNS questions, 8.4).
 
 ## Where it sits in the roadmap
 

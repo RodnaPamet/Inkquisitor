@@ -4967,6 +4967,14 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   engine on a request: roles, steps and constraints in our words, passages as bounded text with translator and citation,
   shared patterns, coverage. It is linked from Settings, EXEMPT in the help-site test, seeded in `.zap/seeds.txt`. The
   Dockerfile copies the catalogue directory. Tests mount a synthetic catalogue (`makeFixtureCatalogue`), never a real one.
+- **Recombination plans, deploy 1 of 2 (Phase 8.3a; D55, D59, D63).** READERS BEFORE WRITERS: `BibleVersionSource.PATTERN`
+  (with `sourcePatternStepId` and `sourcePatternPin` on both version tables, a CHECK pairing them with PATTERN) and
+  `QuestionGenerator.PATTERNS` ship in 8.3 and are written by nothing before 8.4. The history pane, the AI-use record and
+  a question card word them; a stored `generatorsOff` naming PATTERNS is read by `isStoredGeneratorList` and reduced to
+  `QUESTION_GENERATORS`, which stays the list a session runs and a setting may switch off (a list switching off every
+  one of those reads as not set). `recordVersion` and `recordRelationVersion` refuse PATTERN
+  (`VERSION_SOURCE_PATTERN`), and `tests/guards/pattern-writes-wait-for-8-4.test.ts` holds where either value may be
+  spelt; 8.4 deletes it with the writers. D63 is decided: CHAIN and OVERLAY first.
 - **A project is a book or a game (Phase 12.1; D74).** BUILT DARK, and BOOKS DID NOT CHANGE:
   `tests/unit/medium/book-unchanged.test.ts` compares every prompt's hash, a golden bundle's bytes, the bible PDF's text, the relation
   choices and a whole-book session's pins with fixtures recorded BEFORE the change; never re-record them to make it

@@ -367,7 +367,8 @@
             "INTERVIEW": "Interview",
             "IMPORT": "Import",
             "RESEARCH": "Research",
-            "MANUSCRIPT": "From the manuscript"
+            "MANUSCRIPT": "From the manuscript",
+            "PATTERN": "From a story plan"
         },
         "books": {
             "title": "Books",
@@ -1006,7 +1007,8 @@
                 "LADDER": "Follow-up",
                 "RELATIONS": "Relationship",
                 "SOURCES": "From your sources",
-                "CONTINUITY": "Continuity"
+                "CONTINUITY": "Continuity",
+                "PATTERNS": "From your story plan"
             },
             "seriesFact": "Series fact",
             "seriesFactHint": "This fact comes from a series source: your answer confirms or rejects it for every book in the series that uses that source.",
