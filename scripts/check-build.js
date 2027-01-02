@@ -130,6 +130,7 @@ const LIBRARY_CLIENT_READS = {
  */
 const CLIENT_VALUES = {
     GAME: "a project's medium (`Book.medium`, src/lib/bible/kinds.ts), which its pages compare with.",
+    PATTERNS: "a question generator (`QuestionGenerator`, src/lib/interview/vocabulary.ts), which the setup sheet and the session page name.",
 };
 
 function findServerEnvNames(chunk, keys) {
