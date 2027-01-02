@@ -397,6 +397,11 @@ export async function recordVersion(db: PrismaTx, ctx: WorkspaceRequestContext, 
     if ((meta.source === 'MANUSCRIPT') !== !!meta.sourceSceneId) {
         throw new ValidationError('A manuscript version names the scene it came from, and only a manuscript version does.', { reason: 'VERSION_SOURCE_SCENE' });
     }
+    // Phase 8.3 (deploy 1 of 2): PATTERN is read from this release on and written by nothing before 8.4, which names
+    // its plan step and pin here (CHECK `BibleEntryVersion_pattern_names_step`); until then no caller may write one.
+    if (meta.source === 'PATTERN') {
+        throw new ValidationError('A story plan version is not written yet.', { reason: 'VERSION_SOURCE_PATTERN' });
+    }
     const versionNumber = (await BibleVersionRepository.latestNumber(db, ctx.workspaceId, elementId)) + 1;
     return BibleVersionRepository.create(db, ctx.workspaceId, {
         bookId,

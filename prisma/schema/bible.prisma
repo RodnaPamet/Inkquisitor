@@ -338,6 +338,10 @@ model BibleEntryVersion {
   /// a draft mismatch): non-NULL exactly when `source` is MANUSCRIPT (CHECK). An id only, set at insert, never changed
   /// (no foreign key: the history outlives the scene).
   sourceSceneId            String?
+  /// The plan step and pattern pin a PATTERN version came from (Phase 8.3, D55): both non-NULL exactly when `source` is
+  /// PATTERN (CHECK). Ids and a code only, set at insert, never changed (no foreign key: the history outlives the plan).
+  sourcePatternStepId      String?
+  sourcePatternPin         String?
   /// Who saved it; NULL once that person is deleted.
   authorId                 String?
   createdAt                DateTime           @default(now())
@@ -408,6 +412,9 @@ model BibleRelationVersion {
   /// The answers an INTERVIEW version is drawn from (rule 1): non-empty exactly
   /// when `source` is INTERVIEW (CHECK). Ids only, set at insert.
   sourceAnswerIds String[]           @default([])
+  /// As an element version's (Phase 8.3, D55): both non-NULL exactly when `source` is PATTERN (CHECK).
+  sourcePatternStepId String?
+  sourcePatternPin    String?
   /// Who saved it; NULL once that person is deleted.
   authorId        String?
   createdAt       DateTime           @default(now())

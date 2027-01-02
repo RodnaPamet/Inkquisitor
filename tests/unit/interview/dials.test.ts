@@ -5,7 +5,7 @@
  */
 import { getTemplate } from '@/lib/bible/templates';
 import { computeFrontier } from '@/lib/interview/frontier';
-import { CODE_DEFAULT_DIALS, dialEffects, isPersonaList, nextRoundGenerationTokens, resolveDials, type DialSettings } from '@/lib/interview/dial-settings';
+import { CODE_DEFAULT_DIALS, dialEffects, isGeneratorList, isPersonaList, isStoredGeneratorList, nextRoundGenerationTokens, resolveDials, type DialSettings } from '@/lib/interview/dial-settings';
 import { DETAIL, DEPTH, TOKENS_PER_GENERATION_CALL, TOKENS_PER_RECONCILE_CALL } from '@/lib/interview/dials';
 import { COMPACTION_TOKENS_PER_ROUND, ORDER_CALL_TOKENS } from '@/lib/interview/session-length';
 import { getPacks } from '@/lib/interview/packs';
@@ -163,5 +163,18 @@ describe('what a dial moves: the prompt', () => {
         expect(all[0].schema).toBe(all[1].schema);
         expect(all[0].template.task).toBe(all[1].template.task);
         expect(all[0].template.id).toBe(all[1].template.id);
+    });
+});
+
+describe('a stored generator list a later release may write (8.3, deploy 1 of 2)', () => {
+    it('reads PATTERNS beside the generators this release runs, and never as "everything off"', () => {
+        expect(isStoredGeneratorList(['PATTERNS'])).toBe(true);
+        expect(isStoredGeneratorList(['LADDER', 'PATTERNS'])).toBe(true);
+        // Five of six is a setting 8.4 may write; here it would switch off every generator this release runs.
+        expect(isStoredGeneratorList(['FRONTIER', 'LADDER', 'RELATIONS', 'SOURCES', 'CONTINUITY'])).toBe(false);
+        expect(isStoredGeneratorList(['LADDER', 'LADDER'])).toBe(false);
+        expect(isStoredGeneratorList(['SOMETHING'])).toBe(false);
+        // A setting this release writes still refuses it.
+        expect(isGeneratorList(['PATTERNS'])).toBe(false);
     });
 });

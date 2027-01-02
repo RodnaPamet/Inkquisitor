@@ -4981,6 +4981,14 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   engine on a request: roles, steps and constraints in our words, passages as bounded text with translator and citation,
   shared patterns, coverage. It is linked from Settings, EXEMPT in the help-site test, seeded in `.zap/seeds.txt`. The
   Dockerfile copies the catalogue directory. Tests mount a synthetic catalogue (`makeFixtureCatalogue`), never a real one.
+- **Recombination plans, deploy 1 of 2 (Phase 8.3a; D55, D59, D63).** READERS BEFORE WRITERS: `BibleVersionSource.PATTERN`
+  (with `sourcePatternStepId` and `sourcePatternPin` on both version tables, a CHECK pairing them with PATTERN) and
+  `QuestionGenerator.PATTERNS` ship in 8.3 and are written by nothing before 8.4. The history pane, the AI-use record and
+  a question card word them; a stored `generatorsOff` naming PATTERNS is read by `isStoredGeneratorList` and reduced to
+  `QUESTION_GENERATORS`, which stays the list a session runs and a setting may switch off (a list switching off every
+  one of those reads as not set). `recordVersion` and `recordRelationVersion` refuse PATTERN
+  (`VERSION_SOURCE_PATTERN`), and `tests/guards/pattern-writes-wait-for-8-4.test.ts` holds where either value may be
+  spelt; 8.4 deletes it with the writers. D63 is decided: CHAIN and OVERLAY first.
 - **Recombination plans (Phase 8.3b; D55, D58, D63, D64).** NOTHING HERE WRITES THE BIBLE OR CALLS A MODEL (proposals
   are 8.4's). A book holds at most `PLANS_PER_BOOK_MAX` (20) plans of at most 6 patterns, 24 roles and 60 steps; reads
   take `bible.view`, changes `patterns.plan` (OWNER, EDITOR, a co-author on its granted books), and every change goes
