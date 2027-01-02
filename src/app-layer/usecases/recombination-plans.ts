@@ -24,7 +24,7 @@ import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { logEvent } from '@/app-layer/events/audit';
 import { PLAN_BEAT_SCENES_MAX, PLAN_RELATIONS_MAX, PLANS_PER_BOOK_MAX, RecombinationPlanRepository } from '@/app-layer/repositories/recombination-plan.repository';
 import { AddPatternInput, BindRoleInput, CreatePlanInput, DeletePlanInput, PLAN_NOTES_MAX, PLAN_TITLE_MAX, RepinInput, SetStepInput, UpdatePlanInput } from '@/app-layer/schemas/recombination-plans';
-import { requireBook } from './bible-common';
+import { requireNovel } from './bible-common';
 import { assertFeature } from './entitlements';
 import { runInWritableBook } from './book-writability';
 import { deploymentPackRecordMode } from './interview-packs';
@@ -158,7 +158,7 @@ export async function listPlans(ctx: WorkspaceRequestContext, bookId: string): P
     offered();
     await assertPermission(ctx, 'bible.view');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireNovel(db, ctx, bookId);
         const rows = await RecombinationPlanRepository.list(db, ctx.workspaceId, bookId);
         return {
             plans: rows.slice(0, PLANS_PER_BOOK_MAX).map((p) => ({ id: p.id, title: p.planTitle, version: p.version, createdAt: p.createdAt.toISOString() })),
@@ -179,7 +179,7 @@ export async function getPlan(ctx: WorkspaceRequestContext, bookId: string, plan
     try {
         const mount = mounted(deps);
         const read = await runInWorkspaceContext(ctx, async (db) => {
-            await requireBook(db, ctx, bookId);
+            await requireNovel(db, ctx, bookId);
             const plan = await requirePlan(db, ctx, bookId, planId);
             const [patterns, roles, steps, constraints] = [
                 await RecombinationPlanRepository.patterns(db, ctx.workspaceId, planId),
@@ -268,6 +268,8 @@ export async function getPlan(ctx: WorkspaceRequestContext, bookId: string, plan
 /** The writable, planned book's transaction: seam first, then the feature, then the plan's lock and version. */
 async function inPlan<T>(ctx: WorkspaceRequestContext, bookId: string, planId: string, expectedVersion: number | (() => number), body: (db: PrismaTx) => Promise<T>, options: { feature?: boolean } = {}): Promise<T> {
     return runInWritableBook(ctx, bookId, async (db) => {
+        // A game has no story plans (D74): it answers the 404 a book that is not there gets, before anything else.
+        await requireNovel(db, ctx, bookId);
         if (options.feature !== false) await assertFeature(db, ctx, 'PATTERN_PLANS');
         // A version that comes with no body (a DELETE) is read here, after the book: a gone book is the 404 it is.
         const expected = typeof expectedVersion === 'function' ? expectedVersion() : expectedVersion;
@@ -293,6 +295,7 @@ export async function createPlan(ctx: WorkspaceRequestContext, bookId: string, i
     const planTitle = titleOf(parsed.title);
     const planNotes = notesOf(parsed.notes);
     const created = await runInWritableBook(ctx, bookId, async (db) => {
+        await requireNovel(db, ctx, bookId);
         await assertFeature(db, ctx, 'PATTERN_PLANS');
         await RecombinationPlanRepository.lockBookPlans(db, bookId);
         if ((await RecombinationPlanRepository.count(db, ctx.workspaceId, bookId)) >= PLANS_PER_BOOK_MAX) {

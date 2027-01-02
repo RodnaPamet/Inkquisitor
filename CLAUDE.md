@@ -5001,7 +5001,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`VERSION_SOURCE_PATTERN`), and `tests/guards/pattern-writes-wait-for-8-4.test.ts` holds where either value may be
   spelt; 8.4 deletes it with the writers. D63 is decided: CHAIN and OVERLAY first.
 - **Recombination plans (Phase 8.3b; D55, D58, D63, D64).** NOTHING HERE WRITES THE BIBLE OR CALLS A MODEL (proposals
-  are 8.4's). A book holds at most `PLANS_PER_BOOK_MAX` (20) plans of at most 6 patterns, 24 roles and 60 steps; reads
+  are 8.4's). A game has none (`requireNovel`: the 404 a missing book gets). A book holds at most `PLANS_PER_BOOK_MAX` (20) plans of at most 6 patterns, 24 roles and 60 steps; reads
   take `bible.view`, changes `patterns.plan` (OWNER, EDITOR, a co-author on its granted books), and every change goes
   through the writability seam FIRST, then `assertFeature(…, 'PATTERN_PLANS')` (Author and Pro; a deletion asks no
   feature), then the plan's lock (`recombination-plan:<id>`), then the version the caller named (409 VERSION_CONFLICT
