@@ -8,6 +8,7 @@ import { orNotFound } from '@/lib/bible/page-data';
 import { kindSummaries } from '@/lib/bible/ui-model';
 import { bookEditAccess } from '@/app-layer/usecases/book-writability';
 import { toolsAreOffered } from '@/app-layer/usecases/agent-run-common';
+import { patternsPageOffered } from '@/app-layer/usecases/patterns-offered';
 import { getBookTour } from '@/app-layer/usecases/onboarding';
 import { bookAreaLabels } from '@/lib/bible/book-area-labels';
 import { ClientMessages } from '@/lib/i18n/client-messages';
@@ -76,6 +77,7 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
                 canSeeComments={ctx.permissions.comments.view}
                 canShare={ctx.permissions.books.share && !book.sample}
                 structureLabel={book.medium === 'GAME' ? (await getTranslations('game.structure'))('title') : null}
+                patternsLabel={book.medium === 'BOOK' && patternsPageOffered() ? (await getTranslations('patterns.plans'))('title') : null}
                 engineLabel={book.medium === 'GAME' && ctx.permissions.game.run && toolsAreOffered() ? (await getTranslations('game.engine'))('title') : null}
                 assetsLabel={book.medium === 'GAME' && toolsAreOffered() ? (await getTranslations('game.assets'))('title') : null}
             />

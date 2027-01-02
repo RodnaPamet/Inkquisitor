@@ -219,7 +219,7 @@ describe('what a game does not have', () => {
             }
         };
         walk(API);
-        return out.filter((f) => /^(?:readiness|materials)\/|^manuscript\/import\/|\/prose-checks\/|^exports\/cover\//.test(f)).sort();
+        return out.filter((f) => /^(?:readiness|materials|patterns)\/|^manuscript\/import\/|\/prose-checks\/|^exports\/cover\//.test(f)).sort();
     };
 
     /** A body each route's own schema takes where it asks its shape first, so the answer is about the project, never the request. */
@@ -230,11 +230,17 @@ describe('what a game does not have', () => {
         'POST materials/[kind]/versions/route.ts': { baseVersion: 1, items: [] },
         'POST materials/query-letters/route.ts': { agentName: 'A. Agent', personalLine: 'x' },
         'PATCH materials/query-letters/[variantId]/route.ts': { expectedVersion: 1, agentName: 'A. Agent', personalLine: 'x' },
+        'POST patterns/plans/route.ts': { title: 'A plan' },
+        'PATCH patterns/plans/[planId]/route.ts': { expectedVersion: 1, title: 'A plan' },
+        'POST patterns/plans/[planId]/patterns/route.ts': { expectedVersion: 1, patternKey: 'Descent' },
+        'POST patterns/plans/[planId]/repin/route.ts': { expectedVersion: 1, position: 1 },
+        'PUT patterns/plans/[planId]/roles/route.ts': { expectedVersion: 1, roleKey: 'p1:hero', elementId: null },
+        'PUT patterns/plans/[planId]/steps/route.ts': { expectedVersion: 1, stepKey: 'p1:begin', beatId: null },
     };
 
     it('the features are found', () => {
         const files = hiddenRoutes();
-        for (const f of ['readiness/route.ts', 'readiness/path/route.ts', 'materials/route.ts', 'manuscript/import/route.ts', 'manuscript/import/preview/route.ts', 'manuscript/prose-checks/settings/route.ts', 'manuscript/scenes/[sceneId]/prose-checks/route.ts', 'exports/cover/route.ts']) expect(files).toContain(f);
+        for (const f of ['readiness/route.ts', 'readiness/path/route.ts', 'materials/route.ts', 'manuscript/import/route.ts', 'manuscript/import/preview/route.ts', 'manuscript/prose-checks/settings/route.ts', 'manuscript/scenes/[sceneId]/prose-checks/route.ts', 'exports/cover/route.ts', 'patterns/plans/route.ts', 'patterns/plans/[planId]/route.ts']) expect(files).toContain(f);
     });
 
     it('each answers a game as it answers a project that is not there, and answers a book', async () => {
@@ -257,7 +263,7 @@ describe('what a game does not have', () => {
                 if (!handler) continue;
                 asked++;
                 const ask = async (ids: Record<string, string>): Promise<string> => {
-                    const params: Record<string, string> = { workspaceSlug: account.workspaceSlug, ...ids, kind: 'logline', variantId: 'none', versionNumber: '1' };
+                    const params: Record<string, string> = { workspaceSlug: account.workspaceSlug, ...ids, kind: 'logline', variantId: 'none', versionNumber: '1', planId: 'none' };
                     const url = `http://localhost/api/w/${account.workspaceSlug}/books/${params.bookId}/${path.posix.dirname(f).replace(/\[(\w+)\]/g, (_, k: string) => params[k])}`;
                     const body = m === 'GET' || m === 'DELETE' ? undefined : JSON.stringify(BODIES[`${m} ${f}`] ?? {});
                     const res = await handler(new NextRequest(url, { method: m, body, headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.41' } }), { params: Promise.resolve(params) });

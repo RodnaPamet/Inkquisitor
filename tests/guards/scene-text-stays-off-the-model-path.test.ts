@@ -603,7 +603,9 @@ const PLAN_MODULES = [
     'src/lib/patterns/plans/compose.ts',
     'src/lib/patterns/plans/check.ts',
     'src/lib/patterns/plans/pin.ts',
+    'src/lib/patterns/plans/api-client.ts',
     'src/app-layer/usecases/recombination-plans.ts',
+    'src/app-layer/usecases/recombination-plan-page.ts',
     'src/app-layer/repositories/recombination-plan.repository.ts',
 ];
 /**

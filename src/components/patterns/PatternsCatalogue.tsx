@@ -9,10 +9,14 @@
 import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/status-badge';
+import type { PlannableBooksView } from '@/app-layer/usecases/recombination-plan-page';
 import type { PatternsConstraintView, PatternsPageView, PatternsPatternView, PatternsWorkView } from '@/lib/patterns/catalogue/patterns-view';
+import { UseInBook } from './plans/UseInBook';
 
 export interface PatternsCatalogueProps {
     view: PatternsPageView;
+    /** 8.3c: "Use in a book" on each pattern, for a viewer who may plan; absent, the catalogue is read only. */
+    use?: { workspaceSlug: string; plannable: PlannableBooksView };
 }
 
 function ConstraintLine({ c }: { c: PatternsConstraintView }) {
@@ -23,7 +27,7 @@ function ConstraintLine({ c }: { c: PatternsConstraintView }) {
     return null;
 }
 
-function PatternCard({ p, works }: { p: PatternsPatternView; works: readonly PatternsWorkView[] }) {
+function PatternCard({ p, works, use }: { p: PatternsPatternView; works: readonly PatternsWorkView[]; use?: PatternsCatalogueProps['use'] }) {
     const t = useTranslations('patterns.catalogue');
     const workOf = new Map(works.map((w) => [w.work, w] as const));
     return (
@@ -34,6 +38,7 @@ function PatternCard({ p, works }: { p: PatternsPatternView; works: readonly Pat
                     {p.shared ? <StatusBadge variant="success">{t('sharedBadge')}</StatusBadge> : null}
                 </div>
                 <p className="text-sm text-content-default">{p.definition}</p>
+                {use ? <UseInBook workspaceSlug={use.workspaceSlug} pattern={{ name: p.name, label: p.label }} plannable={use.plannable} /> : null}
             </div>
             <div className="grid gap-default md:grid-cols-2">
                 <div>
@@ -112,7 +117,7 @@ function PatternCard({ p, works }: { p: PatternsPatternView; works: readonly Pat
     );
 }
 
-export function PatternsCatalogue({ view }: PatternsCatalogueProps) {
+export function PatternsCatalogue({ view, use }: PatternsCatalogueProps) {
     const t = useTranslations('patterns.catalogue');
     if (view.state === 'NOT_PRESENT') {
         return (
@@ -152,7 +157,7 @@ export function PatternsCatalogue({ view }: PatternsCatalogueProps) {
             <ol className="space-y-default">
                 {view.patterns.map((p) => (
                     <li key={p.name}>
-                        <PatternCard p={p} works={view.works} />
+                        <PatternCard p={p} works={view.works} use={use} />
                     </li>
                 ))}
             </ol>

@@ -134,6 +134,14 @@
       "recorded": 475945,
       "budget": 524288
     },
+    "/w/[workspaceSlug]/books/[bookId]/patterns/[planId]/page": {
+      "recorded": 497515,
+      "budget": 547840
+    },
+    "/w/[workspaceSlug]/books/[bookId]/patterns/page": {
+      "recorded": 486514,
+      "budget": 535552
+    },
     "/w/[workspaceSlug]/books/[bookId]/readiness/page": {
       "recorded": 488670,
       "budget": 537600

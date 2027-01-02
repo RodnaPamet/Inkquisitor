@@ -40,6 +40,7 @@
 /w/{slug}/books/{game}/readiness
 /w/{slug}/game-studies
 /w/{slug}/patterns
+/w/{slug}/books/{book}/patterns
 # The API's reads
 /api/w/{slug}/books
 /api/w/{slug}/books/{book}
@@ -91,3 +92,4 @@
 /api/w/{slug}/books/{game}/milestones/{milestone}/changes
 /api/w/{slug}/game-studies
 /api/w/{slug}/patterns
+/api/w/{slug}/books/{book}/patterns/plans
