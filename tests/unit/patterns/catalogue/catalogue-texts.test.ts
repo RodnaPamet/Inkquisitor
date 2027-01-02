@@ -137,7 +137,9 @@ describe('the text files are exactly the units', () => {
         // The catalogue's own code sits beside its data, at the top of the directory (8.2's review; its mount gate), never
         // among a work's files.
         const code = new RegExp(`^${CATALOGUE}/[a-z-]+\\.ts$`);
-        const other = catalogueFiles.filter((f) => !TEXT_FILE.test(f) && !code.test(f));
+        // Beside a work's texts, only its reading, its record and the owner's review of it (8.2).
+        const reading = new RegExp(`^${CATALOGUE}/works/(commedia|odyssey)/(candidate|dissection-record|review)\\.json$`);
+        const other = catalogueFiles.filter((f) => !TEXT_FILE.test(f) && !code.test(f) && !reading.test(f));
         expect(other.sort()).toEqual([`${CATALOGUE}/texts.json`, `${CATALOGUE}/works/commedia/WORK.md`, `${CATALOGUE}/works/odyssey/WORK.md`]);
     });
 });
@@ -200,7 +202,10 @@ describe('the gold excerpts are cut from these very texts', () => {
 
 describe('the catalogue stays within its size cap', () => {
     it(`is at most ${CATALOGUE_CAP_BYTES} bytes (the measured size plus 25 %)`, () => {
-        const size = catalogueFiles.reduce((n, f) => n + readFileSync(join(REPO_ROOT, f)).length, 0);
+        // The texts as measured: the 124 text files, the two WORK.md and texts.json. A reading is bounded by its own
+        // cap (CANDIDATE_FILE_MAX_BYTES), so it is not counted here.
+        const measured = catalogueFiles.filter((f) => TEXT_FILE.test(f) || f.endsWith('/WORK.md') || f === `${CATALOGUE}/texts.json`);
+        const size = measured.reduce((n, f) => n + readFileSync(join(REPO_ROOT, f)).length, 0);
         expect(size).toBeLessThanOrEqual(CATALOGUE_CAP_BYTES);
     });
 });
