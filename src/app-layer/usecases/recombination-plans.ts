@@ -372,7 +372,7 @@ async function writeComposition(db: PrismaTx, ctx: WorkspaceRequestContext, book
         else await RecombinationPlanRepository.rewriteStep(db, ctx.workspaceId, prior.id, data);
     }
     const rows = storedConstraints(plan).map((k) => {
-        const origin = k.kind === 'BEFORE' ? (plan.constraints.find((c) => c.kind === 'BEFORE' && c.a === k.a && c.b === k.b && c.order === k.order)?.origin ?? 'PATTERN') : null;
+        const origin = k.kind === 'BEFORE' ? (plan.constraints.find((c) => c.kind === 'BEFORE' && c.a === k.a && c.b === k.b && c.order === k.order)?.origin ?? 'OWN') : null;
         switch (k.kind) {
             case 'BEFORE':
                 return { constraintKey: k.key, kind: 'BEFORE', a: k.a, b: k.b, orderScale: k.order, tie: null, inner: null, origin };

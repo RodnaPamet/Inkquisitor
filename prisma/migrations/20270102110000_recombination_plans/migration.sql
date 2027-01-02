@@ -210,7 +210,7 @@ ALTER TABLE "RecombinationConstraint" ADD CONSTRAINT "RecombinationConstraint_sh
     CHECK (
         "constraintKey" ~ '^k[0-9]{1,4}$'
         AND CASE "kind"
-            WHEN 'BEFORE' THEN "a" IS NOT NULL AND "b" IS NOT NULL AND "orderScale" IN ('STORY', 'TELLING') AND "origin" IN ('PATTERN', 'CHAIN') AND "tie" IS NULL
+            WHEN 'BEFORE' THEN "a" IS NOT NULL AND "b" IS NOT NULL AND "orderScale" IN ('STORY', 'TELLING') AND "origin" IN ('OWN', 'CHAIN') AND "tie" IS NULL
             WHEN 'DISTINCT' THEN "a" IS NOT NULL AND "b" IS NOT NULL AND "orderScale" IS NULL AND "tie" IS NULL AND "origin" IS NULL
             WHEN 'SAME' THEN "a" IS NOT NULL AND "b" IS NOT NULL AND "orderScale" IS NULL AND "tie" IS NULL AND "origin" IS NULL
             WHEN 'INSIDE' THEN "a" IS NOT NULL AND "b" IS NOT NULL AND "orderScale" IS NULL AND "tie" IS NULL AND "origin" IS NULL

@@ -90,11 +90,11 @@ export interface PlanTie {
 
 /** A composed constraint, as codes over plan keys. BEFORE is kept as written and AFTER turned round into BEFORE. */
 export type PlanConstraint =
-    | { readonly kind: 'BEFORE'; readonly a: string; readonly b: string; readonly order: OrderScale; readonly origin: 'PATTERN' | 'CHAIN'; readonly pattern: number }
-    | { readonly kind: 'DISTINCT' | 'SAME'; readonly a: string; readonly b: string; readonly origin: 'PATTERN'; readonly pattern: number }
-    | { readonly kind: 'INSIDE'; readonly a: string; readonly b: string; readonly order: 'TELLING'; readonly origin: 'PATTERN'; readonly pattern: number }
-    | { readonly kind: 'NOT'; readonly origin: 'PATTERN'; readonly pattern: number; readonly steps: readonly PlanInnerStep[]; readonly ties: readonly PlanInnerTie[] }
-    | { readonly kind: 'NOT_BETWEEN'; readonly a: string; readonly b: string; readonly order: OrderScale; readonly origin: 'PATTERN'; readonly pattern: number; readonly step: PlanInnerStep };
+    | { readonly kind: 'BEFORE'; readonly a: string; readonly b: string; readonly order: OrderScale; readonly origin: 'OWN' | 'CHAIN'; readonly pattern: number }
+    | { readonly kind: 'DISTINCT' | 'SAME'; readonly a: string; readonly b: string; readonly origin: 'OWN'; readonly pattern: number }
+    | { readonly kind: 'INSIDE'; readonly a: string; readonly b: string; readonly order: 'TELLING'; readonly origin: 'OWN'; readonly pattern: number }
+    | { readonly kind: 'NOT'; readonly origin: 'OWN'; readonly pattern: number; readonly steps: readonly PlanInnerStep[]; readonly ties: readonly PlanInnerTie[] }
+    | { readonly kind: 'NOT_BETWEEN'; readonly a: string; readonly b: string; readonly order: OrderScale; readonly origin: 'OWN'; readonly pattern: number; readonly step: PlanInnerStep };
 
 export interface PlanInnerStep {
     readonly move: string;
@@ -370,29 +370,29 @@ export function composePlan(patterns: readonly PlanPatternInput[], shares: reado
         for (const c of p.def.constraints ?? []) {
             switch (c.kind) {
                 case 'BEFORE':
-                    constraints.push({ kind: 'BEFORE', a: planKey(n, c.a), b: planKey(n, c.b), order: c.order, origin: 'PATTERN', pattern: n });
+                    constraints.push({ kind: 'BEFORE', a: planKey(n, c.a), b: planKey(n, c.b), order: c.order, origin: 'OWN', pattern: n });
                     break;
                 case 'AFTER':
-                    constraints.push({ kind: 'BEFORE', a: planKey(n, c.b), b: planKey(n, c.a), order: c.order, origin: 'PATTERN', pattern: n });
+                    constraints.push({ kind: 'BEFORE', a: planKey(n, c.b), b: planKey(n, c.a), order: c.order, origin: 'OWN', pattern: n });
                     break;
                 case 'DISTINCT':
                 case 'SAME':
-                    constraints.push({ kind: c.kind, a: roleOf(n, c.a), b: roleOf(n, c.b), origin: 'PATTERN', pattern: n });
+                    constraints.push({ kind: c.kind, a: roleOf(n, c.a), b: roleOf(n, c.b), origin: 'OWN', pattern: n });
                     break;
                 case 'INSIDE':
-                    constraints.push({ kind: 'INSIDE', a: partOf(n, c.item, p.def), b: planKey(n, c.frame), order: 'TELLING', origin: 'PATTERN', pattern: n });
+                    constraints.push({ kind: 'INSIDE', a: partOf(n, c.item, p.def), b: planKey(n, c.frame), order: 'TELLING', origin: 'OWN', pattern: n });
                     break;
                 case 'NOT':
                     constraints.push({
                         kind: 'NOT',
-                        origin: 'PATTERN',
+                        origin: 'OWN',
                         pattern: n,
                         steps: (c.steps ?? []).map((s) => inner(n, s)),
                         ties: (c.ties ?? []).map((t) => ({ tie: t.tie, a: roleOf(n, t.a), b: roleOf(n, t.b) })),
                     });
                     break;
                 case 'NOT_BETWEEN':
-                    constraints.push({ kind: 'NOT_BETWEEN', a: planKey(n, c.start), b: planKey(n, c.end), order: c.order, origin: 'PATTERN', pattern: n, step: inner(n, c.step) });
+                    constraints.push({ kind: 'NOT_BETWEEN', a: planKey(n, c.start), b: planKey(n, c.end), order: c.order, origin: 'OWN', pattern: n, step: inner(n, c.step) });
                     break;
             }
         }
