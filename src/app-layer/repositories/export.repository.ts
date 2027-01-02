@@ -116,6 +116,12 @@ export const BookExportReaders = {
     /** 12.9: a game's milestones (the title decrypted). The version each recorded is an export's own, and is left out. */
     gameMilestones: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.gameMilestone.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    /** 8.3: the book's story plans (title and notes decrypted), each with its pinned patterns, steps and constraints. */
+    recombinationPlans: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.recombinationPlan.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take, include: { patterns: true, steps: true, constraints: true } }),
+    /** 8.3: those plans' roles, each with the pattern roles it stands for. */
+    recombinationRoles: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.recombinationRole.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take, include: { sources: true } }),
 } as const;
 
 export type BookExportTable = keyof typeof BookExportReaders;

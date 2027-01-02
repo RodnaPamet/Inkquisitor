@@ -158,6 +158,15 @@ export type AuditAction =
     | 'PROSE_USEFULNESS_OVERRULED'
     // Phase 8.2 (D111): the owner's verdict on a catalogue reading's occurrence, set or cleared (its work, key, hash and verdict).
     | 'PATTERN_CATALOGUE_VERDICT_SET'
+    // Phase 8.3: a recombination plan's changes (ids, positions, keys and codes; never a title, a note or a pattern's text).
+    | 'RECOMBINATION_PLAN_CREATED'
+    | 'RECOMBINATION_PLAN_UPDATED'
+    | 'RECOMBINATION_PLAN_DELETED'
+    | 'RECOMBINATION_PATTERN_ADDED'
+    | 'RECOMBINATION_PATTERN_REMOVED'
+    | 'RECOMBINATION_PATTERN_REPINNED'
+    | 'RECOMBINATION_ROLE_BOUND'
+    | 'RECOMBINATION_STEP_SET'
     // The operator's switch for the nightly injection red-team (2026-12-17): `{ enabled }` only.
     | 'OPERATIONS_INJECTION_REDTEAM_SET'
     // The 5.H-b review (the D37 addendum A): the parts a part-scoped style sheet covers.

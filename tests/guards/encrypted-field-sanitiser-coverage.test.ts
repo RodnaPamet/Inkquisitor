@@ -234,6 +234,9 @@ const COVERAGE: Readonly<Record<string, Classification>> = {
     'GameMilestone.title': { repository: 'GameMilestoneRepository', writeMethods: ['create'], sanitiser: 'sanitiseMilestoneTitle' },
     // Phase 8.2 (D111): the operator's rewritten gloss of a catalogue occurrence, one line, judged by the reading's own gloss rules.
     'PatternCatalogueReview.correctedGloss': { repository: 'PatternCatalogueReviewRepository', writeMethods: ['set'], sanitiser: 'plainLine' },
+    // Phase 8.3 (D58): a recombination plan's title (one line) and notes (a block), the author's.
+    'RecombinationPlan.planTitle': { repository: 'RecombinationPlanRepository', writeMethods: ['create', 'update'], sanitiser: 'plainLine' },
+    'RecombinationPlan.planNotes': { repository: 'RecombinationPlanRepository', writeMethods: ['create', 'update'], sanitiser: 'plainBlock' },
     'GameAssetVersion.manifest': { repository: 'GameAssetVersionRepository', writeMethods: ['create', 'settleCheck', 'decide'], sanitiser: 'assetManifestForStorage' },
     'AgentToolCall.result': { repository: 'AgentToolCallRepository', writeMethods: ['create', 'settle', 'refuseWithoutCopy'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
     // Phase 13.3 (D78): where a copy of a project is, what changed in the project meanwhile, and what a rollback would do or did.
@@ -305,6 +308,7 @@ const REPOSITORIES: Readonly<Record<string, { file: string; model: string }>> = 
     GameAssetVersionRepository: { file: 'src/app-layer/repositories/game-asset.repository.ts', model: 'GameAssetVersion' },
     GameMilestoneRepository: { file: 'src/app-layer/repositories/game-readiness.repository.ts', model: 'GameMilestone' },
     PatternCatalogueReviewRepository: { file: 'src/app-layer/repositories/pattern-catalogue-review.repository.ts', model: 'PatternCatalogueReview' },
+    RecombinationPlanRepository: { file: 'src/app-layer/repositories/recombination-plan.repository.ts', model: 'RecombinationPlan' },
 };
 
 /** Wrappers, where each is defined and what it must call; the chain must end at a primitive. */

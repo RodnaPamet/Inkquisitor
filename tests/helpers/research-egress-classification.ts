@@ -102,6 +102,9 @@ export const CLASSIFICATION: Readonly<Record<string, string>> = {
     // the author's own book: a brief is never held to them, and no research index reads the evidence room.
     'EvidenceKey.studyKey': NOT_TEXT,
     'PatternCatalogueReview.correctedGloss': 'the operator’s gloss of a passage of a public-domain catalogue work (8.2, D111), in the operator’s workspace: no word of any book',
+    // 8.3 (D58): a story plan's title and notes, the author's words about the book.
+    'RecombinationPlan.planTitle': INDEXED,
+    'RecombinationPlan.planNotes': INDEXED,
     'MaterialAnswer.text': INDEXED,
     'MaterialVersion.content': INDEXED,
     'QueryLetterVariant.agentName': 'a literary agent’s name: a real person a brief may research',

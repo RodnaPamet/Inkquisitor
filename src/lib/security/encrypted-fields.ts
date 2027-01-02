@@ -128,6 +128,8 @@ export const ENCRYPTED_FIELDS: EncryptedFieldManifest = Object.freeze({
     EvidenceKey: Object.freeze(['studyKey']),
     // Phase 8.2 (D111): a catalogue review's corrected gloss, rewritten by the operator.
     PatternCatalogueReview: Object.freeze(['correctedGloss']),
+    // Phase 8.3 (D58): a recombination plan's title and notes, the author's own words about the book.
+    RecombinationPlan: Object.freeze(['planTitle', 'planNotes']),
 });
 
 /** The lookups the extension runs per operation, compiled once per manifest. */

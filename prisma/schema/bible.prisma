@@ -141,6 +141,8 @@ model Book {
   agentRuns          AgentRun[]
   gameAssets         GameAsset[]
   gameMilestones     GameMilestone[]
+  /// Phase 8.3 (D55, D63): the book's recombination plans.
+  recombinationPlans RecombinationPlan[]
   @@unique([workspaceId, id])
   /// The books list: a workspace's live books, most recently updated first.
   @@index([workspaceId, updatedAt])
@@ -211,6 +213,9 @@ model BibleElement {
   sceneBeats           SceneBeatLink[]       @relation("SceneBeatLinkBeat")
   /// The 5.H-b review (the D37 addendum, decision A): the manuscript parts this STYLE element covers, when part-scoped.
   styleParts           StyleSheetPart[]
+  /// Phase 8.3 (D55): the plan roles it is bound to, the plan steps it (a beat) realizes.
+  planRoles            RecombinationRole[]   @relation("PlanRoleElement")
+  planSteps            RecombinationStep[]   @relation("PlanStepBeat")
 
   /// Phase 7.3 (D46): comment threads on this element; editor questions about it.
   commentThreads  CommentThread[]

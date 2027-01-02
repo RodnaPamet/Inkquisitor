@@ -253,6 +253,13 @@ describe('a deleted book', () => {
                 'POST elements/[elementId]/layout/builds/route.ts': { projectLinkId: engine.projectLinkId, documentId: 'afterdeletion', buildPartly: false, handEdits: [] },
                 'POST structure/economy/route.ts': { times: 2 },
                 'POST milestones/route.ts': { stage: 'CONCEPT', title: 'After deletion' },
+                // Phase 8.3: story plans.
+                'POST patterns/plans/route.ts': { title: 'After deletion' },
+                'PATCH patterns/plans/[planId]/route.ts': { expectedVersion: 1, title: 'Renamed' },
+                'POST patterns/plans/[planId]/patterns/route.ts': { expectedVersion: 1, patternKey: 'FixtureLeading' },
+                'POST patterns/plans/[planId]/repin/route.ts': { expectedVersion: 1, position: 1 },
+                'PUT patterns/plans/[planId]/roles/route.ts': { expectedVersion: 1, roleKey: 'p1:guide', elementId: null },
+                'PUT patterns/plans/[planId]/steps/route.ts': { expectedVersion: 1, stepKey: 'p1:offer', beatId: null },
                 'PUT engine/projects/[projectLinkId]/folder/route.ts': { filesAllowed: true, bibleAllowed: true },
                 'PUT engine/projects/[projectLinkId]/checkpoints/route.ts': { folder: null },
                 'POST engine/runs/[runId]/rollback/route.ts': { do: 'LOOK' },
