@@ -42,6 +42,7 @@ import { fakeGenerator, fakeQuestion } from '../helpers/fake-question-generator'
 import { stubQuestionEmbedder } from '../helpers/interview';
 import { seedMaterials } from '../helpers/materials';
 import { seedMilestone } from '../helpers/milestones';
+import { createPlan } from '@/app-layer/usecases/recombination-plans';
 import { seedSourceLibrary } from '../helpers/sources';
 import { createAccount, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
 import { indexedColumns } from '../helpers/research-egress-classification';
@@ -71,6 +72,8 @@ const THREAD_TITLE = 'Who carved the walnut chess pieces';
 const THREAD_NOTE = 'The carver signed every bishop with a crescent moon.';
 const DROP_REASON = 'Cut with the abandoned glassblower subplot entirely.';
 const MILESTONE_TITLE = 'Vertical slice before the lantern festival deadline';
+const PLAN_TITLE = 'The ferryman carries the thief across before the flood';
+const PLAN_NOTES = 'Keep the bargain at the ford secret until the lamplighter finally speaks';
 const STICKY = 'Remember the falconer hides the treaty inside the drum.';
 const FRAME = 'Smugglers tunnel beneath the abbey cellars';
 const ARROW = 'bribes the harbourmaster with forged pearls';
@@ -118,6 +121,7 @@ it('refuses a brief quoting any of the book’s stored author text, and passes o
 
     await createThread(ctx, bookId, { kind: 'CLUE', title: THREAD_TITLE, note: THREAD_NOTE });
     await seedMilestone(ctx, bookId, MILESTONE_TITLE);
+    await createPlan(ctx, bookId, { title: PLAN_TITLE, notes: PLAN_NOTES });
     await createThread(ctx, bookId, { kind: 'PROMISE', title: 'A second lamp', state: 'DROPPED', dropReason: DROP_REASON });
     await saveStoryMap(ctx, bookId, 'relationship', {
         expectedVersion: 0,
@@ -180,6 +184,8 @@ it('refuses a brief quoting any of the book’s stored author text, and passes o
         ['StoryThread.note', 'threadNote', `Did ${THREAD_NOTE}`],
         ['StoryThread.dropReason', 'dropReason', `${DROP_REASON}`],
         ['GameMilestone.title', 'milestoneTitle', `${MILESTONE_TITLE}: is that realistic?`],
+        ['RecombinationPlan.planTitle', 'planTitle', `${PLAN_TITLE}: is that realistic?`],
+        ['RecombinationPlan.planNotes', 'planNotes', `${PLAN_NOTES}`],
         ['StoryMap.freeformJson', 'stickyNote', `${STICKY}`],
         ['StoryMap.freeformJson', 'frameTitle', `${FRAME}: did they exist?`],
         ['StoryMap.freeformJson', 'arrowLabel', `Could a smuggler who ${ARROW} escape?`],

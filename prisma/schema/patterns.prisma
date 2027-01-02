@@ -40,3 +40,169 @@ model PatternCatalogueReview {
   @@unique([workspaceId, work, contentHash])
   @@index([workspaceId])
 }
+
+// ─────────────────────────────────────────────────────────────────
+//  Recombination plans (Phase 8.3; D55, D63, D64).
+//
+//  The author lays catalogue patterns over one book, in order, each joined to the one before by CHAIN or OVERLAY,
+//  binds the plan's roles to elements of the book and its steps to beats. The composition is held as CODES in these
+//  rows (`src/lib/patterns/plans/compose.ts`), so the check (`check.ts`) reads no pattern and no catalogue text, and a
+//  plan still checks when its pattern stops mounting. The check is computed on every read and never stored.
+//
+//  WORKSPACE- AND BOOK-SCOPED: FORCE RLS (`workspace_isolation`, `superuser_bypass`) and the RESTRICTIVE `book_scope`
+//  on every table. Every child names its plan through (workspaceId, bookId, planId), so a child is of its plan's book.
+//  A trigger bumps the plan's `version` on every change to a child, a cascade's SET NULL included, so an open plan page
+//  is refused 409 VERSION_CONFLICT. Nothing here writes the bible (D55: proposals are 8.4's).
+// ─────────────────────────────────────────────────────────────────
+
+/// A book's recombination plan. Its title and notes are the author's words (encrypted, sanitised).
+model RecombinationPlan {
+  id          String   @id @default(cuid())
+  workspaceId String
+  bookId      String
+  /// The author's name for it (encrypted; at most 120 characters after sanitising).
+  planTitle   String
+  /// The author's notes (encrypted; optional).
+  planNotes   String?
+  /// Bumped by every change to the plan or any of its rows (trigger), read back by every write (409 VERSION_CONFLICT).
+  version     Int      @default(1)
+  createdById String?
+  /// Who last changed the plan or any of its rows, and `updatedAt` when (the usecase stamps both; the idle clock reads them, D44).
+  editedById  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  book        Book                       @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+  createdBy   User?                      @relation("RecombinationPlanCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  editedBy    User?                      @relation("RecombinationPlanEditedBy", fields: [editedById], references: [id], onDelete: SetNull)
+  patterns    RecombinationPlanPattern[]
+  roles       RecombinationRole[]
+  steps       RecombinationStep[]
+  constraints RecombinationConstraint[]
+
+  @@unique([workspaceId, bookId, id])
+  /// The book's list, oldest first.
+  @@index([workspaceId, bookId, createdAt])
+  @@index([createdById])
+  /// The idle clock's probe: a member's newest plan edit in the workspace.
+  @@index([workspaceId, editedById, updatedAt])
+}
+
+/// A pattern pinned into a plan, at its place (1..6). The pin is written once; a re-pin replaces the row.
+model RecombinationPlanPattern {
+  id          String  @id @default(cuid())
+  workspaceId String
+  bookId      String
+  planId      String
+  /// Its place in the plan, from 1 (CHECK 1..6; unique per plan).
+  position    Int
+  /// The catalogue pattern's name (`key`), and the pin `key@sha256:<hex>` of its structure when pinned (CHECK).
+  patternKey  String
+  pin         String
+  /// How it joins the pattern before it: CHAIN or OVERLAY; NULL exactly for the first (CHECK).
+  operator    String?
+  createdAt   DateTime @default(now())
+
+  plan RecombinationPlan @relation(fields: [workspaceId, bookId, planId], references: [workspaceId, bookId, id], onDelete: Cascade)
+
+  @@unique([planId, position])
+  @@index([workspaceId, bookId, planId])
+}
+
+/// A plan's unified role, its kinds and the element the author bound to it.
+model RecombinationRole {
+  id          String   @id @default(cuid())
+  workspaceId String
+  bookId      String
+  planId      String
+  /// `p<n>:<role>` (unique per plan).
+  roleKey     String
+  /// The role kinds an element bound to it may be (CHECK: non-empty, each a role kind).
+  kinds       String[]
+  /// The element bound to it, of this book and of one of `kinds` (trigger). Deleting it sets only this column NULL.
+  elementId   String?
+  /// Set by the trigger when the element bound to it was deleted (not when the author unbinds it).
+  elementLost Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  plan    RecombinationPlan         @relation(fields: [workspaceId, bookId, planId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  element BibleElement?             @relation("PlanRoleElement", fields: [bookId, elementId], references: [bookId, id], onDelete: NoAction)
+  sources RecombinationRoleSource[]
+
+  @@unique([planId, roleKey])
+  @@unique([workspaceId, bookId, id])
+  @@index([workspaceId, bookId, planId])
+  @@index([bookId, elementId])
+}
+
+/// Which pattern role a plan role unifies: a pattern's place and its role's name.
+model RecombinationRoleSource {
+  id          String @id @default(cuid())
+  workspaceId String
+  bookId      String
+  roleId      String
+  position    Int
+  patternRole String
+
+  role RecombinationRole @relation(fields: [workspaceId, bookId, roleId], references: [workspaceId, bookId, id], onDelete: Cascade)
+
+  @@unique([roleId, position, patternRole])
+  @@index([workspaceId, bookId, roleId])
+}
+
+/// One step of one pinned pattern: its move and slot-to-role map as codes, its rank, and the beat realizing it.
+model RecombinationStep {
+  id          String   @id @default(cuid())
+  workspaceId String
+  bookId      String
+  planId      String
+  /// `p<n>:<step>` (unique per plan).
+  stepKey     String
+  /// The pattern's place in the plan.
+  position    Int
+  move        String
+  /// Slot → plan role key (a JSON object of codes).
+  slots       Json
+  rank        Int
+  /// The PLOT_BEAT that realizes it, of this book (trigger). Deleting it sets only this column NULL.
+  beatId      String?
+  /// Set by the trigger when the beat realizing it was deleted (not when the author clears it).
+  beatLost    Boolean  @default(false)
+  /// The author's choice: this step is left out of this book.
+  skipped     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  plan RecombinationPlan @relation(fields: [workspaceId, bookId, planId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  beat BibleElement?     @relation("PlanStepBeat", fields: [bookId, beatId], references: [bookId, id], onDelete: NoAction)
+
+  @@unique([planId, stepKey])
+  @@index([workspaceId, bookId, planId])
+  @@index([bookId, beatId])
+}
+
+/// One composed constraint or tie, as codes over plan keys, every order tagged TELLING or STORY (D64).
+model RecombinationConstraint {
+  id            String  @id @default(cuid())
+  workspaceId   String
+  bookId        String
+  planId        String
+  /// `k<n>` (unique per plan).
+  constraintKey String
+  /// BEFORE | DISTINCT | SAME | INSIDE | TIE | NOT | NOT_BETWEEN (CHECK).
+  kind          String
+  a             String?
+  b             String?
+  /// STORY | TELLING, exactly for BEFORE (CHECK).
+  orderScale    String?
+  /// A tie code, exactly for TIE (CHECK).
+  tie           String?
+  /// A NOT's forbidden ties, as codes (8.5b's library patterns only).
+  inner         Json?
+  /// BEFORE only: PATTERN, or CHAIN for the order a join added (CHECK).
+  origin        String?
+
+  plan RecombinationPlan @relation(fields: [workspaceId, bookId, planId], references: [workspaceId, bookId, id], onDelete: Cascade)
+
+  @@unique([planId, constraintKey])
+  @@index([workspaceId, bookId, planId])
+}

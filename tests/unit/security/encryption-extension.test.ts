@@ -214,6 +214,7 @@ describe('wiring', () => {
             MaterialAnswer: ['text'],
             MaterialVersion: ['content'],
             PatternCatalogueReview: ['correctedGloss'],
+            RecombinationPlan: ['planTitle', 'planNotes'],
             QueryLetterVariant: ['agentName', 'personalLine'],
             AuthorBioAnswer: ['text'],
             AuthorBioVersion: ['content'],

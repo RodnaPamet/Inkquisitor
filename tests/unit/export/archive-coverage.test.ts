@@ -218,6 +218,13 @@ const CLASSIFIED: Record<string, Classification> = {
     GameAssetVersion: { read: ['book.gameAssetVersions'] },
     // A game's milestones (12.9). The version each recorded is an ExportSnapshot, left out with the exports' files.
     GameMilestone: { read: ['book.gameMilestones'] },
+    // Story plans (8.3).
+    RecombinationPlan: { read: ['book.recombinationPlans'] },
+    RecombinationPlanPattern: { carried: { reader: 'book.recombinationPlans', relation: 'patterns' } },
+    RecombinationStep: { carried: { reader: 'book.recombinationPlans', relation: 'steps' } },
+    RecombinationConstraint: { carried: { reader: 'book.recombinationPlans', relation: 'constraints' } },
+    RecombinationRole: { read: ['book.recombinationRoles'] },
+    RecombinationRoleSource: { carried: { reader: 'book.recombinationRoles', relation: 'sources' } },
     ProjectCheckpoint: { left: 'engineConnections' },
     EngineReceipt: { read: ['book.engineReceipts'] },
     // The evidence room (17.1, D82): what an author recorded of a game they studied is left out of EVERY copy, this one

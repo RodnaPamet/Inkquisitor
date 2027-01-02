@@ -157,6 +157,11 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
     { model: 'ProjectCheckpoint', fields: ['workspaceId', 'bookId', 'projectLinkId', 'createdAt'], justification: 'one linked folder’s copies, newest first, and a book’s for the purges (Phase 13.3)' },
     { model: 'ToolApproval', fields: ['workspaceId', 'bookId', 'runId'], justification: 'a run’s decisions (Phase 13.2)' },
     { model: 'GameMilestone', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a game’s milestones, newest first (Phase 12.9)' },
+    { model: 'RecombinationPlan', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a book’s story plans, oldest first, at most 20 (Phase 8.3)' },
+    { model: 'RecombinationPlanPattern', fields: ['planId', 'position'], justification: 'a plan’s pinned patterns in their order, at most 6 (8.3): the unique key, led by the plan' },
+    { model: 'RecombinationRole', fields: ['planId', 'roleKey'], justification: 'a plan’s roles, at most 24 (8.3): the unique key, led by the plan; the order is sorted in memory' },
+    { model: 'RecombinationStep', fields: ['planId', 'stepKey'], justification: 'a plan’s steps, at most 60 (8.3): the unique key, led by the plan; the order is sorted in memory' },
+    { model: 'RecombinationConstraint', fields: ['planId', 'constraintKey'], justification: 'a plan’s constraints in key order (8.3): the unique key, led by the plan' },
     { model: 'GameAsset', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a game’s assets, oldest first (Phase 14.1)' },
     { model: 'GameAssetVersion', fields: ['assetId', 'number'], justification: 'an asset’s versions, newest first (its unique key, Phase 14.1)' },
     { model: 'AiCallLog', fields: ['workspaceId', 'bookId'], justification: 'a book’s calls grouped by feature, tier and outcome: the AI-use record (Phase 7.4)' },
@@ -192,6 +197,7 @@ const AUTHOR_ACTIVITY_INDEXES: readonly ListQueryIndex[] = [
     { model: 'MapSnapshot', fields: ['workspaceId', 'createdById', 'createdAt'], justification: 'the idle clock' },
     { model: 'MaterialAnswer', fields: ['workspaceId', 'createdById', 'createdAt'], justification: 'the idle clock' },
     { model: 'MaterialVersion', fields: ['workspaceId', 'createdById', 'createdAt'], justification: 'the idle clock' },
+    { model: 'RecombinationPlan', fields: ['workspaceId', 'editedById', 'updatedAt'], justification: 'the idle clock: a story plan edited (8.3)' },
 ];
 
 /** Models read by a list query whose index the model's leading ones already give, → why. */

@@ -127,6 +127,7 @@ import { decideThreadSceneLink } from '@/app-layer/usecases/thread-scene-links';
 import { saveSceneCard } from '@/app-layer/usecases/scene-card';
 import { getGameReadiness } from '@/app-layer/usecases/game-readiness';
 import { deleteGameMilestone, getMilestoneChanges, markGameMilestone } from '@/app-layer/usecases/game-milestones';
+import { createPlan, deletePlan, getPlan, updatePlan } from '@/app-layer/usecases/recombination-plans';
 import { createQueryVariant, draftAuthorBio, draftMaterial, editMaterial, getAuthorBio, getMaterialsPage, saveAuthorBioAnswers, saveMaterialAnswers } from '@/app-layer/usecases/materials';
 import { materialDeps, materialModel } from '../helpers/materials';
 import { getExportsPage, issueExportDownload, requestExport, serveExportDownload, uploadExportCover } from '@/app-layer/usecases/exports';
@@ -728,6 +729,14 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
             expect(await drafted.text()).toContain(MARKER);
             await wrapped(() => editMaterial(ctx, bookId, 'BLURB', { baseVersion: 1, items: [{ text: marked('The keeper waits.') }] }));
             await wrapped(() => createQueryVariantFor(ctx, bookId, d));
+            // Phase 8.3: a story plan's title and notes are the author's; a refused title is not echoed, and the view holds them
+            // for the author alone.
+            const plan = (await (await wrapped(() => createPlan(ctx, bookId, { title: marked('The crossing'), notes: marked('Keep the ford secret.') }))).json()) as { id: string; version: number };
+            const refusedPlan = await wrapped(() => createPlan(ctx, bookId, { title: `${MARKER} ${'x'.repeat(200)}` }));
+            expect([refusedPlan.status, (await refusedPlan.text()).toLowerCase().includes(MARKER.toLowerCase())]).toEqual([400, false]);
+            const renamed = (await (await wrapped(() => updatePlan(ctx, bookId, plan.id, { expectedVersion: plan.version, notes: marked('Tell it late.') }))).json()) as { version: number };
+            expect(await (await wrapped(() => getPlan(ctx, bookId, plan.id))).text()).toContain(MARKER);
+            await wrapped(() => deletePlan(ctx, bookId, plan.id, String(renamed.version)));
             await wrapped(() => saveAuthorBioAnswers(ctx, { answers: [{ key: 'credentials', text: marked('Ilse Varn keeps a real lighthouse.') }] }));
             const bio = await getAuthorBio(ctx, d);
             if (!bio.draft.available) throw new Error('the bio cannot be drafted');

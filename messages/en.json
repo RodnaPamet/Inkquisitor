@@ -3546,7 +3546,8 @@
             "STRESS_TEST": "The book stress test",
             "PANEL": "The reader panel interview",
             "COLLABORATORS": "Collaborators",
-            "SHARE_LINKS": "Read-only share links"
+            "SHARE_LINKS": "Read-only share links",
+            "PATTERN_PLANS": "Story plans: laying story patterns over a book"
         },
         "manage": "Manage billing",
         "manageHelp": "Change your plan, your payment method, or end the subscription, on Stripe's page.",
@@ -3572,7 +3573,8 @@
                 "STRESS_TEST": "The stress test is part of the {unlockedBy} plan.",
                 "PANEL": "The reader panel is part of the {unlockedBy} plan.",
                 "COLLABORATORS": "Collaborators are part of the {unlockedBy} plan.",
-                "SHARE_LINKS": "Share links are part of the {unlockedBy} plan."
+                "SHARE_LINKS": "Share links are part of the {unlockedBy} plan.",
+                "PATTERN_PLANS": "Story plans are part of the {unlockedBy} plan. A plan you already have stays readable."
             },
             "readOnly": "This book is read-only on your {plan} plan, which keeps {allows, plural, one {# book} other {# books}} writable (you have {current}). Choose which stay writable on the Plan and billing page, or the {unlockedBy} plan makes them all writable.",
             "collaborator": "The workspace's plan doesn't include this; ask its owner.",

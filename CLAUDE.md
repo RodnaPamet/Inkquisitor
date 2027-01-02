@@ -1008,6 +1008,20 @@ src/app-layer/usecases/patterns-page.ts, src/app/api/w/[workspaceSlug]/patterns,
 tests/fixtures/patterns/catalogue-mount/, tests/helpers/pattern-catalogue.ts (makeFixtureCatalogue: a synthetic catalogue over the real texts)
 ```
 
+Phase 8.3b (recombination plans: schema, composition, check, usecases, routes; D55, D58, D63, D64) added:
+
+```
+prisma/schema/patterns.prisma → RecombinationPlan (title and notes encrypted), …PlanPattern (write-once pin), …Role, …RoleSource,
+                               …Step, …Constraint; CHECKs, kind triggers, the lost-binding and version-bump triggers, RLS in
+                               20270102110000_recombination_plans
+src/lib/patterns/plans/      → compose (CHAIN / OVERLAY, refusals with witnesses, stored constraints), check (the bound
+                               evaluation: gaps, conflicts, constraint states), pin (`key@sha256:` of a pattern's structure): pure
+src/app-layer/{usecases/recombination-plans,repositories/recombination-plan.repository,schemas/recombination-plans}.ts
+src/app/api/w/[workspaceSlug]/books/[bookId]/patterns/plans/** → list, create, read with its check, rename, delete, add / remove
+                               the last pattern, re-pin, bind a role, set a step
+tests/integration/recombination-plans.test.ts; tests/unit/patterns/plans/
+```
+
 Phase 10.0 (the documents the game and desktop work waits on; D68–D87; no product code) added:
 
 ```
@@ -4975,6 +4989,30 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   one of those reads as not set). `recordVersion` and `recordRelationVersion` refuse PATTERN
   (`VERSION_SOURCE_PATTERN`), and `tests/guards/pattern-writes-wait-for-8-4.test.ts` holds where either value may be
   spelt; 8.4 deletes it with the writers. D63 is decided: CHAIN and OVERLAY first.
+- **Recombination plans (Phase 8.3b; D55, D58, D63, D64).** NOTHING HERE WRITES THE BIBLE OR CALLS A MODEL (proposals
+  are 8.4's). A book holds at most `PLANS_PER_BOOK_MAX` (20) plans of at most 6 patterns, 24 roles and 60 steps; reads
+  take `bible.view`, changes `patterns.plan` (OWNER, EDITOR, a co-author on its granted books), and every change goes
+  through the writability seam FIRST, then `assertFeature(…, 'PATTERN_PLANS')` (Author and Pro; a deletion asks no
+  feature), then the plan's lock (`recombination-plan:<id>`), then the version the caller named (409 VERSION_CONFLICT
+  with `currentVersion`; a DELETE names it as `?expectedVersion=N`, read after the book), then the elements it binds
+  `FOR KEY SHARE`, then the plan's rows, the editor stamp (`editedById`, the idle clock's save, D44) and, last, the
+  audit (ids, positions, keys and codes, never a title or a note). THE COMPOSITION IS CODES IN THE PLAN'S ROWS
+  (`composePlan`, pure): roles and steps are `p<position>:<part>`, so only the LAST pattern may be removed; OVERLAY
+  shares roles the author names and never merges steps; CHAIN orders in STORY only, and a pattern ordered only by
+  TELLING adds none (D64); a recomposition keeps bindings by key and unbinds only an element whose kind the role no
+  longer takes; a composition the patterns cannot make is 409 with its witnesses, a malformed one 400
+  COMPOSITION_INVALID. A pin is `key@sha256:` of the pattern's STRUCTURE (`cataloguePatternPin`), written once (trigger:
+  a re-pin replaces the row); a pin the mounted catalogue holds under another hash reads CHANGED, and with no mounted
+  catalogue NOT_ASSESSED, never CHANGED, the plan still checking from its own rows. THE CHECK (`checkPlan`, pure) is
+  computed on every read and never stored, at most `PATTERN_CHECKS_PER_PROCESS` (2) at once (429 PATTERN_CHECK_BUSY
+  with Retry-After): it reads only what the plan names (its elements, their filled fields, the relations among them,
+  the scenes its beats link, each one past its bound and `truncated` when cut, which claims no absence), so its
+  statements do not grow with the book. A bound element or realizing beat that is DELETED sets only its column NULL
+  (`SET NULL (col)`) and the row's `elementLost` / `beatLost` (a BEFORE trigger, `pg_trigger_depth() > 1`: a cascade is
+  a loss, the author's unbind is not), and every child change bumps the plan's version by trigger, so an open page is
+  refused; the bump moves the version only, never `updatedAt`. The plans are in the full export and the research egress
+  index (title and notes, INDEXED). The D3 guard stops its walk from the plan modules at one door to the model layer,
+  the mount gate's record mode (`interview-packs.ts`), and fails on any other.
 - **A project is a book or a game (Phase 12.1; D74).** BUILT DARK, and BOOKS DID NOT CHANGE:
   `tests/unit/medium/book-unchanged.test.ts` compares every prompt's hash, a golden bundle's bytes, the bible PDF's text, the relation
   choices and a whole-book session's pins with fixtures recorded BEFORE the change; never re-record them to make it

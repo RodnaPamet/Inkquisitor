@@ -111,7 +111,7 @@ export const LifecycleEmailRepository = {
      * When `userId` last SAVED anything here (owner decision 2026-12-10, D44: the reminder's idle clock counts any
      * save, not only answers), or null when they never saved anything. The newest of:
      * an answer, a bible entry version, a relation version, a scene / scene-note / scene-card version, a map save, a
-     * material answer and a material version. Each is one probe of its `[workspaceId, author, createdAt]` index, newest
+     * material answer, a material version and a change to a story plan (8.3: the plan's `editedById`, `updatedAt`). Each is one probe of its `[workspaceId, author, createdAt]` index, newest
      * first; one statement. THE SAMPLE BOOK IS LEFT OUT: its versions were written by the product when it was added
      * (a sample book takes no other write), so a table keyed by book skips the rows of a sample book.
      */
@@ -155,6 +155,10 @@ export const LifecycleEmailRepository = {
                        (SELECT m."createdAt" FROM "MaterialVersion" m
                          WHERE m."workspaceId" = ${workspaceId} AND m."createdById" = ${userId}
                          ORDER BY m."createdAt" DESC LIMIT 1)
+                       UNION ALL
+                       (SELECT p."updatedAt" FROM "RecombinationPlan" p
+                         WHERE p."workspaceId" = ${workspaceId} AND p."editedById" = ${userId}
+                         ORDER BY p."updatedAt" DESC LIMIT 1)
                    ) x) AS "at"`;
         return rows[0]?.at ?? null;
     },

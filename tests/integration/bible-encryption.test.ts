@@ -11,6 +11,7 @@
  * to the same structure. A ciphertext read under another workspace's key is
  * refused loudly. The readable columns (title, name, slug) stay readable.
  */
+import { createPlan } from '@/app-layer/usecases/recombination-plans';
 import { PatternCatalogueReviewRepository } from '@/app-layer/repositories/pattern-catalogue-review.repository';
 import { prisma } from '@/lib/db';
 import { runWithDbContext } from '@/lib/db/db-context';
@@ -286,6 +287,8 @@ beforeAll(async () => {
     await runInWorkspaceContext(ctx, (db) =>
         PatternCatalogueReviewRepository.set(db, ctx.workspaceId, 'commedia', { contentHash: `sha256:${'d'.repeat(64)}`, occurrenceKey: 'inf.1:o1', verdict: 'CORRECT', correctedMove: 'DEPART', correctedArgs: { traveller: 'e.dante' }, correctedGloss: plainLine(`Dante leaves the ${MARK} forest.`) }),
     );
+    // 8.3: a story plan, its title and notes marked.
+    await createPlan(ctx, book.id, { title: `The ${MARK} crossing`, notes: `Keep the ${MARK} ford secret.` });
     await runInWorkspaceContext(ctx, async (db) => {
         const look = await AgentToolCallRepository.create(db, ctx.workspaceId, {
             bookId: book.id, runId: engine.runId, stepId: null, position: 2, commandId: 'project.check', commandVersion: 1, effects: ['READ'],
@@ -306,7 +309,7 @@ async function rawValues(model: string, field: string): Promise<string[]> {
     const bySource = model === 'SourceChunk' || model === 'StoryFact';
     const byBook =
         model === 'ExportSnapshot' || model === 'StoryFactOverride' || model === 'StoryThread' || model === 'StoryThreadProposal' || model === 'GapHunt' || model === 'ProseBookBaseline' || model === 'StoryThreadSceneLink' || model === 'SceneCard' || model === 'SceneCardVersion' || model === 'MaterialAnswer' || model === 'MaterialVersion' || model === 'QueryLetterVariant' || model === 'Comment' || model === 'EditorQuestion' ||
-        model === 'GameProjectLink' || model === 'GameDocument' || model === 'AgentRun' || model === 'AgentStep' || model === 'AgentToolCall' || model === 'GameAsset' || model === 'GameAssetVersion' || model === 'ProjectCheckpoint' || model === 'EngineReceipt' || model === 'GameMilestone';
+        model === 'GameProjectLink' || model === 'GameDocument' || model === 'AgentRun' || model === 'AgentStep' || model === 'AgentToolCall' || model === 'GameAsset' || model === 'GameAssetVersion' || model === 'ProjectCheckpoint' || model === 'EngineReceipt' || model === 'GameMilestone' || model === 'RecombinationPlan';
     const byWorkspace = model === 'AuthorBioAnswer' || model === 'AuthorBioVersion' || model === 'ToolConnection' || model === 'EvidenceKey' || model === 'PatternCatalogueReview';
     if (model === 'ProseFinding') {
         const rows = await prisma.$queryRawUnsafe<Array<{ v: string | null }>>(`SELECT f."${field}" AS v FROM "ProseFinding" f JOIN "SceneProseCheck" c ON c."id" = f."checkId" WHERE c."bookId" = $1`, ids.Book);
@@ -450,6 +453,9 @@ it('the manifest covers the bible, interview, research, interrogation, manuscrip
             'EvidenceKey.studyKey',
             // 8.2 (D111): the operator's rewritten gloss of a catalogue occurrence.
             'PatternCatalogueReview.correctedGloss',
+            // 8.3: a story plan's title and notes, the author's.
+            'RecombinationPlan.planTitle',
+            'RecombinationPlan.planNotes',
         ].sort(),
     );
 });

@@ -66,6 +66,7 @@
  * `FIT_SCENES_MAX` (the rest counted, `scenesCut`), each with an opening
  * excerpt of its text. They reach the fit call only, never the gather request.
  */
+import { PLANS_PER_BOOK_MAX, RecombinationPlanRepository } from '@/app-layer/repositories/recombination-plan.repository';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { BibleElementRepository, BibleFieldRepository, BibleRelationFieldRepository, BibleRelationRepository } from '@/app-layer/repositories/bible.repository';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
@@ -213,6 +214,8 @@ export async function readBookText(db: PrismaTx, ctx: WorkspaceRequestContext, b
     }
     // 12.9: a game's milestones, each a title of the author's (a game holds at most MILESTONES_PER_GAME_MAX, by its writer).
     for (const m of await GameMilestoneRepository.list(db, ctx.workspaceId, bookId, MILESTONES_PER_GAME_MAX)) texts.push(m.title);
+    // 8.3: the book's story plans, each a title and notes of the author's (at most PLANS_PER_BOOK_MAX, by their writer).
+    for (const p of (await RecombinationPlanRepository.list(db, ctx.workspaceId, bookId)).slice(0, PLANS_PER_BOOK_MAX)) for (const v of [p.planTitle, p.planNotes]) if (v) texts.push(v);
     const overrides = await StoryFactOverrideRepository.listTextsForIndex(db, ctx.workspaceId, bookId, BOOK_INDEX_OVERRIDES_MAX + 1);
     for (const o of overrides.slice(0, BOOK_INDEX_OVERRIDES_MAX)) texts.push(o.text);
     // Phase 5.1: the manuscript, so a brief quoting the prose is refused as one quoting the bible is (D9). A deleted

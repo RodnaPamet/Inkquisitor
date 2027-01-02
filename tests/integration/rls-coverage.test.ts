@@ -51,6 +51,7 @@ import { seedCollaboration } from '../helpers/collaboration';
 import { seedEngineRows } from '../helpers/engine-rows';
 import { seedMilestone } from '../helpers/milestones';
 import { seedEvidence } from '../helpers/evidence';
+import { seedPlan } from '../helpers/recombination-plans';
 import { EVIDENCE_TABLES, isEvidenceTable } from '@/lib/game/evidence/room';
 import { skipOnboarding } from '@/app-layer/usecases/onboarding';
 import { LifecycleEmailRepository } from '@/app-layer/repositories/lifecycle-email.repository';
@@ -451,6 +452,9 @@ beforeAll(async () => {
     // 12.9: a milestone, and the recorded version it names.
     await seedMilestone(workspaceCtx(a), aBook.bookId, 'rls-a');
     await seedMilestone(workspaceCtx(b), bBook.bookId, 'rls-b');
+    // A story plan (8.3b) with a pattern laid over it, so every plan table holds a row in each book.
+    await seedPlan(workspaceCtx(a), aBook.bookId, 'rls-a');
+    await seedPlan(workspaceCtx(b), bBook.bookId, 'rls-b');
     // The evidence room (17.1): a study, its key, what is declared of it, a part, a note, a claim resting on it and a run each.
     await seedEvidence(workspaceCtx(a), 'rls-a');
     await seedEvidence(workspaceCtx(b), 'rls-b');

@@ -107,8 +107,12 @@ export interface PermissionSet {
     interview: { ask: boolean };
     /** Phase 13.2 (D77, Q31): the engine work of a game. */
     game: { run: boolean; study: boolean };
-    /** Phase 8.2 (D65): reading the built-in story-pattern catalogue. Every member and every collaborator, on every plan. */
-    patterns: { view: boolean };
+    /**
+     * Phase 8.2 (D65): reading the built-in story-pattern catalogue. Every member and every collaborator, on every plan.
+     * Phase 8.3 (D58): `plan`, changing a book's recombination plans: OWNER and EDITOR, and a co-author on its granted
+     * books (catalogue pins only). A plan is read with `bible.view`.
+     */
+    patterns: { view: boolean; plan: boolean };
 }
 
 /** `'members.manage'`, … — every leaf of `PermissionSet`, compile-time exhaustive. */
@@ -128,7 +132,7 @@ const ROLE_PERMISSIONS: Readonly<Record<WorkspaceRole, PermissionSet>> = {
         comments: { view: true, write: true, resolve: true, moderate: true },
         interview: { ask: true },
         game: { run: true, study: true },
-        patterns: { view: true },
+        patterns: { view: true, plan: true },
     },
     EDITOR: {
         workspace: { view: true, manage: false, export: false, delete: false, billing: false, shared: true },
@@ -141,7 +145,7 @@ const ROLE_PERMISSIONS: Readonly<Record<WorkspaceRole, PermissionSet>> = {
         comments: { view: true, write: true, resolve: true, moderate: false },
         interview: { ask: true },
         game: { run: true, study: true },
-        patterns: { view: true },
+        patterns: { view: true, plan: true },
     },
     READER: {
         workspace: { view: true, manage: false, export: false, delete: false, billing: false, shared: true },
@@ -154,7 +158,7 @@ const ROLE_PERMISSIONS: Readonly<Record<WorkspaceRole, PermissionSet>> = {
         comments: { view: true, write: false, resolve: false, moderate: false },
         interview: { ask: false },
         game: { run: false, study: false },
-        patterns: { view: true },
+        patterns: { view: true, plan: false },
     },
 };
 
@@ -196,7 +200,9 @@ export function permissionsFor(role: WorkspaceRole, collaboratorKind: Collaborat
         // Nor does a collaborator study a game here: the evidence room is the workspace's own (17.1).
         game: { run: false, study: false },
         // The catalogue is public-domain works and our own wording: nothing of the workspace's (8.2, D65).
-        patterns: { view: base.patterns.view },
+        // A plan is a book's, so a co-author changes those of its granted books (D58): pinning catalogue patterns only,
+        // since the workspace's own library (8.5b) is a full member's.
+        patterns: { view: base.patterns.view, plan: base.patterns.plan && grant.edit },
     };
 }
 
