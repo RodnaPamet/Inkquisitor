@@ -134,6 +134,8 @@ const PATTERN_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
     'src/lib/patterns/catalogue/build-record.ts': "The catalogue record's build (8.2): its sentences are the problems the build script prints to the developer who runs it; no page shows them and no author reads them.",
     'src/lib/patterns/catalogue/patterns-file.ts': "The patterns file's parser (8.2): its sentences are the refusals a malformed patterns.json is met with, for the developer who writes the file; the patterns' own wording is patterns.json, which counsel reads. No page shows these.",
     'src/lib/patterns/evals/run-month.ts': "The paid pattern run's clock: its refusal is the line an operator reads when an Evals run would cross a UTC month's end. Evaluation and operator code, reached by no page, so no author reads it.",
+    'src/lib/patterns/catalogue/works/commedia/dissection-record.json': "The dissection's evaluation record (8.1) as it stood when this work was read, committed beside the reading so the catalogue's mount gate can hold the reading to the record it names (8.2): the answers a model gave the set, for the owner reviewing it; no page shows it and no author reads it.",
+    'src/lib/patterns/catalogue/works/odyssey/dissection-record.json': "The dissection's evaluation record (8.1) as it stood when this work was read, committed beside the reading so the catalogue's mount gate can hold the reading to the record it names (8.2): the answers a model gave the set, for the owner reviewing it; no page shows it and no author reads it.",
     'src/lib/patterns/dissect/evals/gold-answers.json': "The answers a dissector (the reference one until an Evals run) gave the gold excerpts, each with the digests of what it was shown, which the gold report grades; read by the owner reviewing it, never by an author, and shown on no page.",
 };
 
@@ -169,6 +171,8 @@ const PATTERN_DIRECTORIES_NO_AUTHOR_READS: Readonly<Record<string, { readonly ex
  */
 const PATTERN_PATHS_NOT_BUILT: Readonly<Record<string, string>> = {
     'src/lib/patterns/catalogue/patterns.json': '8.2',
+    'src/lib/patterns/catalogue/works/commedia/review.json': '8.2',
+    'src/lib/patterns/catalogue/works/odyssey/review.json': '8.2',
     'src/lib/patterns/wording.ts': '8.4',
     'docs/user/patterns.md': '8.H',
     'docs/user/how-to/patterns-*.md': '8.H',
@@ -501,6 +505,10 @@ describe('what git says (read from HEAD, never the working tree)', () => {
             'src/lib/patterns/catalogue/patterns.json',
             'src/lib/patterns/catalogue/works/commedia/WORK.md',
             'src/lib/patterns/catalogue/works/odyssey/WORK.md',
+            'src/lib/patterns/catalogue/works/commedia/candidate.json',
+            'src/lib/patterns/catalogue/works/commedia/review.json',
+            'src/lib/patterns/catalogue/works/odyssey/candidate.json',
+            'src/lib/patterns/catalogue/works/odyssey/review.json',
             'src/lib/patterns/wording.ts',
             'src/lib/patterns/label-refusals.ts',
             'docs/user/patterns.md',

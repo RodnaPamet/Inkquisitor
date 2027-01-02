@@ -46,6 +46,8 @@ trademark review so that each sign-off covers its own wording:
 - `src/lib/patterns/relations/`: the reviewed tables that join the vocabulary to the book bible's kinds, fields and
   relation types (8.0, and later subphases' own tables);
 - `src/lib/patterns/catalogue/patterns.json`: the built-in catalogue's patterns (8.2);
+- each catalogue work's `candidate.json` and `review.json` (`src/lib/patterns/catalogue/works/<work>/`): the reading a
+  model made of the work and the owner's review of it, whose kept glosses the patterns page shows (8.2);
 - `src/lib/patterns/wording.ts`: the questions the pattern generator words itself (8.4);
 - `src/lib/patterns/label-refusals.ts`: the labels, definitions and glosses refused in what a model writes (8.1);
 - `docs/user/patterns.md` and the pattern how-tos, the files of `docs/user/how-to/` named `patterns-<topic>.md`: the

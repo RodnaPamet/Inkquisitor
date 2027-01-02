@@ -86,6 +86,12 @@ export const PATTERN_REVIEWED_PATHS: readonly string[] = [
     // public domain and outside the Licensed Work's grant (8.2). The texts beside it are the works' own words, not ours.
     'src/lib/patterns/catalogue/works/commedia/WORK.md',
     'src/lib/patterns/catalogue/works/odyssey/WORK.md',
+    // Each catalogue work's reading and the owner's review of it (8.2): the patterns page shows the glosses of the moves
+    // the owner kept, in the reading's words or the review's rewording, so they are our wording an author reads.
+    'src/lib/patterns/catalogue/works/commedia/candidate.json',
+    'src/lib/patterns/catalogue/works/commedia/review.json',
+    'src/lib/patterns/catalogue/works/odyssey/candidate.json',
+    'src/lib/patterns/catalogue/works/odyssey/review.json',
     'src/lib/patterns/wording.ts',
     'src/lib/patterns/label-refusals.ts',
     'docs/user/patterns.md',
