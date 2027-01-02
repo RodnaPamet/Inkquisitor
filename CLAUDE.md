@@ -1022,6 +1022,17 @@ src/app/api/w/[workspaceSlug]/books/[bookId]/patterns/plans/** → list, create,
 tests/integration/recombination-plans.test.ts; tests/unit/patterns/plans/
 ```
 
+Phase 8.3c (the book's Patterns tab and "Use in a book"; D55, D58) added:
+
+```
+src/app-layer/usecases/recombination-plan-page.ts → what the tab reads: each code of the check named by its label, the
+                               access the server would take (patterns.plan, writable, the feature), the plannable books
+src/lib/patterns/plans/api-client.ts → the plan API's paths and calls (client-safe)
+src/app/w/[workspaceSlug]/books/[bookId]/patterns/{page,[planId]/page}.tsx → src/components/patterns/plans/{BookPatternsPage,
+                               PlanPage,AddPatternModal,PlanBusy,UseInBook,plan-messages}; "Use in a book" on the catalogue page
+tests/rendered/patterns-plan-page.test.tsx; tests/e2e/patterns.spec.ts (the tab)
+```
+
 Phase 10.0 (the documents the game and desktop work waits on; D68–D87; no product code) added:
 
 ```
@@ -5013,6 +5024,20 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   refused; the bump moves the version only, never `updatedAt`. The plans are in the full export and the research egress
   index (title and notes, INDEXED). The D3 guard stops its walk from the plan modules at one door to the model layer,
   the mount gate's record mode (`interview-packs.ts`), and fails on any other.
+- **The Patterns tab (Phase 8.3c; D55, D58).** `/w/<slug>/books/<bookId>/patterns` lists a book's plans and opens
+  each (`getBookPatternsPage`, `getPlanPage` in `usecases/recombination-plan-page.ts`, which read through the plan
+  usecase and decide nothing of their own); the board links it for a BOOK only, while PATTERNS is on. What a page offers
+  is `access`, worked out as the server takes a change: `patterns.plan`, the book writable on the plan and not the
+  sample, and the `PATTERN_PLANS` feature (a plan without it shows `PlanGate`, a deletion asks none). EVERY CHANGE NAMES
+  THE VERSION ON SCREEN (`planApi`, `src/lib/patterns/plans/api-client.ts`): a 409 VERSION_CONFLICT is said with
+  Reload and nothing is sent again, and while it stands no control is offered; any other refusal is worded from its
+  code (`patterns.plans.refusals`, after a plan refusal's `billing.refusal`), never the server's sentence. A check
+  busy (429 PATTERN_CHECK_BUSY) renders `PlanBusy` with Try again. Each gap and conflict links to the row it names (a
+  role or step's anchor, `anchorOf`, or the entry's own page); a role binds through `ElementPicker` of the kinds it
+  takes (a POST search, never a name in a URL); a plan is deleted behind the undo toast. "Use in a book" / "Use in a new
+  book" on a catalogue pattern (`UseInBook`, `getPlannableBooks`: novels, not the sample, writable, the feature held)
+  sends a new book, a plan and its first pattern as three requests, and a step that fails after one succeeded says
+  what was made and links to it. The pages are EXEMPT in the help-site test until 8.H and seeded in `.zap/seeds.txt`.
 - **A project is a book or a game (Phase 12.1; D74).** BUILT DARK, and BOOKS DID NOT CHANGE:
   `tests/unit/medium/book-unchanged.test.ts` compares every prompt's hash, a golden bundle's bytes, the bible PDF's text, the relation
   choices and a whole-book session's pins with fixtures recorded BEFORE the change; never re-record them to make it

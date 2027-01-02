@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/card';
 import { PatternsCatalogue } from '@/components/patterns/PatternsCatalogue';
 import { getWorkspacePageCtx } from '@/app-layer/context';
 import { getPatternsPage, patternsPageOffered } from '@/app-layer/usecases/patterns-page';
+import { getPlannableBooks } from '@/app-layer/usecases/recombination-plan-page';
 import { ServiceUnavailableError } from '@/lib/errors/types';
 import { ClientMessages } from '@/lib/i18n/client-messages';
 import type { PatternsPageView } from '@/lib/patterns/catalogue/patterns-view';
@@ -29,8 +30,10 @@ export default async function PatternsPage({ params }: { params: Promise<{ works
     } catch (err) {
         if (!(err instanceof ServiceUnavailableError)) throw err;
     }
+    // 8.3c: "Use in a book" on each pattern, for a viewer who may plan (a mounted catalogue only).
+    const plannable = view?.state === 'MOUNTED' ? await getPlannableBooks(ctx) : null;
     return (
-        <ClientMessages namespaces={['patterns.catalogue']}>
+        <ClientMessages namespaces={['billing', 'patterns.catalogue', 'patterns.plans.refusals', 'patterns.plans.use', 'ui.combobox']}>
             <div className="space-y-section" data-testid="patterns-page">
                 <PageHeader title={t('title')} description={t('description')} />
                 {view === null ? (
@@ -38,7 +41,7 @@ export default async function PatternsPage({ params }: { params: Promise<{ works
                         <p className="text-sm text-content-muted">{t('notMountable')}</p>
                     </Card>
                 ) : (
-                    <PatternsCatalogue view={view} />
+                    <PatternsCatalogue view={view} use={plannable ? { workspaceSlug: ctx.workspaceSlug, plannable } : undefined} />
                 )}
             </div>
         </ClientMessages>

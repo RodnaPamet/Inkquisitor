@@ -41,7 +41,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { Box, BookOpenCheck, BookText, ClipboardCheck, FileDown, FileText, Flame, Library, MessagesSquare, Plus, Search, Trash2, Upload, Waypoints, GitCompareArrows, Crosshair, Megaphone, MessageSquareText, Share2, Gamepad2 } from 'lucide-react';
+import { Box, BookOpenCheck, BookText, ClipboardCheck, FileDown, FileText, Flame, Library, MessagesSquare, Plus, Search, Trash2, Upload, Waypoints, GitCompareArrows, Crosshair, Megaphone, MessageSquareText, Share2, Gamepad2, Shapes } from 'lucide-react';
 import { InterviewLauncher } from '@/components/interview/InterviewLauncher';
 import { BookSearch } from '@/components/search/BookSearch';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -96,13 +96,15 @@ export interface BookBoardProps {
     canShare?: boolean;
     /** A game's structure checks' title (12.7); null for a book, which has none. */
     structureLabel?: string | null;
+    /** The book's story plans' title (8.3c); null while PATTERNS is off, and for a game. */
+    patternsLabel?: string | null;
     /** Phase 13.2 (D77): the Engine page's title, where the viewer may work there; null anywhere else. */
     engineLabel?: string | null;
     /** The Assets page's (14.1), on the same terms, for whoever reads the game. */
     assetsLabel?: string | null;
 }
 
-export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unknownKindEntries = 0, canEdit, canDeleteBook = false, canExport = false, canExportBible = false, planAccess = null, tour = null, canSeeComments = false, canShare = false, structureLabel = null, engineLabel = null, assetsLabel = null }: BookBoardProps) {
+export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unknownKindEntries = 0, canEdit, canDeleteBook = false, canExport = false, canExportBible = false, planAccess = null, tour = null, canSeeComments = false, canShare = false, structureLabel = null, patternsLabel = null, engineLabel = null, assetsLabel = null }: BookBoardProps) {
     const t = useTranslations('bible.board');
     const tStage = useTranslations('bible.stage');
     const tTransfer = useTranslations('bible.transfer');
@@ -257,6 +259,12 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
                             <Crosshair className="size-4" aria-hidden="true" />
                             {areaLabels.interrogate}
                         </Link>
+                        {patternsLabel ? (
+                            <Link href={APP_ROUTES.bookPatterns(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-patterns">
+                                <Shapes className="size-4" aria-hidden="true" />
+                                {patternsLabel}
+                            </Link>
+                        ) : null}
                         {mapsForMedium(book.medium).map((kind) => (
                             <Link
                                 key={kind}

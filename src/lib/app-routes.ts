@@ -47,6 +47,10 @@ export const APP_ROUTES = {
     readiness: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/readiness`,
     /** A book's exports: the manuscript as DOCX, EPUB or print PDF and the bible as PDF or Markdown (Phase 6.2, D39). */
     exports: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/exports`,
+    /** A book's story plans: catalogue patterns laid over it, and what the book already satisfies (Phase 8.3, D55). */
+    bookPatterns: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/patterns`,
+    /** One story plan of a book, with its check (Phase 8.3). */
+    bookPatternPlan: (workspaceSlug: string, bookId: string, planId: string) => `${bookPath(workspaceSlug, bookId)}/patterns/${encodeURIComponent(planId)}`,
     /** A game's structure checks: what cannot be reached, what may be locked behind itself, what has no source (Phase 12.7, D74). */
     structure: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/structure`,
     /** A game's engine project: its linked folders and its runs (Phase 13.2, D77). The desktop application's alone. */
