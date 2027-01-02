@@ -38,6 +38,10 @@ beforeAll(async () => {
     bookId = (await createBook(ctx, { title: 'The crossing' })).id;
 });
 
+afterAll(async () => {
+    await prisma.$disconnect();
+});
+
 async function freshPlan(title = 'A plan') {
     return createPlan(ctx, bookId, { title });
 }

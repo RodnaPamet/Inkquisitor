@@ -51,6 +51,7 @@ import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpe
 import { seedDraftMismatch } from '../helpers/manuscript';
 import { seedMaterials } from '../helpers/materials';
 import { seedMilestone } from '../helpers/milestones';
+import { seedPlan } from '../helpers/recombination-plans';
 import { seedExports, withTempStorageRoot } from '../helpers/exports';
 import { issueExportDownload } from '@/app-layer/usecases/exports';
 
@@ -153,6 +154,8 @@ describe('a deleted book', () => {
         const isGameMapRoute = (f: string) => f.includes('/maps/[kind]/neighbours/');
         // A milestone (12.9) is a game's too, in every edition: one that stands answers for its routes.
         const milestone = await seedMilestone(ctx, game.id, 'routes');
+        // A story plan (8.3b) in the book, so its routes have a plan to read.
+        const plan = await seedPlan(ctx, seeded.bookId, 'routes');
         const isMilestoneRoute = (f: string) => f.includes('/books/[bookId]/milestones/');
         const routes = routeHandlerFiles().filter((f) => f.startsWith('src/app/api/w/[workspaceSlug]/books/[bookId]/'));
         expect(routes.length).toBeGreaterThanOrEqual(10);
@@ -178,6 +181,7 @@ describe('a deleted book', () => {
                 sceneId: scene.id,
                 exportId,
                 variantId,
+                planId: plan.planId,
             })[p] ?? `probe-${p}`;
         const call = async (file: string, method: string) => {
             // eslint-disable-next-line @typescript-eslint/no-require-imports
