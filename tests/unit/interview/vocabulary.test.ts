@@ -15,6 +15,7 @@ import {
     PAIR_ANGLES,
     PERSONA_KEYS,
     QUESTION_GENERATORS,
+    STORED_QUESTION_GENERATORS,
     QUESTION_KINDS,
     QUESTION_MODES,
     QUESTION_ORIGINS,
@@ -33,7 +34,8 @@ it.each([
     ['QuestionMode', QUESTION_MODES, $Enums.QuestionMode],
     ['QuestionOrigin', QUESTION_ORIGINS, $Enums.QuestionOrigin],
     ['AnswerStatus', ANSWER_STATUSES, $Enums.AnswerStatus],
-    ['QuestionGenerator', QUESTION_GENERATORS, $Enums.QuestionGenerator],
+    // 8.3 (deploy 1 of 2): the enum holds every generator a stored row may name, PATTERNS among them.
+    ['QuestionGenerator', STORED_QUESTION_GENERATORS, $Enums.QuestionGenerator],
     ['InterviewLengthMode', INTERVIEW_LENGTH_MODES, $Enums.InterviewLengthMode],
 ] as const)('%s', (_name, list, prismaEnum) => {
     expect([...list]).toEqual(Object.values(prismaEnum));
@@ -64,4 +66,13 @@ it('Phase 4.4: the migrationâ€™s CHECKs name exactly the generators, the ladderâ
     expect(list(/list <@ '\[([^\]]+)\]'::jsonb/)).toEqual([...QUESTION_GENERATORS]);
     expect(list(/"generator" = 'LADDER' AND "angle" IN \(([^)]+)\)/)).toEqual([...LADDER_LAYERS]);
     expect(list(/"generator" = 'RELATIONS' AND "angle" IN \(([^)]+)\)/)).toEqual([...PAIR_ANGLES]);
+});
+
+it('Phase 8.3: the newest generatorsOff CHECKs name exactly the stored generators, at most one fewer', () => {
+    const sql = fs.readFileSync(path.join(REPO_ROOT, 'prisma/migrations/20270102100200_pattern_version_columns/migration.sql'), 'utf8');
+    const list = (re: RegExp) => re.exec(sql)![1].split(',').map((x) => x.trim().replace(/['"]/g, ''));
+    expect(list(/"generatorsOff" <@ ARRAY\[([^\]]+)\]/)).toEqual([...STORED_QUESTION_GENERATORS]);
+    expect(list(/list <@ '\[([^\]]+)\]'::jsonb/)).toEqual([...STORED_QUESTION_GENERATORS]);
+    expect(sql).toContain(`cardinality("generatorsOff") <= ${STORED_QUESTION_GENERATORS.length - 1}`);
+    expect(sql).toContain(`jsonb_array_length(list) <= ${STORED_QUESTION_GENERATORS.length - 1}`);
 });

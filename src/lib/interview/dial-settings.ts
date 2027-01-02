@@ -41,7 +41,19 @@ import {
 } from './dials';
 import { ladderDepthFor } from './generators/ladder-depth';
 import { DEFAULT_SESSION_LENGTH, tokenBudgetFor, type SessionLength } from './session-length';
-import { PERSONA_KEYS, QUESTION_GENERATORS, isPersonaKey, isQuestionGenerator, personaInMedium, type PersonaKey, type QuestionGeneratorKey, type QuestionKind } from './vocabulary';
+import {
+    PERSONA_KEYS,
+    QUESTION_GENERATORS,
+    STORED_QUESTION_GENERATORS,
+    isPersonaKey,
+    isQuestionGenerator,
+    isStoredQuestionGenerator,
+    personaInMedium,
+    type PersonaKey,
+    type QuestionGeneratorKey,
+    type QuestionKind,
+    type StoredQuestionGeneratorKey,
+} from './vocabulary';
 import type { ProjectMedium } from '@/lib/bible/kinds';
 
 /** At most this many personas question one session (design 8.3: one generation call each per round). */
@@ -98,6 +110,21 @@ export function isPersonaList(value: unknown): value is PersonaKey[] {
 /** Is this a list of generators a layer may switch off: known keys, no repeats, at least one generator left on (D30)? */
 export function isGeneratorList(value: unknown): value is QuestionGeneratorKey[] {
     return Array.isArray(value) && value.length < QUESTION_GENERATORS.length && value.every(isQuestionGenerator) && new Set(value).size === value.length;
+}
+
+/**
+ * Is this a STORED list of generators switched off, as a later release may write it (8.3, deploy 1 of 2): known stored
+ * keys (PATTERNS among them), no repeats, and at least one generator this release runs left on. A reader keeps only
+ * `QUESTION_GENERATORS` of it; a list that would switch off every one of those reads as not set.
+ */
+export function isStoredGeneratorList(value: unknown): value is StoredQuestionGeneratorKey[] {
+    return (
+        Array.isArray(value) &&
+        value.length < STORED_QUESTION_GENERATORS.length &&
+        value.every(isStoredQuestionGenerator) &&
+        new Set(value).size === value.length &&
+        QUESTION_GENERATORS.some((g) => !value.includes(g))
+    );
 }
 
 /** The generators a session runs with: every generator its `generatorsOff` does not name. */

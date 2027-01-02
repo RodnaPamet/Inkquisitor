@@ -29,7 +29,7 @@ import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import {
     DIAL_KEYS,
     dialEffects,
-    isGeneratorList,
+    isStoredGeneratorList,
     isPersonaList,
     resolveDials,
     type DialEffects,
@@ -75,7 +75,7 @@ export function layerOf(row: DefaultsRow | null): DefaultsLayerView {
         personaKeys: isPersonaList(row.personaKeys) ? [...row.personaKeys] : null,
         offerRecommended: row.offerRecommended,
         preferChoice: row.preferChoice,
-        generatorsOff: isGeneratorList(row.generatorsOff) ? QUESTION_GENERATORS.filter((g) => (row.generatorsOff as string[]).includes(g)) : null,
+        generatorsOff: isStoredGeneratorList(row.generatorsOff) ? QUESTION_GENERATORS.filter((g) => (row.generatorsOff as string[]).includes(g)) : null,
     };
 }
 

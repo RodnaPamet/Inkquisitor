@@ -139,6 +139,10 @@ export async function recordRelationVersion(db: PrismaTx, ctx: WorkspaceRequestC
     if ((meta.source === 'INTERVIEW') !== (sourceAnswerIds.length > 0) || meta.source === 'RESEARCH') {
         throw new ValidationError('An interview version names the answers it is drawn from, and only an interview version does.', { reason: 'VERSION_SOURCE_ANSWERS' });
     }
+    // Phase 8.3 (deploy 1 of 2): as `recordVersion`'s; 8.4 writes a relation's PATTERN version naming its step and pin.
+    if (meta.source === 'PATTERN') {
+        throw new ValidationError('A story plan version is not written yet.', { reason: 'VERSION_SOURCE_PATTERN' });
+    }
     const versionNumber = (await BibleRelationVersionRepository.latestNumber(db, ctx.workspaceId, relation.id)) + 1;
     return BibleRelationVersionRepository.create(db, ctx.workspaceId, {
         bookId: relation.bookId,

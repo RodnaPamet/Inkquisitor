@@ -57,6 +57,18 @@ export function isQuestionGenerator(value: unknown): value is QuestionGeneratorK
     return typeof value === 'string' && (QUESTION_GENERATORS as readonly string[]).includes(value);
 }
 
+/**
+ * Phase 8.3 (deploy 1 of 2; D59): every generator a stored row may name. PATTERNS is read from 8.3 on and is written
+ * by nothing before 8.4 (no question, no `generatorsOff`: tests/guards/pattern-writes-wait-for-8-4.test.ts), so
+ * `QUESTION_GENERATORS` stays the list a session runs and a setting may switch off.
+ */
+export const STORED_QUESTION_GENERATORS = [...QUESTION_GENERATORS, 'PATTERNS'] as const;
+export type StoredQuestionGeneratorKey = (typeof STORED_QUESTION_GENERATORS)[number];
+
+export function isStoredQuestionGenerator(value: unknown): value is StoredQuestionGeneratorKey {
+    return typeof value === 'string' && (STORED_QUESTION_GENERATORS as readonly string[]).includes(value);
+}
+
 /** Phase 4.4 (D23): how long a session runs, the author's choice. */
 export const INTERVIEW_LENGTH_MODES = ['ROUNDS', 'QUESTIONS', 'UNTIL_STOPPED'] as const;
 export type InterviewLengthMode = (typeof INTERVIEW_LENGTH_MODES)[number];

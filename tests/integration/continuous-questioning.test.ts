@@ -567,14 +567,14 @@ describe('the database holds the new rules for any writer', () => {
         await expect(set(`UPDATE "StoryFact" SET "status" = 'REJECTED', "decidedAt" = now(), "decidedByAnswerId" = $2 WHERE "id" = $1`)).rejects.toThrow(/STORY_FACT_FIXED/);
     });
 
-    it('refuses a ROUNDS session with no rounds, a generator list naming all five, an angle on a frontier question, a fact on a non-source question', async () => {
+    it('refuses a ROUNDS session with no rounds, a generator list naming all six, an angle on a frontier question, a fact on a non-source question', async () => {
         const { ctx, bookId } = await fresh('Raw Writes');
         const elementId = (await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Wren Holt' })).id;
         const view = await startInterview(ctx, bookId, { scope: 'ELEMENT', elementId, depth: 2, detail: 3 }, { generator: fakeGenerator(), embedder });
         const sessionId = view.session.id;
         const q = view.round!.questions.find((x) => x.generator === 'FRONTIER')!;
         await expect(prisma.$executeRawUnsafe(`UPDATE "InterviewSession" SET "roundBudget" = NULL WHERE "id" = $1`, sessionId)).rejects.toThrow(/InterviewSession_budgets_bounded/);
-        await expect(prisma.$executeRawUnsafe(`UPDATE "InterviewSession" SET "generatorsOff" = ARRAY['FRONTIER','LADDER','RELATIONS','SOURCES','CONTINUITY'] WHERE "id" = $1`, sessionId)).rejects.toThrow(/InterviewSession_generators_off_known/);
+        await expect(prisma.$executeRawUnsafe(`UPDATE "InterviewSession" SET "generatorsOff" = ARRAY['FRONTIER','LADDER','RELATIONS','SOURCES','CONTINUITY','PATTERNS'] WHERE "id" = $1`, sessionId)).rejects.toThrow(/InterviewSession_generators_off_known/);
         await expect(prisma.$executeRawUnsafe(`UPDATE "InterviewSession" SET "roundBudget" = 31 WHERE "id" = $1`, sessionId)).rejects.toThrow(/InterviewSession_budgets_bounded/);
         await expect(prisma.$executeRawUnsafe(`UPDATE "Question" SET "angle" = 'WHY' WHERE "id" = $1`, q.id)).rejects.toThrow(/Question_angle_known/);
         await expect(prisma.$executeRawUnsafe(`UPDATE "Question" SET "targetsFieldKeys" = ARRAY[]::text[] WHERE "id" = $1`, q.id)).rejects.toThrow(/Question_targets_one_or_two/);

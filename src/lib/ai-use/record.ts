@@ -47,7 +47,7 @@ export const MATERIAL_LABELS = {
     KEYWORDS: 'Keywords and categories',
 } as const satisfies Record<BookMaterialKind, string>;
 
-export const VERSION_SOURCES = ['MANUAL', 'INTERVIEW', 'RESEARCH', 'MANUSCRIPT', 'IMPORT'] as const;
+export const VERSION_SOURCES = ['MANUAL', 'INTERVIEW', 'RESEARCH', 'MANUSCRIPT', 'PATTERN', 'IMPORT'] as const;
 export type VersionSource = (typeof VERSION_SOURCES)[number];
 export const SCENE_VERSION_SOURCES = ['EDIT', 'RESTORE', 'IMPORT'] as const;
 export type SceneSource = (typeof SCENE_VERSION_SOURCES)[number];
@@ -106,6 +106,7 @@ const SOURCE_WORDS: Record<VersionSource, string> = {
     INTERVIEW: 'From interview answers the author accepted',
     RESEARCH: 'From research findings the author accepted',
     MANUSCRIPT: "From the author's own manuscript, saved by the author",
+    PATTERN: "From a story plan's proposal the author accepted, with the names the author typed",
     IMPORT: 'Imported from a file the author chose',
 };
 const SCENE_SOURCE_WORDS: Record<SceneSource, string> = {

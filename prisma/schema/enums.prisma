@@ -88,6 +88,9 @@ enum BibleVersionSource {
   /// Phase 5.3 (D35): the author's own save of a field opened prefilled from a scene ("Update the bible"),
   /// naming the scene (`sourceSceneId`, CHECK). Never written without the author's save (rule 1).
   MANUSCRIPT
+  /// Phase 8.3 (deploy 1 of 2; D55): the author's acceptance of a recombination plan's proposal, naming the plan's step
+  /// and the pattern pin (`sourcePatternStepId`, `sourcePatternPin`, CHECK). Read since 8.3; nothing writes it before 8.4.
+  PATTERN
 }
 
 /// What an interview covers (Phase 2.2): one element, every element of one
@@ -187,6 +190,9 @@ enum QuestionGenerator {
   RELATIONS
   SOURCES
   CONTINUITY
+  /// Phase 8.3 (deploy 1 of 2; D59): questions from a recombination plan's gaps. Read since 8.3; nothing writes it, and
+  /// no session or default switches it off, before 8.4.
+  PATTERNS
 }
 
 /// Phase 4.4 (D23): how long a session runs, the author's choice: a number of
