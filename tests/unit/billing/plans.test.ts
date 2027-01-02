@@ -19,7 +19,7 @@ describe('the plan table (D43 item 1, item 2)', () => {
 
     it('unlocks features as decided: Free none, Author every export, the deep tier and share links (D46), Pro everything', () => {
         expect(PLAN_FEATURES.filter((f) => planAllows('FREE', f))).toEqual([]);
-        expect(PLAN_FEATURES.filter((f) => planAllows('AUTHOR', f))).toEqual(['EXPORTS_ALL', 'DEEP_TIER', 'SHARE_LINKS']);
+        expect(PLAN_FEATURES.filter((f) => planAllows('AUTHOR', f))).toEqual(['EXPORTS_ALL', 'DEEP_TIER', 'SHARE_LINKS', 'PATTERN_PLANS']);
         expect(PLAN_FEATURES.filter((f) => planAllows('PRO', f))).toEqual([...PLAN_FEATURES]);
     });
 
@@ -30,6 +30,7 @@ describe('the plan table (D43 item 1, item 2)', () => {
         expect(planUnlocking('PANEL')).toBe('PRO');
         expect(planUnlocking('COLLABORATORS')).toBe('PRO');
         expect(planUnlocking('SHARE_LINKS')).toBe('AUTHOR');
+        expect(planUnlocking('PATTERN_PLANS')).toBe('AUTHOR');
         expect(planAllowing('BOOKS', 2)).toBe('AUTHOR');
         expect(planAllowing('BOOKS', 6)).toBe('PRO');
         expect(planAllowing('QUESTIONS_PER_MONTH', 151)).toBe('AUTHOR');
