@@ -7,6 +7,7 @@
  *   no word an author wrote but the ELEMENT'S NAME in a reminder (owner decision 2026-12-10)
  *   unsubscribe is one signed token, per category, no session
  */
+import { createPlan } from '@/app-layer/usecases/recombination-plans';
 import { prisma } from '@/lib/db';
 import type { UserRequestContext } from '@/app-layer/context';
 import { getAccountEmailStatus, runAccountEmail } from '@/app-layer/usecases/account-email';
@@ -735,6 +736,8 @@ describe('lifecycle emails', () => {
                     expect(await prisma.sceneVersion.count({ where: { bookId, authorId: ctx.userId } })).toBe(1);
                 },
             ],
+            // 8.3: a story plan the member made is a save (its title and its editor, `editedById`).
+            ['a story plan', async (ctx: ReturnType<typeof workspaceCtx>, bookId: string) => void (await createPlan(ctx, bookId, { title: 'The crossing' }))],
         ])('%s saved today means no reminder today', async (_what, save) => {
             const { account, ctx } = await joinedLongAgo();
             // The book row itself is made outside the member's saves, so only the save under test moves the clock.

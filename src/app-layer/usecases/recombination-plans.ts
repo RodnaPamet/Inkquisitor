@@ -22,7 +22,7 @@ import type { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { logEvent } from '@/app-layer/events/audit';
-import { RecombinationPlanRepository, PLANS_PER_BOOK_MAX } from '@/app-layer/repositories/recombination-plan.repository';
+import { PLAN_BEAT_SCENES_MAX, PLAN_RELATIONS_MAX, PLANS_PER_BOOK_MAX, RecombinationPlanRepository } from '@/app-layer/repositories/recombination-plan.repository';
 import { AddPatternInput, BindRoleInput, CreatePlanInput, DeletePlanInput, PLAN_NOTES_MAX, PLAN_TITLE_MAX, RepinInput, SetStepInput, UpdatePlanInput } from '@/app-layer/schemas/recombination-plans';
 import { requireBook } from './bible-common';
 import { assertFeature } from './entitlements';
@@ -208,10 +208,11 @@ export async function getPlan(ctx: WorkspaceRequestContext, bookId: string, plan
             },
             {
                 elements: elements.map((e) => ({ id: e.id, kind: e.kind, orderRank: e.orderRank, filled: filled.get(e.id) ?? [] })),
-                relations: relations.map((r) => ({ id: r.id, type: r.type, from: r.fromElementId, to: r.toElementId })),
-                scenes: [...new Map(links.map((l) => [l.sceneId, { id: l.sceneId, place: [l.scene.chapter.part.rank, l.scene.chapter.rank, l.scene.rank] }])).values()],
-                beatScenes: links.map((l) => ({ beat: l.beatElementId, scene: l.sceneId })),
-                truncated: false,
+                relations: relations.slice(0, PLAN_RELATIONS_MAX).map((r) => ({ id: r.id, type: r.type, from: r.fromElementId, to: r.toElementId })),
+                scenes: [...new Map(links.slice(0, PLAN_BEAT_SCENES_MAX).map((l) => [l.sceneId, { id: l.sceneId, place: [l.scene.chapter.part.rank, l.scene.chapter.rank, l.scene.rank] }])).values()],
+                beatScenes: links.slice(0, PLAN_BEAT_SCENES_MAX).map((l) => ({ beat: l.beatElementId, scene: l.sceneId })),
+                // A read cut at its bound claims no absence (the check's header).
+                truncated: relations.length > PLAN_RELATIONS_MAX || links.length > PLAN_BEAT_SCENES_MAX,
             },
         );
         const byId = new Map(elements.map((e) => [e.id, e]));
@@ -273,7 +274,10 @@ async function inPlan<T>(ctx: WorkspaceRequestContext, bookId: string, planId: s
         await RecombinationPlanRepository.lock(db, planId);
         const plan = await requirePlan(db, ctx, bookId, planId);
         if (plan.version !== expected) conflict(plan.version, expected);
-        return body(db);
+        const out = await body(db);
+        // Last, after the plan's own rows: every change is the author's save (the idle clock, D44).
+        if (options.feature !== false) await RecombinationPlanRepository.touch(db, ctx.workspaceId, planId, ctx.userId ?? null);
+        return out;
     });
 }
 

@@ -20,6 +20,7 @@ CREATE TABLE "RecombinationPlan" (
     "planNotes" TEXT,
     "version" INTEGER NOT NULL DEFAULT 1,
     "createdById" TEXT,
+    "editedById" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -112,6 +113,9 @@ CREATE INDEX "RecombinationPlan_workspaceId_bookId_createdAt_idx" ON "Recombinat
 CREATE INDEX "RecombinationPlan_createdById_idx" ON "RecombinationPlan"("createdById");
 
 -- CreateIndex
+CREATE INDEX "RecombinationPlan_workspaceId_editedById_updatedAt_idx" ON "RecombinationPlan"("workspaceId", "editedById", "updatedAt");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "RecombinationPlan_workspaceId_bookId_id_key" ON "RecombinationPlan"("workspaceId", "bookId", "id");
 
 -- CreateIndex
@@ -158,6 +162,9 @@ ALTER TABLE "RecombinationPlan" ADD CONSTRAINT "RecombinationPlan_workspaceId_bo
 
 -- AddForeignKey
 ALTER TABLE "RecombinationPlan" ADD CONSTRAINT "RecombinationPlan_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "RecombinationPlan" ADD CONSTRAINT "RecombinationPlan_editedById_fkey" FOREIGN KEY ("editedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "RecombinationPlanPattern" ADD CONSTRAINT "RecombinationPlanPattern_workspaceId_bookId_planId_fkey" FOREIGN KEY ("workspaceId", "bookId", "planId") REFERENCES "RecombinationPlan"("workspaceId", "bookId", "id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -294,7 +301,9 @@ BEGIN
         plan_id := NEW."planId";
     END IF;
     IF plan_id IS NOT NULL THEN
-        UPDATE "RecombinationPlan" SET "version" = "version" + 1, "updatedAt" = now() WHERE "id" = plan_id;
+        -- The version only: `updatedAt` and `editedById` are the author's edit (the usecase stamps them), and a
+        -- cascade from an element's deletion is nobody's edit of the plan.
+        UPDATE "RecombinationPlan" SET "version" = "version" + 1 WHERE "id" = plan_id;
     END IF;
     RETURN NULL;
 END;

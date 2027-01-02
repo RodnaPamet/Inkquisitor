@@ -67,11 +67,14 @@ model RecombinationPlan {
   /// Bumped by every change to the plan or any of its rows (trigger), read back by every write (409 VERSION_CONFLICT).
   version     Int      @default(1)
   createdById String?
+  /// Who last changed the plan or any of its rows, and `updatedAt` when (the usecase stamps both; the idle clock reads them, D44).
+  editedById  String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   book        Book                       @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
   createdBy   User?                      @relation("RecombinationPlanCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  editedBy    User?                      @relation("RecombinationPlanEditedBy", fields: [editedById], references: [id], onDelete: SetNull)
   patterns    RecombinationPlanPattern[]
   roles       RecombinationRole[]
   steps       RecombinationStep[]
@@ -81,6 +84,8 @@ model RecombinationPlan {
   /// The book's list, oldest first.
   @@index([workspaceId, bookId, createdAt])
   @@index([createdById])
+  /// The idle clock's probe: a member's newest plan edit in the workspace.
+  @@index([workspaceId, editedById, updatedAt])
 }
 
 /// A pattern pinned into a plan, at its place (1..6). The pin is written once; a re-pin replaces the row.

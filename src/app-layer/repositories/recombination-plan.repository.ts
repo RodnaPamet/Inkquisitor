@@ -18,6 +18,8 @@ export const PLANS_PER_BOOK_MAX = 20;
 export const PLAN_CONSTRAINTS_MAX = PLAN_PATTERNS_MAX * (16 + 6) + (PLAN_PATTERNS_MAX - 1) * 8 * 8;
 /** Scenes a realized beat may link that the check reads (a beat's first scene decides its telling order). */
 export const PLAN_BEAT_SCENES_MAX = PLAN_STEPS_MAX * 50;
+/** Relations among a plan's bound elements the check reads (a tie asks for one of a type between two of them). */
+export const PLAN_RELATIONS_MAX = PLAN_ROLES_MAX * PLAN_ROLES_MAX * 4;
 
 const PLAN_SELECT = { id: true, bookId: true, planTitle: true, planNotes: true, version: true, createdAt: true, updatedAt: true } as const;
 
@@ -48,12 +50,17 @@ export const RecombinationPlanRepository = {
     },
 
     create(db: PrismaTx, workspaceId: string, data: { bookId: string; planTitle: string; planNotes: string | null; createdById: string | null }) {
-        return db.recombinationPlan.create({ data: { workspaceId, ...data }, select: PLAN_SELECT });
+        return db.recombinationPlan.create({ data: { workspaceId, ...data, editedById: data.createdById }, select: PLAN_SELECT });
     },
 
     /** Its title or notes, moving the version by one. */
     update(db: PrismaTx, workspaceId: string, planId: string, data: { planTitle?: string; planNotes?: string | null }) {
         return db.recombinationPlan.update({ where: { id: planId, workspaceId }, data: { ...data, version: { increment: 1 } }, select: PLAN_SELECT });
+    },
+
+    /** Who changed the plan, and when (`updatedAt`): the idle clock's save (D44). Moves no version. */
+    touch(db: PrismaTx, workspaceId: string, planId: string, editedById: string | null) {
+        return db.recombinationPlan.updateMany({ where: { id: planId, workspaceId }, data: { editedById } });
     },
 
     delete(db: PrismaTx, workspaceId: string, planId: string) {
@@ -182,7 +189,7 @@ export const RecombinationPlanRepository = {
             where: { workspaceId, bookId, fromElementId: { in: ids }, toElementId: { in: ids } },
             select: { id: true, type: true, fromElementId: true, toElementId: true },
             orderBy: { id: 'asc' },
-            take: PLAN_ROLES_MAX * PLAN_ROLES_MAX * 4 + 1,
+            take: PLAN_RELATIONS_MAX + 1,
         });
     },
 

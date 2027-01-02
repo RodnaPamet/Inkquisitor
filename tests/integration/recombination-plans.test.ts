@@ -131,6 +131,20 @@ it('a reader reads and changes nothing; another workspace sees no plan at all', 
     await expect(getPlan(other, bookId, plan.id, deps)).rejects.toMatchObject({ status: 404 });
 });
 
+it('binding a role while its element is being deleted never deadlocks (40P01)', async () => {
+    for (let i = 0; i < 5; i++) {
+        const plan = await freshPlan(`Race ${i}`);
+        const { version } = await addPattern(ctx, bookId, plan.id, { expectedVersion: plan.version, patternKey: 'FixtureLeading' }, deps);
+        const role = (await getPlan(ctx, bookId, plan.id, deps)).roles[0];
+        const element = await kindedElement(role.kinds, `Racer ${i}`);
+        const outcomes = await Promise.allSettled([bindRole(ctx, bookId, plan.id, { expectedVersion: version, roleKey: role.key, elementId: element.id }), deleteElement(ctx, bookId, element.id)]);
+        for (const o of outcomes) if (o.status === 'rejected') expect(String((o.reason as { code?: string; message?: string }).code ?? (o.reason as Error).message)).not.toMatch(/40P01|deadlock/i);
+        // Whichever went first, the role is not left bound to an element that is gone.
+        const after = await getPlan(ctx, bookId, plan.id, deps);
+        expect(after.roles.find((r) => r.key === role.key)!.element).toBeNull();
+    }
+});
+
 it('a book holds at most PLANS_PER_BOOK_MAX plans, and a deleted one makes room', async () => {
     const book = (await createBook(ctx, { title: 'Full of plans' })).id;
     const made: { id: string; version: number }[] = [];
@@ -158,7 +172,11 @@ it('the check reads what the plan names: its statements are the same for a small
         let { version } = await addPattern(ctx, book, plan.id, { expectedVersion: plan.version, patternKey: 'FixtureDescentWithAGuide' }, deps);
         const beat = await createElement(ctx, book, { kind: 'PLOT_BEAT', name: 'The descent' });
         ({ version } = await setStep(ctx, book, plan.id, { expectedVersion: version, stepKey: 'p1:descent', beatId: beat.id }));
-        await getPlan(ctx, book, plan.id, deps);
+        const offerBeat = await createElement(ctx, book, { kind: 'PLOT_BEAT', name: 'The offer' });
+        ({ version } = await setStep(ctx, book, plan.id, { expectedVersion: version, stepKey: 'p1:offer', beatId: offerBeat.id }));
+        const view = await getPlan(ctx, book, plan.id, deps);
+        // The pattern orders its steps in the TELLING only; no scene is linked to either beat, so that is not assessed.
+        expect(view.check.constraints.map((k) => k.result)).toContainEqual({ state: 'NOT_ASSESSED', reason: 'NO_LINKED_SCENES' });
         return (await countStatements(() => getPlan(ctx, book, plan.id, deps))).count;
     };
     expect(await countFor(40)).toBe(await countFor(2));

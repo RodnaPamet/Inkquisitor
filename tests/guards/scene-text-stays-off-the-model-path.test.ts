@@ -40,7 +40,12 @@
  *      scene interview's reconcile and its acceptance, and the scene CARD
  *      writer — reach neither the text writer nor a text-writing method; and
  *      the card writer, which an accepted proposal reaches, reaches no model
- *      module either: "Grill me on this scene" fills the card, never the prose.
+ *      module either: "Grill me on this scene" fills the card, never the prose;
+ *   7. and the RECOMBINATION PLANS (Phase 8.3, D55): the composition, the check,
+ *      the pins, the plan usecases and their repository reach no model module
+ *      (but through the catalogue mount gate's record mode, which calls none)
+ *      and neither the text writer nor a text-writing method: a plan is the
+ *      author's codes and bindings, and the check is code over the book.
  *
  * So a model can shape what is asked, proposed or noted, and cannot reach the
  * code that stores a scene's prose. A new caller of the writer fails here by
@@ -587,6 +592,60 @@ describe('collaboration and sharing never send a comment to a model, nor reach t
 
     it('none of it, editor questions included, reaches the text writer or a text-writing method', () => {
         const reach = reachFrom([...COLLABORATION_MODEL_FREE, 'src/app-layer/usecases/editor-questions.ts'].map(abs));
+        expect([...reach.reached.keys()].map(repoRelative)).not.toContain(SEAM);
+        const callers = [...reach.reached.keys()].filter((f) => repoRelative(f) !== REPOSITORY && callsOf(fs.readFileSync(f, 'utf8'), f).some(([obj, m]) => TEXT_METHODS.some(([o, mm]) => o === obj && mm === m)));
+        expect(callers.map(repoRelative)).toEqual([]);
+    });
+});
+
+/** The recombination plans (8.3, D55): every module of the feature. */
+const PLAN_MODULES = [
+    'src/lib/patterns/plans/compose.ts',
+    'src/lib/patterns/plans/check.ts',
+    'src/lib/patterns/plans/pin.ts',
+    'src/app-layer/usecases/recombination-plans.ts',
+    'src/app-layer/repositories/recombination-plan.repository.ts',
+];
+/**
+ * The one door from a plan module to the model layer: the catalogue's mount gate asks the deployment's record mode
+ * (D11), whose module imports the pack evaluation's hashing, which names the provider's file to hash a request frame.
+ * It reads configuration and calls nothing; the patterns page goes through the same door. A plan module that reaches
+ * a model module any OTHER way fails below.
+ */
+const PLAN_MODEL_DOOR = 'src/app-layer/usecases/interview-packs.ts';
+
+/** Every module reachable from `roots` without going through `stop`. */
+function reachWithout(roots: readonly string[], stop: string): Set<string> {
+    const seen = new Set(roots);
+    const queue = [...roots];
+    for (let i = 0; i < queue.length; i++) {
+        if (repoRelative(queue[i]) === stop) continue;
+        for (const spec of specifiersOf(queue[i])) {
+            const target = resolveSpecifier(spec, queue[i]);
+            if (target !== null && !seen.has(target)) {
+                seen.add(target);
+                queue.push(target);
+            }
+        }
+    }
+    return seen;
+}
+
+describe('the recombination plans reach no model module, nor the text writer (D3, D55)', () => {
+    it('finds the feature (a guard that found none would pass vacuously)', () => {
+        for (const m of [...PLAN_MODULES, PLAN_MODEL_DOOR]) expect(fs.existsSync(abs(m))).toBe(true);
+    });
+
+    it('no plan module reaches a model module but through the mount gate’s record mode', () => {
+        const models = new Set(modelModules());
+        const reached = [...reachWithout(PLAN_MODULES.map(abs), PLAN_MODEL_DOOR)].map(repoRelative);
+        expect(reached.filter((f) => models.has(f))).toEqual([]);
+        // and the door is a door: the plan usecase does go through it (else this test would check nothing of it).
+        expect(reached).toContain(PLAN_MODEL_DOOR);
+    });
+
+    it('none of it reaches the text writer or a text-writing method', () => {
+        const reach = reachFrom(PLAN_MODULES.map(abs));
         expect([...reach.reached.keys()].map(repoRelative)).not.toContain(SEAM);
         const callers = [...reach.reached.keys()].filter((f) => repoRelative(f) !== REPOSITORY && callsOf(fs.readFileSync(f, 'utf8'), f).some(([obj, m]) => TEXT_METHODS.some(([o, mm]) => o === obj && mm === m)));
         expect(callers.map(repoRelative)).toEqual([]);
