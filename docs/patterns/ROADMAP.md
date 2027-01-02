@@ -65,7 +65,7 @@ The owner answered twelve of the seventeen decisions on 27 December 2026, and co
 
 D63 (CHAIN and OVERLAY first) was decided on 2027-01-02 by the owner, as written, when 8.3 started.
 
-Open, with a recommended default, to be confirmed when the subphase that needs it starts: D59 (code words the PATTERNS questions, 8.4).
+D59 (code words the PATTERNS questions) was decided on 2027-01-02 by the owner, as written, when 8.4 started: the questions never quote a catalogue work or name its figures, and model wording is a later decision, with its own evaluated prompt.
 
 ## Where it sits in the roadmap
 

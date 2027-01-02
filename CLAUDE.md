@@ -1033,6 +1033,20 @@ src/app/w/[workspaceSlug]/books/[bookId]/patterns/{page,[planId]/page}.tsx → s
 tests/rendered/patterns-plan-page.test.tsx; tests/e2e/patterns.spec.ts (the tab)
 ```
 
+Phase 8.4a (a plan's proposals and their acceptance; D55, D59, D62) added:
+
+```
+prisma/schema/patterns.prisma → PatternProposal (codes and ids only, decided once by trigger); the PATTERN version insert
+                               triggers (PATTERN_STEP_OF_BOOK) in 20270102120000_pattern_proposals
+src/lib/patterns/relations/move-thread.json → the reviewed move → thread kind table (D62, unreviewed until the owner reads it)
+src/lib/patterns/plans/      → bounds (the plan's caps, imports nothing), proposals (THE pure proposer: proposalsFor,
+                               resolvePlanSlot, the fingerprint)
+src/app-layer/{usecases/pattern-proposals,repositories/pattern-proposal.repository,schemas/pattern-proposals}.ts
+src/app/api/w/[workspaceSlug]/books/[bookId]/patterns/plans/[planId]/proposals/** → list, propose, accept, reject
+tests/guards/{pattern-version-single-writer,catalogue-text-off-author-path}.test.ts; tests/integration/{pattern-proposals,
+                               catalogue-text-off-author-path}.test.ts; tests/helpers/pattern-proposals.ts (the marker)
+```
+
 Phase 10.0 (the documents the game and desktop work waits on; D68–D87; no product code) added:
 
 ```
@@ -4997,9 +5011,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `QuestionGenerator.PATTERNS` ship in 8.3 and are written by nothing before 8.4. The history pane, the AI-use record and
   a question card word them; a stored `generatorsOff` naming PATTERNS is read by `isStoredGeneratorList` and reduced to
   `QUESTION_GENERATORS`, which stays the list a session runs and a setting may switch off (a list switching off every
-  one of those reads as not set). `recordVersion` and `recordRelationVersion` refuse PATTERN
-  (`VERSION_SOURCE_PATTERN`), and `tests/guards/pattern-writes-wait-for-8-4.test.ts` holds where either value may be
-  spelt; 8.4 deletes it with the writers. D63 is decided: CHAIN and OVERLAY first.
+  one of those reads as not set). Since 8.4a `recordVersion` and `recordRelationVersion` take PATTERN only WITH its
+  step and pin and refuse either without the other (`VERSION_SOURCE_PATTERN`), and
+  `tests/guards/pattern-version-single-writer.test.ts` holds where either value may be spelt. D63 is decided: CHAIN
+  and OVERLAY first.
 - **Recombination plans (Phase 8.3b; D55, D58, D63, D64).** NOTHING HERE WRITES THE BIBLE OR CALLS A MODEL (proposals
   are 8.4's). A game has none (`requireNovel`: the 404 a missing book gets). A book holds at most `PLANS_PER_BOOK_MAX` (20) plans of at most 6 patterns, 24 roles and 60 steps; reads
   take `bible.view`, changes `patterns.plan` (OWNER, EDITOR, a co-author on its granted books), and every change goes
@@ -5038,6 +5053,36 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   book" on a catalogue pattern (`UseInBook`, `getPlannableBooks`: novels, not the sample, writable, the feature held)
   sends a new book, a plan and its first pattern as three requests, and a step that fails after one succeeded says
   what was made and links to it. The pages are EXEMPT in the help-site test until 8.H and seeded in `.zap/seeds.txt`.
+- **A plan's proposals (Phase 8.4a; D55, D59, D62).** MADE BY CODE, NEVER A MODEL (D59, decided 2027-01-02: code words
+  what 8.4b asks, never quoting a catalogue work or naming its figures). "Propose structure" (`proposeStructure`,
+  `patterns.plan`, the seam, `PATTERN_PLANS`, the plan's lock, a check slot) turns the check's gaps into
+  `PatternProposal` rows (`proposalsFor`, pure): a NEW_BEAT for an unrealized step (its act from the realized step
+  before it, else after; its beat function from `move-beat-function`; its place the realized beats around it by rank,
+  D25), a NEW_THREAD for a step whose move `move-thread` lists, a NEW_ELEMENT of the role's first kind for an unbound
+  role, a NEW_RELATION from `tie-relation-type` for a tie between two bound roles. A ROW IS CODES AND IDS: no label,
+  definition, gloss or name of the pattern is stored, and no prose field is filled; every row names its step and pin. At
+  most `PATTERN_PROPOSALS_PENDING_MAX` (60) pending a plan, one a kind and target (partial unique); proposing again keeps
+  what stands, removes a pending one the plan no longer makes, and never makes again a REJECTED one (or an accepted
+  thread) while its target's fingerprint is the same. D62: production (`deploymentPackRecordMode() === 'model'`) makes
+  nothing from an unreviewed table and says which (`heldBack`); `move-thread` and `move-beat-function` wait for the owner.
+  ACCEPTING is one at a time (`acceptPatternProposal`, `bible.edit`, the seam, the feature), in 8.3's lock order: the
+  plan's lock, the names lock (and a beat's order lock), the elements it names `FOR KEY SHARE`, the proposal's row, then
+  the plan's ROW before the first audit row (a cascade's version bump waits there holding no audit lock); then the
+  target read again (409 STEP_TAKEN, ROLE_BOUND, PROPOSAL_STALE for a re-pin or a moved tie, SLOT_CHANGED with `now`
+  when the beat's place moved, the author then naming `placement`, PROPOSAL_DECIDED). The author TYPES the name or the
+  title; every code-made choice (act, beat function, kind, relation type, thread kind) is theirs to change, and the
+  audit row lists which changed. The bible's own writers do the writing (`createElementInTx`, `reserveOrderPlaceTx`,
+  `createRelationInTx` with no note, `createThreadInTx`), each version of source PATTERN naming `sourcePatternStepId`
+  and `sourcePatternPin` (an insert trigger refuses a step of another book, `PATTERN_STEP_OF_BOOK`); a thread's audit
+  row names both. THE ONLY WRITER OF A PATTERN VERSION is `usecases/pattern-proposals.ts`
+  (`tests/guards/pattern-version-single-writer.test.ts`, which also keeps PATTERNS unwritten until 8.4b). A rejection
+  is `bible.edit` and the seam, no feature. NO CATALOGUE TEXT ON AN AUTHOR PATH: no seam that sends an author's book to
+  a model (interviews, reconcile, research, the draft reading, continuity, the stress test, the gap hunt, materials)
+  reaches the catalogue, the plan usecases or the vocabulary's wording
+  (`tests/guards/catalogue-text-off-author-path.test.ts`; the plan's bounds are `plans/bounds.ts`, which imports
+  nothing, so the research egress index's plan read reaches no wording), and a marker planted in a pattern's wording
+  reaches no bible column, thread, audit row or model request (the integration test of the same name). The proposals are
+  carried with their plans in the full export.
 - **A project is a book or a game (Phase 12.1; D74).** BUILT DARK, and BOOKS DID NOT CHANGE:
   `tests/unit/medium/book-unchanged.test.ts` compares every prompt's hash, a golden bundle's bytes, the bible PDF's text, the relation
   choices and a whole-book session's pins with fixtures recorded BEFORE the change; never re-record them to make it

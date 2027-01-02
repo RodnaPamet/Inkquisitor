@@ -34,10 +34,10 @@ import type { StoredConstraint } from './check';
 import { kindsSlotTakes } from '../slot-kinds';
 import { ROLE_KINDS, isMoveCode, isTieCode, moveByCode, tieByCode, type OrderScale, type RoleKind } from '../vocabulary';
 
-/** Bounds of one plan (8.3): patterns, roles and steps. */
-export const PLAN_PATTERNS_MAX = 6;
-export const PLAN_ROLES_MAX = 24;
-export const PLAN_STEPS_MAX = 60;
+import { PLAN_PATTERNS_MAX, PLAN_ROLES_MAX, PLAN_STEPS_MAX } from './bounds';
+
+/** Bounds of one plan (8.3): patterns, roles and steps (`./bounds.ts`). */
+export { PLAN_PATTERNS_MAX, PLAN_ROLES_MAX, PLAN_STEPS_MAX };
 
 export const PLAN_OPERATORS = ['CHAIN', 'OVERLAY'] as const;
 export type PlanOperator = (typeof PLAN_OPERATORS)[number];

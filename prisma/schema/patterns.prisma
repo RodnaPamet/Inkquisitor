@@ -17,23 +17,23 @@
 /// One verdict on one occurrence of a catalogue reading (8.2). A correction names its code and bindings, and the
 /// owner's rewritten gloss (encrypted, sanitised and judged by the reading's own gloss rules) or none.
 model PatternCatalogueReview {
-  id            String   @id @default(cuid())
-  workspaceId   String
+  id             String   @id @default(cuid())
+  workspaceId    String
   /// `commedia` | `odyssey` (CHECK).
-  work          String
+  work           String
   /// `sha256:<hex>` of the occurrence's content (CHECK).
-  contentHash   String
+  contentHash    String
   /// The occurrence's key in the reading (`<unit>:o<n>`).
-  occurrenceKey String
+  occurrenceKey  String
   /// ACCEPT | CORRECT | REJECT (CHECK).
-  verdict       String
+  verdict        String
   /// CORRECT only (CHECK): the corrected move code and its bindings, slot → entity key.
-  correctedMove String?
-  correctedArgs Json?
+  correctedMove  String?
+  correctedArgs  Json?
   /// CORRECT only (CHECK): the owner's rewritten gloss; null drops it. Encrypted (the manifest).
   correctedGloss String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
@@ -79,6 +79,7 @@ model RecombinationPlan {
   roles       RecombinationRole[]
   steps       RecombinationStep[]
   constraints RecombinationConstraint[]
+  proposals   PatternProposal[]
 
   @@unique([workspaceId, bookId, id])
   /// The book's list, oldest first.
@@ -90,7 +91,7 @@ model RecombinationPlan {
 
 /// A pattern pinned into a plan, at its place (1..6). The pin is written once; a re-pin replaces the row.
 model RecombinationPlanPattern {
-  id          String  @id @default(cuid())
+  id          String   @id @default(cuid())
   workspaceId String
   bookId      String
   planId      String
@@ -125,9 +126,10 @@ model RecombinationRole {
   elementLost Boolean  @default(false)
   createdAt   DateTime @default(now())
 
-  plan    RecombinationPlan         @relation(fields: [workspaceId, bookId, planId], references: [workspaceId, bookId, id], onDelete: Cascade)
-  element BibleElement?             @relation("PlanRoleElement", fields: [bookId, elementId], references: [bookId, id], onDelete: NoAction)
-  sources RecombinationRoleSource[]
+  plan      RecombinationPlan         @relation(fields: [workspaceId, bookId, planId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  element   BibleElement?             @relation("PlanRoleElement", fields: [bookId, elementId], references: [bookId, id], onDelete: NoAction)
+  sources   RecombinationRoleSource[]
+  proposals PatternProposal[]
 
   @@unique([planId, roleKey])
   @@unique([workspaceId, bookId, id])
@@ -172,10 +174,12 @@ model RecombinationStep {
   skipped     Boolean  @default(false)
   createdAt   DateTime @default(now())
 
-  plan RecombinationPlan @relation(fields: [workspaceId, bookId, planId], references: [workspaceId, bookId, id], onDelete: Cascade)
-  beat BibleElement?     @relation("PlanStepBeat", fields: [bookId, beatId], references: [bookId, id], onDelete: NoAction)
+  plan      RecombinationPlan @relation(fields: [workspaceId, bookId, planId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  beat      BibleElement?     @relation("PlanStepBeat", fields: [bookId, beatId], references: [bookId, id], onDelete: NoAction)
+  proposals PatternProposal[]
 
   @@unique([planId, stepKey])
+  @@unique([workspaceId, bookId, id])
   @@index([workspaceId, bookId, planId])
   @@index([bookId, beatId])
 }
@@ -205,4 +209,61 @@ model RecombinationConstraint {
 
   @@unique([planId, constraintKey])
   @@index([workspaceId, bookId, planId])
+}
+
+/// Structure a plan proposes (Phase 8.4; D55, D62): made by CODE from the plan's gaps and thread moves, never by a model,
+/// and holding codes and ids only. The author accepts each one by one (typing its name or title) or rejects it; either
+/// decision is made once (trigger). At most 60 wait on a plan, one per kind and target (a partial unique index); a
+/// rejected one is not made again while its target's `fingerprint` is the same. The element, relation or thread an
+/// acceptance made is named by id with no foreign key: its history outlives the proposal, as the versions' do.
+model PatternProposal {
+  id              String    @id @default(cuid())
+  workspaceId     String
+  bookId          String
+  planId          String
+  /// NEW_BEAT | NEW_ELEMENT | NEW_RELATION | NEW_THREAD (CHECK).
+  kind            String
+  /// The plan key it answers: a step (`p<n>:<step>`) for a beat or a thread, a role for an element, a tie's constraint (`k<n>`) for a relation.
+  targetKey       String
+  /// SHA-256 hex of the target's state when it was made (codes and ids).
+  fingerprint     String
+  /// The step it is for: a beat's or a thread's own step, or for an element or a relation the first step (by rank)
+  /// whose slots name its role; the version it writes names this step. Deleting the step deletes the proposal.
+  stepId          String
+  /// NEW_ELEMENT: the role it fills; deleting the role deletes the proposal.
+  roleId          String?
+  /// The pin of the pattern it comes from (`key@sha256:`), which its version or audit row names.
+  pin             String
+  /// NEW_BEAT: the beat function and act code chose, and the neighbours it is placed between (plain ids, read again at acceptance).
+  beatFunction    String?
+  act             String?
+  slotAfterId     String?
+  slotBeforeId    String?
+  /// NEW_ELEMENT: the kind code chose (one of the role's kinds).
+  elementKind     String?
+  /// NEW_RELATION: the relation type and its two ends (plain ids, read again at acceptance).
+  relationType    String?
+  fromElementId   String?
+  toElementId     String?
+  /// NEW_THREAD: the thread kind code chose.
+  threadKind      String?
+  /// PENDING | ACCEPTED | REJECTED (CHECK); moved once, from PENDING (trigger).
+  status          String    @default("PENDING")
+  decidedById     String?
+  decidedAt       DateTime?
+  /// What an acceptance made: an element, a relation or a thread (plain ids).
+  createdEntityId String?
+  createdAt       DateTime  @default(now())
+
+  plan      RecombinationPlan  @relation(fields: [workspaceId, bookId, planId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  step      RecombinationStep  @relation(fields: [workspaceId, bookId, stepId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  role      RecombinationRole? @relation(fields: [workspaceId, bookId, roleId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  decidedBy User?              @relation("PatternProposalDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  /// A plan's proposals, oldest first (the list, and the re-proposal check by target).
+  @@index([workspaceId, bookId, planId, createdAt])
+  @@index([planId, kind, targetKey])
+  @@index([workspaceId, bookId, stepId])
+  @@index([workspaceId, bookId, roleId])
+  @@index([decidedById])
 }

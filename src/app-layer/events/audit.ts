@@ -167,6 +167,10 @@ export type AuditAction =
     | 'RECOMBINATION_PATTERN_REPINNED'
     | 'RECOMBINATION_ROLE_BOUND'
     | 'RECOMBINATION_STEP_SET'
+    // Phase 8.4 (D55): a plan's proposals made, accepted and rejected.
+    | 'PATTERN_STRUCTURE_PROPOSED'
+    | 'PATTERN_PROPOSAL_ACCEPTED'
+    | 'PATTERN_PROPOSAL_REJECTED'
     // The operator's switch for the nightly injection red-team (2026-12-17): `{ enabled }` only.
     | 'OPERATIONS_INJECTION_REDTEAM_SET'
     // The 5.H-b review (the D37 addendum A): the parts a part-scoped style sheet covers.

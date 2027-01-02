@@ -93,3 +93,5 @@
 /api/w/{slug}/game-studies
 /api/w/{slug}/patterns
 /api/w/{slug}/books/{book}/patterns/plans
+/api/w/{slug}/books/{book}/patterns/plans/{plan}
+/api/w/{slug}/books/{book}/patterns/plans/{plan}/proposals

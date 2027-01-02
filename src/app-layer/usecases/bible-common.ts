@@ -364,6 +364,12 @@ export interface VersionMeta {
      * a draft mismatch): required exactly when `source` is MANUSCRIPT (CHECK `BibleEntryVersion_manuscript_names_scene`).
      */
     sourceSceneId?: string | null;
+    /**
+     * The plan step and pattern pin a PATTERN version came from (Phase 8.4, D55: an accepted structure proposal of a
+     * story plan): required exactly when `source` is PATTERN (CHECK `BibleEntryVersion_pattern_names_step`; a trigger
+     * holds the step to the version's book). Only `pattern-proposals.ts` writes one (its guard).
+     */
+    sourcePattern?: { readonly stepId: string; readonly pin: string } | null;
 }
 
 /**
@@ -397,10 +403,9 @@ export async function recordVersion(db: PrismaTx, ctx: WorkspaceRequestContext, 
     if ((meta.source === 'MANUSCRIPT') !== !!meta.sourceSceneId) {
         throw new ValidationError('A manuscript version names the scene it came from, and only a manuscript version does.', { reason: 'VERSION_SOURCE_SCENE' });
     }
-    // Phase 8.3 (deploy 1 of 2): PATTERN is read from this release on and written by nothing before 8.4, which names
-    // its plan step and pin here (CHECK `BibleEntryVersion_pattern_names_step`); until then no caller may write one.
-    if (meta.source === 'PATTERN') {
-        throw new ValidationError('A story plan version is not written yet.', { reason: 'VERSION_SOURCE_PATTERN' });
+    // Phase 8.4 (D55): a PATTERN version names its plan step and pin, and only it does.
+    if ((meta.source === 'PATTERN') !== !!meta.sourcePattern) {
+        throw new ValidationError('A story plan version names the step and pattern it came from, and only a story plan version does.', { reason: 'VERSION_SOURCE_PATTERN' });
     }
     const versionNumber = (await BibleVersionRepository.latestNumber(db, ctx.workspaceId, elementId)) + 1;
     return BibleVersionRepository.create(db, ctx.workspaceId, {
@@ -417,5 +422,7 @@ export async function recordVersion(db: PrismaTx, ctx: WorkspaceRequestContext, 
         sourceResearchProposalId: meta.sourceResearchProposalId ?? null,
         movedInOrder: meta.movedInOrder ?? false,
         sourceSceneId: meta.sourceSceneId ?? null,
+        sourcePatternStepId: meta.sourcePattern?.stepId ?? null,
+        sourcePatternPin: meta.sourcePattern?.pin ?? null,
     });
 }

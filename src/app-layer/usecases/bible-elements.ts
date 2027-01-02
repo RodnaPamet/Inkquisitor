@@ -343,6 +343,11 @@ export interface ElementCreateData {
     summary: string | null;
     customLabel: string | null;
     fields: readonly { key: string; value: unknown }[];
+    /**
+     * Its place in its kind's story order, when the caller reserved one under the order's lock first
+     * (`reserveOrderPlaceTx`, Phase 8.4: an accepted plan beat is created in place, so its one version holds it).
+     */
+    orderRank?: string | null;
 }
 
 /**
@@ -374,6 +379,7 @@ export async function createElementInTx(db: PrismaTx, ctx: WorkspaceRequestConte
         status: data.status,
         summary: optionalBlock(data.summary, ELEMENT_SUMMARY_MAX, 'Summary') ?? null,
         customLabel: data.customLabel,
+        ...(data.orderRank ? { orderRank: data.orderRank } : {}),
     });
     await BibleElementRepository.lock(db, element.id);
     const changed = await writeFieldValues(db, ctx, element, data.fields);

@@ -108,7 +108,7 @@ export async function createRelationInTx(
     ctx: WorkspaceRequestContext,
     bookId: string,
     input: RelationCreate,
-    meta: { source: BibleVersionSource; sourceAnswerIds?: readonly string[]; changeSummary?: string | null },
+    meta: { source: BibleVersionSource; sourceAnswerIds?: readonly string[]; changeSummary?: string | null; sourcePattern?: { readonly stepId: string; readonly pin: string } | null },
     options: { deferAudit?: boolean } = {},
 ): Promise<{ relation: CreatedRelationView; versionId: string; versionNumber: number; deferredAudit: Parameters<typeof logEvent>[1] | null }> {
     if (input.fromElementId === input.toElementId) {

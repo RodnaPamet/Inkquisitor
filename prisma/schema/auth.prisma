@@ -120,6 +120,7 @@ model User {
   /// Phase 8.3: the recombination plans this person made.
   recombinationPlans      RecombinationPlan[]    @relation("RecombinationPlanCreatedBy")
   recombinationPlanEdits  RecombinationPlan[]    @relation("RecombinationPlanEditedBy")
+  patternProposalDecisions PatternProposal[]    @relation("PatternProposalDecidedBy")
   toolCallsDecided        ToolApproval[]         @relation("ToolApprovalDecidedBy")
   rollbacksAsked ProjectCheckpoint[] @relation("ProjectCheckpointRollbackBy")
   /// Phase 17.1 (D81): the runs of a tool over a studied game that this person asked for; cleared with the account.

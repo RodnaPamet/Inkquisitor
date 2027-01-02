@@ -1,0 +1,19 @@
+{
+    "$comment": "Which moves open a thread (Phase 8.4, D62): a step of a listed move makes a plan propose a PROMISE, CLUE or OPEN_QUESTION thread, the kind pre-filled and editable, its title typed by the author (D55). A move that opens none is not listed. Written by us; reviewed by the owner, who fills in reviewedAt, reviewedBy and reviewedHash (the content hash of exactly what was reviewed, `tableContentHash` in src/lib/patterns/relations.ts); an edit after the review leaves the table unreviewed until the owner reviews it again.",
+    "table": "move-thread",
+    "version": 1,
+    "provenance": "Written for Phase 8.4: each move of src/lib/patterns/vocabulary.ts whose definition leaves the reader waiting for something later in the story, given the thread kind of src/lib/continuity/vocabulary.ts that names what the reader waits for.",
+    "reviewedAt": null,
+    "reviewedBy": null,
+    "reviewedHash": null,
+    "rows": [
+        { "move": "FORETELL", "threadKind": "PROMISE", "reason": "What is foretold is owed: the story keeps it or shows why it broke." },
+        { "move": "WARN", "threadKind": "PROMISE", "reason": "A danger named ahead is owed: the traveller meets it, escapes it or is shown to have." },
+        { "move": "BREAK_A_BAN", "threadKind": "PROMISE", "reason": "A broken ban is owed its consequence." },
+        { "move": "CONCEAL", "threadKind": "CLUE", "reason": "Something hidden is waiting to be found, and the reader may be shown where it lies." },
+        { "move": "DISGUISE", "threadKind": "CLUE", "reason": "A changed look is waiting to be seen through." },
+        { "move": "LIE_ABOUT_ONESELF", "threadKind": "CLUE", "reason": "A false account of oneself is waiting to be found out." },
+        { "move": "ASK_A_NAME", "threadKind": "OPEN_QUESTION", "reason": "Who the stranger is stays open until the story answers it." },
+        { "move": "TEST", "threadKind": "OPEN_QUESTION", "reason": "What the trial shows stays open until its result is known." }
+    ]
+}

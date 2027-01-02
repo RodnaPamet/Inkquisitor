@@ -118,7 +118,7 @@ export const BookExportReaders = {
         db.gameMilestone.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
     /** 8.3: the book's story plans (title and notes decrypted), each with its pinned patterns, steps and constraints. */
     recombinationPlans: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
-        db.recombinationPlan.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take, include: { patterns: true, steps: true, constraints: true } }),
+        db.recombinationPlan.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take, include: { patterns: true, steps: true, constraints: true, proposals: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] } } }),
     /** 8.3: those plans' roles, each with the pattern roles it stands for. */
     recombinationRoles: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.recombinationRole.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take, include: { sources: true } }),
