@@ -11,7 +11,7 @@ it('OWNER holds every key', () => {
 it('EDITOR writes content, the author bio included, and builds exports but manages nothing and reads no audit trail', () => {
     expect(grants('EDITOR').sort()).toEqual([
         'authorBio.edit', 'bible.edit', 'bible.export', 'bible.view', 'books.create', 'books.export', 'comments.resolve', 'comments.view',
-        'comments.write', 'game.run', 'game.study', 'interview.ask', 'members.view', 'patterns.view', 'series.view', 'workspace.shared', 'workspace.view',
+        'comments.write', 'game.run', 'game.study', 'interview.ask', 'members.view', 'patterns.plan', 'patterns.view', 'series.view', 'workspace.shared', 'workspace.view',
     ]);
 });
 
@@ -38,7 +38,7 @@ describe('collaborators (Phase 7.3, D46)', () => {
 
     it('a co-author edits its books, exports them (answers 5 and 11), reads the series (answer 12), comments, resolves and asks, and holds nothing workspace-wide', () => {
         expect(collab('EDITOR', 'CO_AUTHOR')).toEqual([
-            'bible.edit', 'bible.export', 'bible.view', 'books.export', 'comments.resolve', 'comments.view', 'comments.write', 'interview.ask', 'patterns.view', 'series.view', 'workspace.view',
+            'bible.edit', 'bible.export', 'bible.view', 'books.export', 'comments.resolve', 'comments.view', 'comments.write', 'interview.ask', 'patterns.plan', 'patterns.view', 'series.view', 'workspace.view',
         ]);
     });
 

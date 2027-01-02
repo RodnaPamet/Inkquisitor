@@ -197,6 +197,7 @@ const AUTHOR_ACTIVITY_INDEXES: readonly ListQueryIndex[] = [
     { model: 'MapSnapshot', fields: ['workspaceId', 'createdById', 'createdAt'], justification: 'the idle clock' },
     { model: 'MaterialAnswer', fields: ['workspaceId', 'createdById', 'createdAt'], justification: 'the idle clock' },
     { model: 'MaterialVersion', fields: ['workspaceId', 'createdById', 'createdAt'], justification: 'the idle clock' },
+    { model: 'RecombinationPlan', fields: ['workspaceId', 'editedById', 'updatedAt'], justification: 'the idle clock: a story plan edited (8.3)' },
 ];
 
 /** Models read by a list query whose index the model's leading ones already give, → why. */
