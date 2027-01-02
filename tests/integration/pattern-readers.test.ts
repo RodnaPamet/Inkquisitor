@@ -1,7 +1,7 @@
 /**
  * Subphase 8.3, deploy 1 of 2 (D55, D59, 7.H item 10), and 8.4: a PATTERN version names its plan step and pin, and only
  * it does (on an element's version and a relation's), and the step is one of its own book (8.4's trigger); a stored
- * `generatorsOff` may name PATTERNS, which this release reads and drops; and the two version writers write a PATTERN
+ * `generatorsOff` may name PATTERNS, which 8.3's release read and dropped and 8.4b runs; and the two version writers write a PATTERN
  * version only with its step and pin, and no other version with either.
  */
 import { randomUUID } from 'node:crypto';
@@ -83,8 +83,8 @@ describe('a PATTERN version names its plan step and pin, and only it does (8.3, 
     });
 });
 
-describe('a stored generatorsOff may name PATTERNS (8.3, deploy 1)', () => {
-    it('the CHECKs take it, at most five of six, and this release reads the list without it', async () => {
+describe('a stored generatorsOff may name PATTERNS (8.3, deploy 1; run since 8.4b)', () => {
+    it('the CHECKs take it, at most five of six, and the list is read as stored', async () => {
         const f = await fixture();
         const set = (list: unknown) =>
             prisma.$executeRawUnsafe(
@@ -96,9 +96,9 @@ describe('a stored generatorsOff may name PATTERNS (8.3, deploy 1)', () => {
         await expect(set(['FRONTIER', 'LADDER', 'RELATIONS', 'SOURCES', 'CONTINUITY', 'PATTERNS'])).rejects.toThrow(/generators_off_known/);
         await expect(set(['SOMETHING'])).rejects.toThrow(/generators_off_known/);
         await set(['LADDER', 'PATTERNS']);
-        expect((await getWorkspaceInterviewDefaults(f.ctx)).stored.generatorsOff).toEqual(['LADDER']);
-        // Five of six is a setting 8.4 may write; this release runs none of the generators it leaves on, so reads it as unset.
+        expect((await getWorkspaceInterviewDefaults(f.ctx)).stored.generatorsOff).toEqual(['LADDER', 'PATTERNS']);
+        // Five of six leaves the plan's generator on: 8.3's release read this as unset, 8.4b runs it.
         await set(['FRONTIER', 'LADDER', 'RELATIONS', 'SOURCES', 'CONTINUITY']);
-        expect((await getWorkspaceInterviewDefaults(f.ctx)).stored.generatorsOff).toBeNull();
+        expect((await getWorkspaceInterviewDefaults(f.ctx)).stored.generatorsOff).toEqual(['FRONTIER', 'LADDER', 'RELATIONS', 'SOURCES', 'CONTINUITY']);
     });
 });

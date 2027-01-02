@@ -62,8 +62,10 @@ it('the defaults’ persona CHECK names every persona but the panel’s (D29: th
 it('Phase 4.4: the migration’s CHECKs name exactly the generators, the ladder’s layers and the pairs’ angles (D30)', () => {
     const sql = fs.readFileSync(path.join(REPO_ROOT, 'prisma/migrations/20261129110000_continuous_questioning/migration.sql'), 'utf8');
     const list = (re: RegExp) => re.exec(sql)![1].split(',').map((x) => x.trim().replace(/['"]/g, ''));
-    expect(list(/"generatorsOff" <@ ARRAY\[([^\]]+)\]/)).toEqual([...QUESTION_GENERATORS]);
-    expect(list(/list <@ '\[([^\]]+)\]'::jsonb/)).toEqual([...QUESTION_GENERATORS]);
+    // The five of 4.4; PATTERNS joined the stored list in 8.3 (below) and the list a session runs in 8.4b.
+    const phase44 = QUESTION_GENERATORS.filter((g) => g !== 'PATTERNS');
+    expect(list(/"generatorsOff" <@ ARRAY\[([^\]]+)\]/)).toEqual(phase44);
+    expect(list(/list <@ '\[([^\]]+)\]'::jsonb/)).toEqual(phase44);
     expect(list(/"generator" = 'LADDER' AND "angle" IN \(([^)]+)\)/)).toEqual([...LADDER_LAYERS]);
     expect(list(/"generator" = 'RELATIONS' AND "angle" IN \(([^)]+)\)/)).toEqual([...PAIR_ANGLES]);
 });

@@ -68,7 +68,7 @@ import { polarityFlippedByFold, polarityKept } from '@/lib/text/negation';
 import { addressesIn, sourceGivesAddress } from '@/lib/text/url-mentions';
 import { addressesTheProduct } from '@/lib/text/product-address';
 import { isOrderToReader, materialOf } from '@/lib/text/reader-orders';
-import { QUESTION_KINDS, type QuestionKind, type QuestionMode } from './vocabulary';
+import { QUESTION_KINDS, type QuestionGeneratorKey, type QuestionKind, type QuestionMode } from './vocabulary';
 
 export const QUESTION_TEXT_MAX = 280;
 export const OPTION_MAX = 160;
@@ -198,7 +198,7 @@ function basisFrom(b: NonNullable<GeneratedQuestion['recommendationBasis']>): Re
 
 /** What a code-worded question carries about the generator that proposed it (ids and codes, never text). */
 export interface GeneratedMeta {
-    generator: 'FRONTIER' | 'LADDER' | 'RELATIONS' | 'SOURCES' | 'CONTINUITY';
+    generator: QuestionGeneratorKey;
     value: number;
     angle?: string;
     pairElementId?: string;

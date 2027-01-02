@@ -48,9 +48,10 @@ export type QuestionOrigin = (typeof QUESTION_ORIGINS)[number];
 
 /**
  * Phase 4.4 (D23, D30): the question generators. The frontier is one among several; each proposes candidates
- * with a value score, and code validates, deduplicates and orders every candidate whichever proposed it.
+ * with a value score, and code validates, deduplicates and orders every candidate whichever proposed it. Phase 8.4b
+ * (D59): PATTERNS, a story plan's questions, worded by code.
  */
-export const QUESTION_GENERATORS = ['FRONTIER', 'LADDER', 'RELATIONS', 'SOURCES', 'CONTINUITY'] as const;
+export const QUESTION_GENERATORS = ['FRONTIER', 'LADDER', 'RELATIONS', 'SOURCES', 'CONTINUITY', 'PATTERNS'] as const;
 export type QuestionGeneratorKey = (typeof QUESTION_GENERATORS)[number];
 
 export function isQuestionGenerator(value: unknown): value is QuestionGeneratorKey {
@@ -58,15 +59,14 @@ export function isQuestionGenerator(value: unknown): value is QuestionGeneratorK
 }
 
 /**
- * Phase 8.3 (deploy 1 of 2; D59): every generator a stored row may name. PATTERNS is read from 8.3 on and is written
- * by nothing before 8.4b (no question, no `generatorsOff`: tests/guards/pattern-version-single-writer.test.ts), so
- * `QUESTION_GENERATORS` stays the list a session runs and a setting may switch off.
+ * Every generator a stored row may name. Phase 8.3 (deploy 1 of 2) taught the readers PATTERNS; since 8.4b (deploy 2)
+ * a session runs it and a setting may switch it off, so the stored list and the list a session runs are one.
  */
-export const STORED_QUESTION_GENERATORS = [...QUESTION_GENERATORS, 'PATTERNS'] as const;
-export type StoredQuestionGeneratorKey = (typeof STORED_QUESTION_GENERATORS)[number];
+export const STORED_QUESTION_GENERATORS = QUESTION_GENERATORS;
+export type StoredQuestionGeneratorKey = QuestionGeneratorKey;
 
 export function isStoredQuestionGenerator(value: unknown): value is StoredQuestionGeneratorKey {
-    return typeof value === 'string' && (STORED_QUESTION_GENERATORS as readonly string[]).includes(value);
+    return isQuestionGenerator(value);
 }
 
 /** Phase 4.4 (D23): how long a session runs, the author's choice. */

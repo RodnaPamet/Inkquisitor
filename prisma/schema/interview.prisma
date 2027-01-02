@@ -77,6 +77,15 @@ model InterviewSession {
   stressTestId        String?
   /// Phase 5.3 (SCENE): the scene whose card the session asks about ("Grill me on this scene"); NULL otherwise (CHECK).
   sceneId             String?
+  /// Phase 8.4 (D55): a PLAN session (SELECTION over a story plan's bound elements and realized beats) names its plan;
+  /// NULL otherwise (CHECK: SELECTION only), and once the plan goes (`ON DELETE SET NULL ("recombinationPlanId")`).
+  recombinationPlanId String?
+  /// Phase 8.4: a STEP session (BETWEEN over the slot a story plan defines for an unrealized step) names its step; NULL
+  /// otherwise (CHECK: only with `slotFromPlan`), and once the step goes (`ON DELETE SET NULL ("patternStepId")`).
+  patternStepId       String?
+  /// Phase 8.4: the BETWEEN slot is the plan's (`resolvePlanSlot`), not two neighbours the author picked: one of its two
+  /// ends may then be NULL (the start or the end of the order), and how it changed is judged against the plan (D25).
+  slotFromPlan        Boolean              @default(false)
   /// How far down the field dependencies the session goes, 1..5 (CHECK).
   depth               Int
   /// How specific a question is and how long a reply it invites, 1..5 (CHECK).
@@ -128,6 +137,9 @@ model InterviewSession {
   stressTest          StressTest?          @relation(fields: [stressTestId], references: [id], onDelete: SetNull)
   /// Phase 5.3: a scene session goes with its scene.
   scene               ManuscriptScene?     @relation("InterviewSessionScene", fields: [workspaceId, bookId, sceneId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  /// Phase 8.4: `ON DELETE SET NULL` of the id column alone, which Prisma cannot spell, so NoAction here (the migration).
+  recombinationPlan   RecombinationPlan?   @relation("InterviewSessionPlan", fields: [workspaceId, bookId, recombinationPlanId], references: [workspaceId, bookId, id], onDelete: NoAction)
+  patternStep         RecombinationStep?   @relation("InterviewSessionStep", fields: [workspaceId, bookId, patternStepId], references: [workspaceId, bookId, id], onDelete: NoAction)
   createdBy           User?                @relation(fields: [createdById], references: [id], onDelete: SetNull)
   rounds              InterviewRound[]
   questions           Question[]
@@ -147,6 +159,9 @@ model InterviewSession {
   @@index([createdById])
   /// Phase 4.2: a stale flag's grill sessions (the foreign key's SET NULL).
   @@index([staleFlagId])
+  /// Phase 8.4: a plan's and a step's sessions (the foreign keys' SET NULL).
+  @@index([workspaceId, recombinationPlanId])
+  @@index([workspaceId, patternStepId])
   /// Phase 4.3: a stress test's sessions (the foreign key's SET NULL).
   @@index([stressTestId])
   @@index([workspaceId, bookId, sceneId])

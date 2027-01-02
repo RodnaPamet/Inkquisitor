@@ -124,6 +124,8 @@ import { bookHoldsElementName } from './enrichment-names';
 import { slotChangeOf, slotForReview, type SlotChange, type SlotUnavailable } from './story-slot';
 import { assertRelationBaseVersion, normaliseRelationFieldEntries, readRelationFieldValues, recordRelationVersion, relationForSave, requireRelationWithEnds, writeRelationFieldValues } from './relation-common';
 import { assertBookWritable, requireWritableBook, runInWritableBook } from './book-writability';
+import { featureAllowed } from './entitlements';
+import { RecombinationPlanRepository } from '@/app-layer/repositories/recombination-plan.repository';
 import { conditionEntryViews, type ConditionEntryView } from './condition-names';
 
 /** A session's proposals a review reads at most (it reads one more to say it was cut). */
@@ -208,9 +210,10 @@ export interface NewElementProposalView {
  * (decision D25). A neighbour's name is null once it is deleted.
  */
 export interface SlotView {
-    afterElementId: string;
+    /** 8.4b: null on a STEP session's slot at the start of the order (its other end null at the end). */
+    afterElementId: string | null;
     afterName: string | null;
-    beforeElementId: string;
+    beforeElementId: string | null;
     beforeName: string | null;
     act: string | null;
     changed: SlotChange | null;
@@ -344,7 +347,7 @@ function labelledFields(values: ReadonlyMap<string, FieldValue>, defOf: (key: st
         .sort((a, b) => a.field.order - b.field.order);
 }
 
-type SessionSlot = { id: string; slotAfterElementId: string | null; slotBeforeElementId: string | null; slotAct: string | null };
+type SessionSlot = { id: string; slotAfterElementId: string | null; slotBeforeElementId: string | null; slotAct: string | null; slotFromPlan?: boolean; patternStepId?: string | null };
 
 /**
  * Views of stored proposals, every kind (the review page, and Phase 3.3's map
@@ -413,14 +416,15 @@ async function proposalViews(
         if (p.kind === 'NEW_ELEMENT') {
             const session = sessions.get(p.sessionId);
             let slot: SlotView | null = null;
-            if (p.fillsSlot && session?.slotAfterElementId && session.slotBeforeElementId) {
+            // 8.4b: a STEP session's slot may name one neighbour (the start or the end of the order).
+            if (p.fillsSlot && session && (session.slotAfterElementId || session.slotBeforeElementId)) {
                 // Only a beat still to decide is checked against its slot (D25): a decided one was placed, or not, then.
                 const check = p.status === 'PENDING' ? await slotForReview(db, ctx, bookId, session) : { changed: null, choices: [], truncated: false, unavailable: null };
                 slot = {
                     afterElementId: session.slotAfterElementId,
-                    afterName: elements.get(session.slotAfterElementId)?.name ?? null,
+                    afterName: session.slotAfterElementId ? (elements.get(session.slotAfterElementId)?.name ?? null) : null,
                     beforeElementId: session.slotBeforeElementId,
-                    beforeName: elements.get(session.slotBeforeElementId)?.name ?? null,
+                    beforeName: session.slotBeforeElementId ? (elements.get(session.slotBeforeElementId)?.name ?? null) : null,
                     act: session.slotAct,
                     changed: check.changed,
                     choices: check.choices,
@@ -872,6 +876,11 @@ async function acceptNewElement(db: PrismaTx, ctx: WorkspaceRequestContext, book
     // and only then the name check and the create (which take the names lock again, re-entrantly). Taking the order's
     // lock before the names lock deadlocked against a concurrent import.
     const session = peek.fillsSlot ? await InterviewSessionRepository.find(db, ctx.workspaceId, bookId, sessionId) : null;
+    // 8.4b: a STEP session's beat realizes its step, in 8.3's lock order: the plan's lock before the book's names lock.
+    // Only while the plan keeps its PATTERN_PLANS feature: without it the beat is placed and the step left as it was.
+    const step = session?.patternStepId ? await RecombinationPlanRepository.findStep(db, ctx.workspaceId, bookId, session.patternStepId) : null;
+    const realizes = step !== null && (await featureAllowed(db, ctx.workspaceId, 'PATTERN_PLANS'));
+    if (step && realizes) await RecombinationPlanRepository.lock(db, step.planId);
     if (peek.fillsSlot && peek.newKind) {
         await BibleElementRepository.lockNames(db, bookId);
         await BibleElementRepository.lockOrder(db, bookId, peek.newKind);
@@ -886,6 +895,13 @@ async function acceptNewElement(db: PrismaTx, ctx: WorkspaceRequestContext, book
     // Phase 3.H (D25, "refuse and ask"): a beat goes where the author chose. As proposed, only while its slot stands
     // (under the order's lock, so the check and the placement read one order); once the slot changed, the author names
     // the neighbours or accepts it unplaced. Checked before anything is written.
+    // 8.4b: the plan's ROW before the first audit row (8.4a's order), and a step holds one beat, whichever route
+    // proposed it: one a beat realized meanwhile (its own proposal accepted, the author's binding) is 409 STEP_TAKEN.
+    if (step && realizes) {
+        await RecombinationPlanRepository.lockRow(db, ctx.workspaceId, step.planId);
+        const now = await RecombinationPlanRepository.findStep(db, ctx.workspaceId, bookId, step.id);
+        if (now && now.beatId !== null) throw new ConflictError('A beat already realizes this step.', { reason: 'STEP_TAKEN' });
+    }
     if (p.fillsSlot && session && input.placement === undefined) {
         const changed = await slotChangeOf(db, ctx, bookId, session);
         if (changed) throw new ConflictError('The place this beat was proposed for has changed.', { reason: 'SLOT_CHANGED', change: changed });
@@ -918,6 +934,14 @@ async function acceptNewElement(db: PrismaTx, ctx: WorkspaceRequestContext, book
     // Placed where it was reserved, through the order move (one version, marked moved in order).
     const placement = reserved ? await placeNewElementInOrderTx(db, ctx, bookId, element, reserved, { source: 'INTERVIEW', sourceAnswerIds: answerIds }) : null;
     const placed = placement !== null;
+    // 8.4b: the step the session was asked about is realized by its beat (a plan row, written after the bible's and
+    // before the decision and the audit); its version stays the INTERVIEW version naming the answers (rule 1).
+    let stepRealized = false;
+    if (step && realizes && (await RecombinationPlanRepository.findStep(db, ctx.workspaceId, bookId, step.id))) {
+        await RecombinationPlanRepository.setStep(db, ctx.workspaceId, step.planId, step.stepKey, { beatId: element.id, skipped: false });
+        await RecombinationPlanRepository.touch(db, ctx.workspaceId, step.planId, ctx.userId ?? null);
+        stepRealized = true;
+    }
     const edited = name !== p.newName || summary !== p.newSummary;
     const status: ProposalStatus = edited ? 'EDITED_ACCEPTED' : 'ACCEPTED';
     await decideOrConflict(db, ctx, p.id, { status, decidedById: ctx.userId, createdElementId: element.id });
@@ -937,6 +961,7 @@ async function acceptNewElement(db: PrismaTx, ctx: WorkspaceRequestContext, book
                 versionNumber: placement?.versionNumber ?? version.versionNumber,
                 citedAnswerCount: answerIds.length,
                 ...(p.fillsSlot ? { fillsSlot: true, placed, placement: input.placement === undefined ? 'SLOT' : 'unplaced' in input.placement ? 'UNPLACED' : 'CHOSEN' } : {}),
+                ...(step ? { patternStepId: step.id, stepRealized } : {}),
             },
         },
         { db },

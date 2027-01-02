@@ -281,17 +281,19 @@ export type PlanHold =
 
 /**
  * THE PLAN, ASKED AGAIN FOR A NEW ROUND (owner decision 2026-12-05, mid-flight downgrade): the book must still be
- * writable on the plan, a panel session's plan must still include the panel, and a stress test's session (the deep
- * tier's weak points) must still have the deep tier. The month's questions are `PlanQuestions`, asked beside it.
+ * writable on the plan, a panel session's plan must still include the panel, a stress test's session (the deep
+ * tier's weak points) must still have the deep tier, and (8.4b) a story plan's session the story plans feature. The month's questions are `PlanQuestions`, asked beside it.
  * Read in the caller's transaction; a round that is about to be claimed has taken the book lock shared first.
  */
-export async function planHoldFor(db: PrismaTx, ctx: WorkspaceRequestContext, session: Pick<SessionRow, 'bookId' | 'personaKeys' | 'stressTestId'>): Promise<PlanHold | null> {
+export async function planHoldFor(db: PrismaTx, ctx: WorkspaceRequestContext, session: Pick<SessionRow, 'bookId' | 'personaKeys' | 'stressTestId' | 'recombinationPlanId' | 'patternStepId'>): Promise<PlanHold | null> {
     const w = await bookWritability(db, ctx.workspaceId);
     if (!w.withinPlan && !w.writable.has(session.bookId)) {
         return { limit: 'BOOK_READ_ONLY', plan: w.plan, allows: w.allows, current: w.current, unlockedBy: planAllowing('BOOKS', w.current) };
     }
     if (session.personaKeys.some((k) => isPanelPersona(k)) && !planAllows(w.plan, 'PANEL')) return { limit: 'PLAN_PANEL', plan: w.plan, unlockedBy: planUnlocking('PANEL') };
     if (session.stressTestId && !planAllows(w.plan, 'DEEP_TIER')) return { limit: 'PLAN_DEEP_TIER', plan: w.plan, unlockedBy: planUnlocking('DEEP_TIER') };
+    // 8.4b: a story plan's session (its plan, or one of its steps) needs the story plans feature; the plan stays readable.
+    if ((session.recombinationPlanId || session.patternStepId) && !planAllows(w.plan, 'PATTERN_PLANS')) return { limit: 'PLAN_PATTERNS', plan: w.plan, unlockedBy: planUnlocking('PATTERN_PLANS') };
     return null;
 }
 
@@ -904,13 +906,14 @@ export async function generateClaimedRound(
 export function storedSubject(
     subjectId: string,
     state: Pick<InterviewState, 'elements'>,
-    session: Pick<SessionRow, 'slotAfterElementId'>,
+    session: Pick<SessionRow, 'slotAfterElementId' | 'slotBeforeElementId'>,
 ): { elementId: string; relationId: string | null; aboutPending: boolean; pairElementId?: string | null; sceneId?: string | null } {
     const subject = state.elements.find((e) => e.elementId === subjectId);
     // Phase 5.3: a scene's card is filed under its carrier element, naming the scene.
     if (subject?.scene) return { elementId: subject.scene.carrierElementId, relationId: null, aboutPending: false, sceneId: subject.scene.sceneId };
     if (subject?.relation) return { elementId: subject.relation.fromElementId, relationId: subject.relation.relationId, aboutPending: false };
-    if (subject?.pending || subjectId === PENDING_SUBJECT_ID) return { elementId: session.slotAfterElementId!, relationId: null, aboutPending: true };
+    // The slot's earlier neighbour, or (8.4b: a STEP session's slot at the start of the order) its later one.
+    if (subject?.pending || subjectId === PENDING_SUBJECT_ID) return { elementId: (session.slotAfterElementId ?? session.slotBeforeElementId)!, relationId: null, aboutPending: true };
     // Phase 4.4 (D30): a pair is filed under its first element, naming the second.
     const pair = pairOfSubject(subjectId);
     if (pair) return { elementId: pair.firstElementId, relationId: null, aboutPending: false, pairElementId: pair.secondElementId };
@@ -1050,8 +1053,8 @@ async function withoutRepeats(
  * earlier questions about it in the database too (filed under the slot's anchor, `aboutPending`), never the in-memory
  * deduplication alone; every other subject is `repeatProbe`'s.
  */
-export function sessionRepeatProbe(session: Pick<SessionRow, 'id' | 'slotAfterElementId'>, subjectId: string, keys: QuestionProbeKeys, relationIds: ReadonlySet<string>) {
-    return subjectId === PENDING_SUBJECT_ID ? { elementId: session.slotAfterElementId ?? '', ...keys, pendingIn: { sessionId: session.id } } : repeatProbe(subjectId, keys, relationIds);
+export function sessionRepeatProbe(session: Pick<SessionRow, 'id' | 'slotAfterElementId' | 'slotBeforeElementId'>, subjectId: string, keys: QuestionProbeKeys, relationIds: ReadonlySet<string>) {
+    return subjectId === PENDING_SUBJECT_ID ? { elementId: session.slotAfterElementId ?? session.slotBeforeElementId ?? '', ...keys, pendingIn: { sessionId: session.id } } : repeatProbe(subjectId, keys, relationIds);
 }
 
 /** A subject's probe for the book's exact-repeat index: a relation names its relation, a pair its two elements, a scene its scene. */

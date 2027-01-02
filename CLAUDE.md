@@ -1047,6 +1047,19 @@ tests/guards/{pattern-version-single-writer,catalogue-text-off-author-path}.test
                                catalogue-text-off-author-path}.test.ts; tests/helpers/pattern-proposals.ts (the marker)
 ```
 
+Phase 8.4b (the PATTERNS question generator; D55, D59, D62) added:
+
+```
+prisma/migrations/20270102130000_pattern_sessions → InterviewSession.recombinationPlanId, patternStepId, slotFromPlan (the
+                               CHECKs pattern_shape and slot_shape, SET NULL keys to the plan and the step)
+src/lib/patterns/            → wording (planFieldQuestion: the plan's questions, counsel's wording), role-fields (the table
+                               read with codes alone), table-hash (the review hash, imports nothing), plans/slot (resolvePlanSlot)
+src/lib/interview/generators/ → index (patternCandidates), value (PATTERN_VALUE), select (PATTERNS in GENERATOR_PRIORITY)
+src/app-layer/usecases/      → interview-scope (resolvePlanSelection), story-slot (resolveStepSlot, the plan slot's change),
+                               interview-generators (planTargets), interview-rounds (PLAN_PATTERNS hold)
+tests/integration/pattern-sessions.test.ts; tests/unit/patterns/role-fields.test.ts
+```
+
 Phase 10.0 (the documents the game and desktop work waits on; D68–D87; no product code) added:
 
 ```
@@ -5009,9 +5022,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
 - **Recombination plans, deploy 1 of 2 (Phase 8.3a; D55, D59, D63).** READERS BEFORE WRITERS: `BibleVersionSource.PATTERN`
   (with `sourcePatternStepId` and `sourcePatternPin` on both version tables, a CHECK pairing them with PATTERN) and
   `QuestionGenerator.PATTERNS` ship in 8.3 and are written by nothing before 8.4. The history pane, the AI-use record and
-  a question card word them; a stored `generatorsOff` naming PATTERNS is read by `isStoredGeneratorList` and reduced to
-  `QUESTION_GENERATORS`, which stays the list a session runs and a setting may switch off (a list switching off every
-  one of those reads as not set). Since 8.4a `recordVersion` and `recordRelationVersion` take PATTERN only WITH its
+  a question card word them. 8.3's release read a stored `generatorsOff` naming PATTERNS through `isStoredGeneratorList`,
+  reduced to the five it ran; since 8.4b PATTERNS is one of `QUESTION_GENERATORS`, the list a session runs and a
+  setting may switch off, and a list switching off all six is refused (at least one on). Since 8.4a `recordVersion` and `recordRelationVersion` take PATTERN only WITH its
   step and pin and refuse either without the other (`VERSION_SOURCE_PATTERN`), and
   `tests/guards/pattern-version-single-writer.test.ts` holds where either value may be spelt. D63 is decided: CHAIN
   and OVERLAY first.
@@ -5075,7 +5088,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `createRelationInTx` with no note, `createThreadInTx`), each version of source PATTERN naming `sourcePatternStepId`
   and `sourcePatternPin` (an insert trigger refuses a step of another book, `PATTERN_STEP_OF_BOOK`); a thread's audit
   row names both. THE ONLY WRITER OF A PATTERN VERSION is `usecases/pattern-proposals.ts`
-  (`tests/guards/pattern-version-single-writer.test.ts`, which also keeps PATTERNS unwritten until 8.4b). A rejection
+  (`tests/guards/pattern-version-single-writer.test.ts`, which also holds the PATTERNS generator the one writer of
+  `QuestionGenerator.PATTERNS` since 8.4b). A rejection
   is `bible.edit` and the seam, no feature. NO CATALOGUE TEXT ON AN AUTHOR PATH: no seam that sends an author's book to
   a model (interviews, reconcile, research, the draft reading, continuity, the stress test, the gap hunt, materials)
   reaches the catalogue, the plan usecases or the vocabulary's wording
@@ -5083,6 +5097,38 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   nothing, so the research egress index's plan read reaches no wording), and a marker planted in a pattern's wording
   reaches no bible column, thread, audit row or model request (the integration test of the same name). The proposals are
   carried with their plans in the full export.
+- **A plan's questions (Phase 8.4b; D55, D59, D62).** THE PATTERNS GENERATOR (`patternCandidates` in
+  `src/lib/interview/generators/index.ts`, pure, 4.4's machinery) is the one writer of `QuestionGenerator.PATTERNS`
+  (`tests/guards/pattern-version-single-writer.test.ts`). It adds nothing but WORDING AND VALUE to the frontier: for a
+  frontier entry (so rule 5 is already applied) on an element a PLAN session's plan targets, of a PROSE field (text or
+  richtext, never `playerText`), it words the question by code (`planFieldQuestion`, `src/lib/patterns/wording.ts`,
+  counsel's pattern wording: the element's name, the field's label, "story plan", never a work, a figure, a move or a
+  label, D59) and values it the frontier's value plus `PATTERN_VALUE.bonus` (8), so selection keeps the plan's wording
+  for that field. A target is a role's bound element with the fields `role-fields.json` names for its kind
+  (`roleFieldsOf`, `src/lib/patterns/role-fields.ts`, the file read with codes alone, held equal to the loader by
+  `tests/unit/patterns/role-fields.test.ts`), or a realized step's beat with every field; production asks no role
+  field while that table is unreviewed (D62, `deploymentPackRecordMode() === 'model'`), and the generator reads no plan
+  while the PATTERNS switch is off. An unbound role is never asked about (a NEW_ELEMENT proposal fills it). NOTHING OF
+  THE CATALOGUE REACHES THE INTERVIEW: `relations.ts` holds the vocabulary's words, so the interview's path reads the
+  table through `role-fields.ts`, the table hash through `table-hash.ts` and the slot through `plans/slot.ts`, each
+  importing no wording (`tests/guards/catalogue-text-off-author-path.test.ts`). A PLAN SESSION is a SELECTION with
+  `InterviewSession.recombinationPlanId` (CHECK `InterviewSession_pattern_shape`: SELECTION only), its scope the plan's
+  bound elements and realized beats (`resolvePlanSelection`; SCOPE_EMPTY, SCOPE_TOO_LARGE; the request names no
+  elements of its own). A STEP SESSION is a BETWEEN over the plan's slot for one unrealized step
+  (`resolveStepSlot` over `resolvePlanSlot`): between the beats of the nearest realized steps around it, in the step's
+  act, else after the last placed beat of the order, a slot with ONE end, marked `slotFromPlan` (CHECK
+  `InterviewSession_slot_shape`: one NULL end only with it, and `patternStepId` only with it); 409 STEP_TAKEN,
+  STEP_SKIPPED, STEP_SLOT_EMPTY (no placed beat at all), 404 for a step that is not found. Its slot is judged against
+  the plan (`planSlotChangeOf`: SLOT_CHANGED as in D25), its questions about the beat not yet created filed under its
+  one neighbour (`after ?? before`). Accepting reconcile's beat from it realizes the step (`setStep`) in the
+  acceptance's transaction, in 8.3's lock order (the plan's lock before the names lock, the plan's ROW after the
+  proposal's, STEP_TAKEN asked again there, the audit row naming `patternStepId` and `stepRealized`), and only while the
+  workspace's billing plan still has `PATTERN_PLANS` (otherwise the beat is placed and the step left). Both sessions ask
+  the billing plan again before each round (`planHoldFor`): one without `PATTERN_PLANS` pauses them QUESTION_BUDGET with
+  `stopDetail.limit = 'PLAN_PATTERNS'` (in `PLAN_STOP_LIMITS`, worded), resumed by the upgrade. A plan's deletion sets a
+  session's plan and step to NULL (`SET NULL (col)`); the session stays. The setup sheet offers no switch for the
+  plan's generator (`SETUP_SHEET_GENERATORS`, keeping one of the others on), since none of its targets is a plan; the
+  plan page's links that start these sessions, that switch and the ghosts are 8.4c's.
 - **A project is a book or a game (Phase 12.1; D74).** BUILT DARK, and BOOKS DID NOT CHANGE:
   `tests/unit/medium/book-unchanged.test.ts` compares every prompt's hash, a golden bundle's bytes, the bible PDF's text, the relation
   choices and a whole-book session's pins with fixtures recorded BEFORE the change; never re-record them to make it

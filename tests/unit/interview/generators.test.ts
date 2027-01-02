@@ -2,6 +2,7 @@
  * THE QUESTION GENERATORS (Phase 4.4, D23 and D30): the frontier is one
  * generator among several, each candidate carries a code value score, and code
  * validates, deduplicates and orders every candidate, best value first. Pure.
+ * 8.4b adds the story plan generator (the last describe).
  */
 import { getTemplate, relationFieldDefs } from '@/lib/bible/templates';
 import { questionOptionsProblem, questionTextProblem } from '@/lib/interview/candidates';
@@ -11,7 +12,7 @@ import { generateCandidates, ladderDepthFor, ladderKey, type GeneratorInput, typ
 import { compareCandidates, PAIRS_PER_ROUND_MAX, selectCandidates, tieGroups } from '@/lib/interview/generators/select';
 import { MINOR_VALUE_FLOOR, ladderValue } from '@/lib/interview/generators/value';
 import { contradictionQuestion, ladderQuestion, pairQuestion, quoted, SOURCE_NO, SOURCE_YES, sourceQuestion, threadQuestion, timelineGapQuestion } from '@/lib/interview/generators/wording';
-import { pairOfSubject, pairSubjectId } from '@/lib/interview/subjects';
+import { pairOfSubject, pairSubjectId, pendingSubjectName } from '@/lib/interview/subjects';
 import { LADDER_LAYERS, PAIR_ANGLES, QUESTION_GENERATORS, type QuestionGeneratorKey } from '@/lib/interview/vocabulary';
 
 const WREN = 'el-wren';
@@ -367,5 +368,72 @@ describe('tie groups: only near-equal candidates may be reordered by the model (
             [2, 3, 4],
         ]);
         expect(tieGroups([90, 70, 50].map((value) => ({ value })))).toEqual([]);
+    });
+});
+
+describe('the story plan generator (8.4b, D59): code words what a plan needs of its roles and beats', () => {
+    const wren = () => subject(WREN, 'Wren', 'CHARACTER', {});
+    const beat = (stored: Record<string, string> = {}): GeneratorSubject => ({ elementId: 'el-beat', kind: 'PLOT_BEAT', name: 'The flood', fields: getTemplate('PLOT_BEAT').fields, storedText: new Map(Object.entries(stored)) });
+    const role = { elementId: WREN, target: 'ROLE' as const, fieldKeys: new Set(['role', 'want', 'need']) };
+    const onBeat = { elementId: 'el-beat', target: 'BEAT' as const, fieldKeys: null };
+    const plan = (c: TargetCandidate[]) => c.filter((x) => x.generator === 'PATTERNS');
+
+    it('asks a role\'s table fields and a beat\'s prose fields, only where the frontier asks (rule 5)', () => {
+        const c = generateCandidates(input({ subjects: [wren(), beat({ what_happens: '<p>The river rises.</p>' })], patternTargets: [role, onBeat], depth: 5 }));
+        const asked = plan(c).map((x) => `${x.elementId}:${x.fieldKey}`);
+        const frontier = new Set(c.filter((x) => x.generator === 'FRONTIER').map((x) => `${x.elementId}:${x.fieldKey}`));
+        expect(asked.length).toBeGreaterThan(0);
+        expect(asked.filter((k) => !frontier.has(k))).toEqual([]);
+        // Only the role's own fields of the character, never one the table does not name (wound, arc).
+        expect(asked.filter((k) => k.startsWith(`${WREN}:`)).every((k) => ['role', 'want', 'need'].includes(k.slice(WREN.length + 1)))).toBe(true);
+        // A stored field is never asked (the beat's what happens).
+        expect(asked).not.toContain('el-beat:what_happens');
+        expect(asked).toContain(`${WREN}:role`);
+    });
+
+    it('asks prose fields alone: a choice, a scale or a list is the frontier\'s to word', () => {
+        const c = plan(generateCandidates(input({ subjects: [beat({ what_happens: '<p>The river rises.</p>' })], patternTargets: [onBeat], depth: 5 })));
+        const types = new Map(getTemplate('PLOT_BEAT').fields.map((f) => [f.key, f.type]));
+        expect(c.length).toBeGreaterThan(0);
+        expect(c.every((x) => x.fieldKey !== null && ['text', 'richtext'].includes(types.get(x.fieldKey)!))).toBe(true);
+        expect(c.map((x) => x.fieldKey)).not.toContain('act');
+    });
+
+    it('values each question a little above the frontier\'s own, so selection keeps the plan\'s wording', () => {
+        const c = generateCandidates(input({ subjects: [wren()], patternTargets: [role] }));
+        const planRole = plan(c).find((x) => x.fieldKey === 'role')!;
+        const frontierRole = c.find((x) => x.generator === 'FRONTIER' && x.fieldKey === 'role')!;
+        expect(planRole.value).toBe(frontierRole.value + 8);
+        const s = selectCandidates(c, { cap: 20, subjects: subjectsMap([wren()]) });
+        expect(s.chosen.find((x) => x.fieldKey === 'role')!.generator).toBe('PATTERNS');
+    });
+
+    it('words every question as a valid OPEN question that names no work, no figure and no move', () => {
+        const c = plan(generateCandidates(input({ subjects: [wren(), beat()], patternTargets: [role, onBeat], depth: 5 })));
+        for (const x of c) {
+            expect(x.worded!.kind).toBe('OPEN');
+            expect(questionTextProblem(x.worded!.text)).toBeNull();
+            expect(x.worded!.text).toMatch(/story plan/);
+        }
+        expect(c.find((x) => x.elementId === WREN)!.worded!.text).toContain('Wren');
+        expect(c.find((x) => x.elementId === 'el-beat')!.worded!.text).toContain('The flood');
+    });
+
+    it('proposes nothing switched off, with no targets, or for an element no target names', () => {
+        const subjects = [wren(), beat()];
+        expect(plan(generateCandidates(input({ subjects, patternTargets: [role, onBeat], enabled: new Set<QuestionGeneratorKey>(QUESTION_GENERATORS.filter((g) => g !== 'PATTERNS')) })))).toEqual([]);
+        expect(plan(generateCandidates(input({ subjects })))).toEqual([]);
+        expect(plan(generateCandidates(input({ subjects, patternTargets: [] })))).toEqual([]);
+        expect(plan(generateCandidates(input({ subjects, patternTargets: [role] }))).every((x) => x.elementId === WREN)).toBe(true);
+        expect(plan(generateCandidates(input({ subjects, patternTargets: [{ ...role, fieldKeys: new Set<string>() }] })))).toEqual([]);
+    });
+});
+
+describe('a slot with one neighbour (8.4b: a story plan step at the start or the end of the order)', () => {
+    it('names its one neighbour, and a slot of two as before', () => {
+        expect(pendingSubjectName(null, 'The flood', 'The ferry')).toBe('The flood → … → The ferry');
+        expect(pendingSubjectName(null, null, 'The ferry')).toBe('… → The ferry');
+        expect(pendingSubjectName(null, 'The flood', null)).toBe('The flood → …');
+        expect(pendingSubjectName('The drowning', null, 'The ferry')).toBe('The drowning');
     });
 });

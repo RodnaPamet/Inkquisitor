@@ -9,8 +9,9 @@
  *      PATTERN version without its step and pin, or a step and pin on another source, never reaches the CHECK;
  *   3. a `sourcePattern` member is given a value (an object member, a shorthand) only in the proposal usecase;
  *   4. the two columns are named only by the writers, the repository that inserts them and the proposal usecase;
- *   5. `QuestionGenerator.PATTERNS` is still written by nothing until 8.4b: PATTERNS is spelt only in the stored list,
- *      the list a session runs lacks it, and the input schema refuses it.
+ *   5. `QuestionGenerator.PATTERNS` has ONE writer since 8.4b, the plan generator in
+ *      `src/lib/interview/generators/index.ts`: PATTERNS is spelt only in the generator list, the generator, the
+ *      tie order, the usecase that feeds it targets and the setup sheet's list that leaves it out, and `generator: 'PATTERNS'` is given only by the generator.
  *
  * Threat model (owner decision 14, 2026-12-23): an honest second writer, not a deliberate route around the scan.
  */
@@ -30,9 +31,14 @@ const PATTERN_SPELT: Readonly<Record<string, string>> = {
     'src/app-layer/usecases/relation-common.ts': 'recordRelationVersion pairs a PATTERN version with its step and pin',
     [WRITER]: 'the one writer: an accepted proposal of a story plan',
 };
-/** Where `'PATTERNS'` may be spelt until 8.4b writes the generator. */
+const PATTERNS_WRITER = 'src/lib/interview/generators/index.ts';
+/** Where `'PATTERNS'` may be spelt, and why (8.4b). */
 const PATTERNS_SPELT: Readonly<Record<string, string>> = {
-    'src/lib/interview/vocabulary.ts': 'STORED_QUESTION_GENERATORS: what a stored question or setting may name',
+    'src/lib/interview/vocabulary.ts': 'QUESTION_GENERATORS: the generators a session runs and a setting may switch off',
+    [PATTERNS_WRITER]: 'the one writer: the plan generator asks whether it is on and names its candidates',
+    'src/lib/interview/generators/select.ts': 'GENERATOR_PRIORITY: where a plan question stands in a tie',
+    'src/app-layer/usecases/interview-generators.ts': 'reads the plan targets only while the generator is on',
+    'src/lib/interview/setup.ts': 'SETUP_SHEET_GENERATORS: the setup sheet offers no switch for the plan\'s generator outside a plan session',
 };
 const VERSION_WRITERS = ['src/app-layer/usecases/bible-common.ts', 'src/app-layer/usecases/relation-common.ts'];
 const COLUMNS = ['sourcePatternStepId', 'sourcePatternPin'];
@@ -91,11 +97,17 @@ describe('a PATTERN version has one writer (8.4)', () => {
         expect(named).toEqual([...COLUMN_NAMERS].sort());
     });
 
-    it('keeps PATTERNS unwritten until 8.4b', () => {
+    it('writes PATTERNS only from the plan generator (8.4b)', () => {
         expect(patterns.filter((h) => !(h.file in PATTERNS_SPELT)).map((h) => h.file)).toEqual([]);
-        expect(QUESTION_GENERATORS).not.toContain('PATTERNS');
+        expect(Object.keys(PATTERNS_SPELT).filter((f) => !patterns.some((h) => h.file === f))).toEqual([]);
+        const named = patterns.filter((h) => {
+            const p = h.node.parent;
+            return ts.isPropertyAssignment(p) && p.initializer === h.node && p.name.getText() === 'generator';
+        });
+        expect([...new Set(named.map((h) => h.file))]).toEqual([PATTERNS_WRITER]);
+        expect(QUESTION_GENERATORS).toContain('PATTERNS');
         expect(STORED_QUESTION_GENERATORS).toContain('PATTERNS');
-        expect(InterviewDefaultsInput.safeParse({ generatorsOff: ['PATTERNS'] }).success).toBe(false);
+        expect(InterviewDefaultsInput.safeParse({ generatorsOff: ['PATTERNS'] }).success).toBe(true);
         expect(InterviewDefaultsInput.safeParse({ generatorsOff: ['LADDER'] }).success).toBe(true);
     });
 });

@@ -50,6 +50,10 @@ export const SESSION_SELECT = {
     stressTestId: true,
     /** Phase 5.3 (SCENE): the scene whose card the session asks about. */
     sceneId: true,
+    /** Phase 8.4b: a PLAN session's plan; a STEP session's step and its slot, which is the plan's. */
+    recombinationPlanId: true,
+    patternStepId: true,
+    slotFromPlan: true,
     depth: true,
     detail: true,
     personaKeys: true,
@@ -194,6 +198,10 @@ export const InterviewSessionRepository = {
             stressTestId?: string | null;
             /** Phase 5.3 (SCENE): the scene whose card it asks about. */
             sceneId?: string | null;
+            /** Phase 8.4b: a PLAN session's plan, or a STEP session's step (its slot the plan's). */
+            recombinationPlanId?: string | null;
+            patternStepId?: string | null;
+            slotFromPlan?: boolean;
             depth: number;
             detail: number;
             personaKeys: string[];

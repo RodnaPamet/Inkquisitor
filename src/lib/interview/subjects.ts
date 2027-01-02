@@ -47,13 +47,16 @@ export interface RelationSubject {
     toName: string;
 }
 
-/** The BETWEEN session's element not yet created: its kind, the two neighbours it sits between, and its act lane. */
+/**
+ * The BETWEEN session's element not yet created: its kind, the two neighbours it sits between, and its act lane. 8.4b:
+ * a STEP session's slot is the plan's, at the start or the end of the order, so one neighbour may be null (never both).
+ */
 export interface PendingSubject {
     kind: BibleKind;
-    afterElementId: string;
-    beforeElementId: string;
-    afterName: string;
-    beforeName: string;
+    afterElementId: string | null;
+    beforeElementId: string | null;
+    afterName: string | null;
+    beforeName: string | null;
     /** The act lane the two neighbours share (an option value of the kind's `act` field), or null. */
     act: string | null;
     /**
@@ -74,8 +77,12 @@ export function relationSubjectName(r: Pick<RelationSubject, 'fromName' | 'toNam
  * else "A → … → B" over the slot's two neighbours. The words a question's dedupe key drops for it (#43 item 1: the
  * rekey names it the same way).
  */
-export function pendingSubjectName(beatName: string | null | undefined, afterName: string, beforeName: string): string {
-    return beatName && beatName !== '' ? beatName : `${afterName} → … → ${beforeName}`;
+export function pendingSubjectName(beatName: string | null | undefined, afterName: string | null, beforeName: string | null): string {
+    if (beatName && beatName !== '') return beatName;
+    // 8.4b: a slot at the start or the end of the order names its one neighbour.
+    if (afterName === null) return `… → ${beforeName ?? ''}`;
+    if (beforeName === null) return `${afterName} → …`;
+    return `${afterName} → … → ${beforeName}`;
 }
 
 /**

@@ -104,6 +104,14 @@ export const RecombinationPlanRepository = {
         });
     },
 
+    /** One step of a plan of the book, by id (8.4b: a step session names it), with its plan's id; null when none. */
+    findStep(db: PrismaTx, workspaceId: string, bookId: string, stepId: string) {
+        return db.recombinationStep.findFirst({
+            where: { workspaceId, bookId, id: stepId },
+            select: { id: true, planId: true, stepKey: true, rank: true, beatId: true, beatLost: true, skipped: true },
+        });
+    },
+
     constraints(db: PrismaTx, workspaceId: string, planId: string) {
         return db.recombinationConstraint.findMany({
             where: { workspaceId, planId },

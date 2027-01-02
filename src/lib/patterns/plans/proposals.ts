@@ -24,6 +24,7 @@ import type { Gap, PlanCheck } from './check';
 import { beatFunctionOf, canonicalJson, relationForTie, sha256Hex, TABLES, threadKindOf, unreviewedTables, type BuiltTableName, type ReviewedTables } from '../relations';
 import { isMoveCode, isRoleKind, isTieCode, type RoleKind } from '../vocabulary';
 import type { ThreadKind } from '@/lib/continuity/vocabulary';
+import { resolvePlanSlot, type PlacedBeat } from './slot';
 
 export const PATTERN_PROPOSAL_KINDS = ['NEW_BEAT', 'NEW_ELEMENT', 'NEW_RELATION', 'NEW_THREAD'] as const;
 export type PatternProposalKind = (typeof PATTERN_PROPOSAL_KINDS)[number];
@@ -66,44 +67,7 @@ export interface PlanForProposals {
     readonly pins: Readonly<Record<number, string>>;
 }
 
-/** A placed beat the plan's steps name: its D25 rank and its act (a choice value, or none). */
-export interface PlacedBeat {
-    readonly id: string;
-    readonly orderRank: string | null;
-    readonly act: string | null;
-}
-
-export interface PlanSlot {
-    /** The beat a new beat goes after, or null (the start of the order, or no realized step before it). */
-    readonly after: string | null;
-    /** The beat it goes before, or null. */
-    readonly before: string | null;
-    /** The act it starts with: the act of the beat before, else of the beat after; null when neither has one. */
-    readonly act: string | null;
-}
-
-/**
- * Where a beat for `stepKey` goes among the beats realizing the plan's other steps (D25): after the beat of the nearest
- * step before it (by the plan's order, `rank`) that a PLACED beat realizes, before the beat of the nearest after it. A
- * pair that the story order holds the other way round is not a slot: the beat goes after the earlier one only.
- */
-export function resolvePlanSlot(plan: Pick<PlanForProposals, 'steps'>, beats: ReadonlyMap<string, PlacedBeat>, stepKey: string, compare: (a: string, b: string) => number): PlanSlot {
-    const steps = [...plan.steps].sort((a, b) => a.rank - b.rank);
-    const at = steps.findIndex((s) => s.key === stepKey);
-    const placed = (s: PlanStepForProposals) => (s.beatId && !s.skipped ? beats.get(s.beatId) : undefined);
-    let prev: PlacedBeat | undefined;
-    for (let i = at - 1; i >= 0 && !prev; i--) {
-        const b = placed(steps[i]);
-        if (b && b.orderRank !== null) prev = b;
-    }
-    let next: PlacedBeat | undefined;
-    for (let i = at + 1; i < steps.length && !next; i++) {
-        const b = placed(steps[i]);
-        if (b && b.orderRank !== null) next = b;
-    }
-    if (prev && next && compare(prev.orderRank!, next.orderRank!) >= 0) next = undefined;
-    return { after: prev?.id ?? null, before: next?.id ?? null, act: prev?.act ?? next?.act ?? null };
-}
+export { resolvePlanSlot, type PlacedBeat, type PlanSlot } from './slot';
 
 export type ProposalDraft =
     | { readonly kind: 'NEW_BEAT'; readonly targetKey: string; readonly stepId: string; readonly pin: string; readonly beatFunction: string; readonly act: string | null; readonly slotAfterId: string | null; readonly slotBeforeId: string | null }

@@ -47,7 +47,7 @@ import { plainBlock } from '@/lib/bible/text';
 import type { AskedQuestion } from '@/lib/interview/dedupe';
 import { bibleFactsCheck, sourceFactsCheck } from './source-retrieval';
 import { computeFrontier, emptyFrontierReason, refsCheck, type AlreadyAnsweredCheck, type AnswerFact, type BlockedField, type FieldRef, type FrontierResult } from '@/lib/interview/frontier';
-import { slotBeat } from './story-slot';
+import { slotBeat, slotEnds } from './story-slot';
 import { PENDING_SUBJECT_ID, pendingSubjectName, relationSubjectName, sceneSubjectId, subjectIdOf, type RelationSubject } from '@/lib/interview/subjects';
 import type { RoundPlan } from '@/lib/interview/plan';
 import type { PromptAnswer } from '@/lib/interview/prompt';
@@ -352,16 +352,15 @@ async function relationSubjects(db: PrismaTx, ctx: WorkspaceRequestContext, sess
  * rounds ask about the rest (cause, effect, stakes and so on).
  */
 async function pendingSubject(db: PrismaTx, ctx: WorkspaceRequestContext, session: SessionRow) {
-    if (session.scope !== 'BETWEEN' || !session.slotKind || !session.slotAfterElementId || !session.slotBeforeElementId) return null;
-    const ends = await BibleElementRepository.listByIds(db, ctx.workspaceId, session.bookId, [session.slotAfterElementId, session.slotBeforeElementId]);
-    const after = ends.find((e) => e.id === session.slotAfterElementId);
-    const before = ends.find((e) => e.id === session.slotBeforeElementId);
-    if (!after || !before) return null;
+    // 8.4b: a STEP session's slot names one neighbour when it lies at the start or the end of the order.
+    const ends = await slotEnds(db, ctx.workspaceId, session);
+    if (!ends) return null;
+    const present = [ends.after, ends.before].filter((e): e is NonNullable<typeof e> => e !== null);
     const kind = session.slotKind as BibleKind;
     const beat = await slotBeat(db, ctx, session);
-    const stored = await storedTextOf(db, ctx, session.bookId, [after, before]);
+    const stored = await storedTextOf(db, ctx, session.bookId, present.map((e) => ({ id: e.id, kind: e.kind as BibleKind })));
     // The neighbours' context: their summary, or failing that what happens in them.
-    const contextOf = (e: typeof after) => e.summary ?? stored.get(e.id)?.get('what_happens') ?? null;
+    const contextOf = (e: (typeof present)[number]) => e.summary ?? stored.get(e.id)?.get('what_happens') ?? null;
     const beatText = new Map<string, string>();
     const beatNames = await conditionNames(db, ctx, session.bookId, beat?.fields.values() ?? []);
     for (const [key, value] of beat?.fields ?? []) {
@@ -371,14 +370,22 @@ async function pendingSubject(db: PrismaTx, ctx: WorkspaceRequestContext, sessio
     const element: RoundElement = {
         elementId: PENDING_SUBJECT_ID,
         kind,
-        name: pendingSubjectName(beat?.name, after.name, before.name),
+        name: pendingSubjectName(beat?.name, ends.after?.name ?? null, ends.before?.name ?? null),
         customLabel: null,
         fields: getTemplate(kind).fields,
         storedText: beatText,
-        pending: { kind, afterElementId: after.id, beforeElementId: before.id, afterName: after.name, beforeName: before.name, act: session.slotAct, ...(beat ? { proposedName: beat.name } : {}) },
+        pending: {
+            kind,
+            afterElementId: ends.after?.id ?? null,
+            beforeElementId: ends.before?.id ?? null,
+            afterName: ends.after?.name ?? null,
+            beforeName: ends.before?.name ?? null,
+            act: session.slotAct,
+            ...(beat ? { proposedName: beat.name } : {}),
+        },
     };
     const checks: AlreadyAnsweredCheck[] = session.slotAct && getFieldDef(kind, 'act') ? [refsCheck('between-slot', [{ elementId: PENDING_SUBJECT_ID, fieldKey: 'act' }])] : [];
-    const related = [after, before].map((e) => ({ kind: e.kind as BibleKind, name: e.name, summary: contextOf(e) }));
+    const related = present.map((e) => ({ kind: e.kind as BibleKind, name: e.name, summary: contextOf(e) }));
     return { element, checks, related, cleared: beat?.cleared ?? new Map<string, Set<string>>(), beatProposalId: beat?.proposalId ?? null };
 }
 
@@ -810,7 +817,11 @@ export interface SessionSummaryView {
     /** Phase 3.3: a SELECTION's elements and relations, and a BETWEEN session's slot. */
     scopeElementIds: string[];
     scopeRelationIds: string[];
-    slot: { kind: string; afterElementId: string; beforeElementId: string; act: string | null } | null;
+    /** 8.4b: a STEP session's slot names one neighbour at the start or the end of the order (the other null). */
+    slot: { kind: string; afterElementId: string | null; beforeElementId: string | null; act: string | null } | null;
+    /** 8.4b: a PLAN session's plan, a STEP session's step (ids; null otherwise, and once either is gone). */
+    recombinationPlanId: string | null;
+    patternStepId: string | null;
     /** Phase 5.3: a SCENE session's scene ("Grill me on this scene"); null otherwise. */
     sceneId: string | null;
     dials: { depth: number; detail: number };
@@ -849,7 +860,9 @@ export function sessionSummaryView(s: SessionRow, targetElementName: string | nu
         targetKind: s.targetKind,
         scopeElementIds: s.scopeElementIds,
         scopeRelationIds: s.scopeRelationIds,
-        slot: s.slotKind && s.slotAfterElementId && s.slotBeforeElementId ? { kind: s.slotKind, afterElementId: s.slotAfterElementId, beforeElementId: s.slotBeforeElementId, act: s.slotAct } : null,
+        slot: s.slotKind && (s.slotAfterElementId || s.slotBeforeElementId) ? { kind: s.slotKind, afterElementId: s.slotAfterElementId, beforeElementId: s.slotBeforeElementId, act: s.slotAct } : null,
+        recombinationPlanId: s.recombinationPlanId ?? null,
+        patternStepId: s.patternStepId ?? null,
         sceneId: s.sceneId ?? null,
         dials: { depth: s.depth, detail: s.detail },
         personaKeys: s.personaKeys,

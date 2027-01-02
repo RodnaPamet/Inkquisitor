@@ -76,12 +76,23 @@ it('reads the server env keys from src/env.ts and finds them in a chunk', () => 
 it('a name that is also a product value (12.1: a medium) is found in every form of the variable, and never as the value alone', () => {
     const keys = check.serverEnvKeys(fs.readFileSync(path.join(__dirname, '../../src/env.ts'), 'utf8'));
     expect(keys).toContain('GAME');
-    expect(Object.keys(check.CLIENT_VALUES)).toEqual(['GAME']);
+    expect(Object.keys(check.CLIENT_VALUES)).toEqual(['GAME', 'PATTERNS']);
     for (const value of ['return"GAME"!==e?1:2', "'GAME'===t", 'en:["BOOK","GAME"].map(f)', 'u(["GAME"])', 'return["GAME","BOOK"]', '`GAME`===e', 'e?"GAME":"BOOK"']) {
         expect([value, check.findServerEnvNames(value, keys)]).toEqual([value, []]);
     }
     for (const read of ['process.env.GAME', 'e.GAME', 'e?.GAME', 'process.env["GAME"]', "e?.['GAME']", '{GAME:e}=process.env', '{"GAME":t.enum(["on","off"])}', '"GAME=on is refused"', '"GAME"===e&&n.GAME']) {
         expect([read, check.findServerEnvNames(read, keys)]).toEqual([read, ['GAME']]);
+    }
+});
+
+it('the question generator PATTERNS (8.4b) is a value in a chunk, and the PATTERNS switch is still found when read', () => {
+    const keys = check.serverEnvKeys(fs.readFileSync(path.join(__dirname, '../../src/env.ts'), 'utf8'));
+    expect(keys).toContain('PATTERNS');
+    for (const value of ['["FRONTIER","LADDER","PATTERNS"]', 'e==="PATTERNS"', "t.filter(e=>e!=='PATTERNS')"]) {
+        expect([value, check.findServerEnvNames(value, keys)]).toEqual([value, []]);
+    }
+    for (const read of ['process.env.PATTERNS', 'e.PATTERNS', 'process.env["PATTERNS"]', '{PATTERNS:t.enum(["on","off"])}', '"PATTERNS=on"']) {
+        expect([read, check.findServerEnvNames(read, keys)]).toEqual([read, ['PATTERNS']]);
     }
 });
 

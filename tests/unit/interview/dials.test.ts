@@ -166,15 +166,17 @@ describe('what a dial moves: the prompt', () => {
     });
 });
 
-describe('a stored generator list a later release may write (8.3, deploy 1 of 2)', () => {
-    it('reads PATTERNS beside the generators this release runs, and never as "everything off"', () => {
+describe('the generator lists since 8.4b runs PATTERNS', () => {
+    it('reads and writes PATTERNS like any generator, and never "everything off"', () => {
         expect(isStoredGeneratorList(['PATTERNS'])).toBe(true);
         expect(isStoredGeneratorList(['LADDER', 'PATTERNS'])).toBe(true);
-        // Five of six is a setting 8.4 may write; here it would switch off every generator this release runs.
-        expect(isStoredGeneratorList(['FRONTIER', 'LADDER', 'RELATIONS', 'SOURCES', 'CONTINUITY'])).toBe(false);
+        // Five of six leaves PATTERNS on: a setting 8.4b writes, which 8.3's release read as "not set".
+        expect(isStoredGeneratorList(['FRONTIER', 'LADDER', 'RELATIONS', 'SOURCES', 'CONTINUITY'])).toBe(true);
+        expect(isGeneratorList(['FRONTIER', 'LADDER', 'RELATIONS', 'SOURCES', 'CONTINUITY'])).toBe(true);
+        expect(isGeneratorList(['FRONTIER', 'LADDER', 'RELATIONS', 'SOURCES', 'CONTINUITY', 'PATTERNS'])).toBe(false);
+        expect(isStoredGeneratorList(['FRONTIER', 'LADDER', 'RELATIONS', 'SOURCES', 'CONTINUITY', 'PATTERNS'])).toBe(false);
         expect(isStoredGeneratorList(['LADDER', 'LADDER'])).toBe(false);
         expect(isStoredGeneratorList(['SOMETHING'])).toBe(false);
-        // A setting this release writes still refuses it.
-        expect(isGeneratorList(['PATTERNS'])).toBe(false);
+        expect(isGeneratorList(['PATTERNS'])).toBe(true);
     });
 });

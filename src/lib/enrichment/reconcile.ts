@@ -57,7 +57,7 @@ export interface RoundElementInput {
     /** Phase 3.3: a relation subject. */
     relation?: RelationSubject;
     /** Phase 3.3: the BETWEEN slot's element not yet created, between two neighbours. */
-    pending?: { afterName: string; beforeName: string; proposedName?: string };
+    pending?: { afterName: string | null; beforeName: string | null; proposedName?: string };
     /** Phase 5.3: a scene's CARD (its fields are the card's, `SCENE_CARD_FIELDS`; never the scene's prose, D3). */
     scene?: { sceneId: string };
 }
