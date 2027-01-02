@@ -124,6 +124,8 @@ export interface RelationVersionMeta {
     changeSummary?: string | null;
     /** The answers an INTERVIEW version is drawn from: non-empty exactly then (rule 1). */
     sourceAnswerIds?: readonly string[];
+    /** As an element version's (Phase 8.4, D55): the plan step and pin, exactly for a PATTERN version. */
+    sourcePattern?: { readonly stepId: string; readonly pin: string } | null;
 }
 
 /** Append the relation's next version: a snapshot of it as it now stands in this transaction. The caller holds its lock. */
@@ -139,9 +141,9 @@ export async function recordRelationVersion(db: PrismaTx, ctx: WorkspaceRequestC
     if ((meta.source === 'INTERVIEW') !== (sourceAnswerIds.length > 0) || meta.source === 'RESEARCH') {
         throw new ValidationError('An interview version names the answers it is drawn from, and only an interview version does.', { reason: 'VERSION_SOURCE_ANSWERS' });
     }
-    // Phase 8.3 (deploy 1 of 2): as `recordVersion`'s; 8.4 writes a relation's PATTERN version naming its step and pin.
-    if (meta.source === 'PATTERN') {
-        throw new ValidationError('A story plan version is not written yet.', { reason: 'VERSION_SOURCE_PATTERN' });
+    // Phase 8.4 (D55): as `recordVersion`'s.
+    if ((meta.source === 'PATTERN') !== !!meta.sourcePattern) {
+        throw new ValidationError('A story plan version names the step and pattern it came from, and only a story plan version does.', { reason: 'VERSION_SOURCE_PATTERN' });
     }
     const versionNumber = (await BibleRelationVersionRepository.latestNumber(db, ctx.workspaceId, relation.id)) + 1;
     return BibleRelationVersionRepository.create(db, ctx.workspaceId, {
@@ -153,5 +155,7 @@ export async function recordRelationVersion(db: PrismaTx, ctx: WorkspaceRequestC
         source: meta.source,
         authorId: ctx.userId,
         sourceAnswerIds,
+        sourcePatternStepId: meta.sourcePattern?.stepId ?? null,
+        sourcePatternPin: meta.sourcePattern?.pin ?? null,
     });
 }

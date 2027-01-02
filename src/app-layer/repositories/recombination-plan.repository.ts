@@ -10,7 +10,7 @@
  */
 import type { Prisma } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
-import { PLAN_PATTERNS_MAX, PLAN_ROLES_MAX, PLAN_STEPS_MAX } from '@/lib/patterns/plans/compose';
+import { PLAN_PATTERNS_MAX, PLAN_ROLES_MAX, PLAN_STEPS_MAX } from '@/lib/patterns/plans/bounds';
 
 /** A book holds at most this many plans (8.3). */
 export const PLANS_PER_BOOK_MAX = 20;
@@ -42,6 +42,15 @@ export const RecombinationPlanRepository = {
     /** The plan's advisory lock (`recombination-plan:<planId>`), taken after the book's locks and before any element's. */
     async lock(db: PrismaTx, planId: string): Promise<void> {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`recombination-plan:${planId}`}))`;
+    },
+
+    /**
+     * The plan's ROW, FOR UPDATE (8.4): taken by an acceptance before its first audit row. A step's or a role's row write
+     * bumps the plan's version (trigger), and so does an element deletion's cascade; holding the row first makes that
+     * cascade wait here, holding no audit lock, rather than hold the plan row while it waits for ours (40P01).
+     */
+    async lockRow(db: PrismaTx, workspaceId: string, planId: string): Promise<void> {
+        await db.$queryRaw`SELECT "id" FROM "RecombinationPlan" WHERE "workspaceId" = ${workspaceId} AND "id" = ${planId} FOR UPDATE`;
     },
 
     /** The book's lock for making a plan, so two creations do not both pass the per-book bound. */

@@ -19,9 +19,11 @@ import { builtinModules } from 'node:module';
 import * as path from 'node:path';
 import { getFieldDef, getTemplate, relationAllowed } from '@/lib/bible/templates';
 import { BUILT_IN_RELATION_KEY } from '@/lib/bible/template-schema';
+import { THREAD_KINDS } from '@/lib/continuity/vocabulary';
 import { LAUNCH_RECORD_OWNER } from '@/lib/launch/owner';
 import {
     beatFunctionOf,
+    threadKindOf,
     BUILT_TABLE_FILES,
     canonicalJson,
     BUILT_TABLE_NAMES,
@@ -93,7 +95,7 @@ describe('the population of reviewed tables (D62)', () => {
             ['move-thread', '8.4'],
             ['substitutions', '8.6'],
         ]);
-        expect([...BUILT_TABLE_NAMES]).toEqual(['role-kinds', 'move-beat-function', 'tie-relation-type', 'role-fields', 'aliases', 'figures']);
+        expect([...BUILT_TABLE_NAMES]).toEqual(['role-kinds', 'move-beat-function', 'tie-relation-type', 'role-fields', 'aliases', 'figures', 'move-thread']);
         for (const t of REVIEWED_TABLES) expect(t.file).toBe(`${t.name}.json`);
     });
 
@@ -107,7 +109,7 @@ describe('the population of reviewed tables (D62)', () => {
     it('refuses a table outside the population, a later table not marked built, a subdirectory, and a built table missing', () => {
         const built = [...BUILT_TABLE_FILES];
         expect(directoryProblems([...built, 'stray.json'])).toEqual(['stray.json: not a reviewed table of the population']);
-        expect(directoryProblems([...built, 'move-thread.json'])).toEqual(['move-thread.json: move-thread is not built yet (8.4); mark it built and load it']);
+        expect(directoryProblems([...built, 'substitutions.json'])).toEqual(['substitutions.json: substitutions is not built yet (8.6); mark it built and load it']);
         expect(directoryProblems([...built, 'old/role-kinds.json'])).toEqual(['old/role-kinds.json: a subdirectory of the reviewed tables']);
         expect(directoryProblems(built.slice(1))).toEqual([`${built[0]}: a built table with no file`]);
     });
@@ -183,6 +185,24 @@ describe('every name a table uses is the vocabulary’s or the bible templates�
             expect(declared || r.relationType === BUILT_IN_RELATION_KEY).toBe(true);
             expect(relationAllowed(start, r.relationType, other)).toBe(true);
         }
+    });
+
+    it('move-thread: a listed move once, each a thread kind of the continuity registry (8.4)', () => {
+        const rows = TABLES['move-thread'].rows;
+        expect(rows.length).toBeGreaterThan(0);
+        expect(new Set(rows.map((r) => r.move)).size).toBe(rows.length);
+        for (const r of rows) {
+            expect(MOVE_CODES).toContain(r.move);
+            expect(THREAD_KINDS).toContain(r.threadKind);
+        }
+        const doubled = structuredClone(RAW_REVIEWED_TABLES) as Record<string, { rows: unknown[] }>;
+        doubled['move-thread'].rows.push(doubled['move-thread'].rows[0]);
+        const parsed = parseReviewedTables(doubled as never);
+        expect(parsed.tables && reviewedTableProblems(parsed.tables)).toEqual(['move-thread: FORETELL has 2 rows, not one']);
+        expect(threadKindOf('FORETELL')).toBe('PROMISE');
+        expect(threadKindOf('CONCEAL')).toBe('CLUE');
+        expect(threadKindOf('ASK_A_NAME')).toBe('OPEN_QUESTION');
+        expect(threadKindOf('DEPART')).toBeUndefined();
     });
 
     it('role-fields: every role kind once, every field one its template declares', () => {
@@ -325,7 +345,7 @@ describe('each table says whether the owner has reviewed it', () => {
         return parsed(raw);
     };
 
-    it('the committed tables: the owner reviewed the alias and figure tables (D111, 2026-12-31), the 8.0 tables wait', () => {
+    it('the committed tables: the owner reviewed the alias and figure tables (D111, 2026-12-31), the 8.0 tables and 8.4’s move-thread wait', () => {
         const reviewedByOwner: readonly BuiltTableName[] = ['aliases', 'figures'];
         for (const name of BUILT_TABLE_NAMES) {
             const review = tableReview(name);
@@ -347,7 +367,7 @@ describe('each table says whether the owner has reviewed it', () => {
         const tables = reviewedCopy('move-beat-function', '2026-12-28', LAUNCH_RECORD_OWNER);
         expect(reviewedTableProblems(tables)).toEqual([]);
         expect(tableReview('move-beat-function', tables)).toMatchObject({ reviewed: true, stale: false });
-        expect(unreviewedTables(tables)).toEqual(['role-kinds', 'tie-relation-type', 'role-fields']);
+        expect(unreviewedTables(tables)).toEqual(['role-kinds', 'tie-relation-type', 'role-fields', 'move-thread']);
         expect(staleReviews(tables)).toEqual([]);
     });
 

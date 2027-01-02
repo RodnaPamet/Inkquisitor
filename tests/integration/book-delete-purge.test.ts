@@ -264,6 +264,8 @@ describe('a deleted book', () => {
                 'POST patterns/plans/[planId]/repin/route.ts': { expectedVersion: 1, position: 1 },
                 'PUT patterns/plans/[planId]/roles/route.ts': { expectedVersion: 1, roleKey: 'p1:guide', elementId: null },
                 'PUT patterns/plans/[planId]/steps/route.ts': { expectedVersion: 1, stepKey: 'p1:offer', beatId: null },
+                // Phase 8.4: a plan's proposals.
+                'POST patterns/plans/[planId]/proposals/[proposalId]/accept/route.ts': { name: 'After deletion' },
                 'PUT engine/projects/[projectLinkId]/folder/route.ts': { filesAllowed: true, bibleAllowed: true },
                 'PUT engine/projects/[projectLinkId]/checkpoints/route.ts': { folder: null },
                 'POST engine/runs/[runId]/rollback/route.ts': { do: 'LOOK' },

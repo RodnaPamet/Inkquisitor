@@ -268,7 +268,7 @@ describe('.zap/seeds.txt', () => {
         expect(seeds.length).toBeGreaterThan(30);
         for (const s of seeds) {
             expect(s).toMatch(/^\/[a-z0-9\-/{}]*$/);
-            for (const m of s.match(/\{[^}]*\}/g) ?? []) expect(['{slug}', '{book}', '{element}', '{chapter}', '{scene}', '{game}', '{level}', '{milestone}']).toContain(m);
+            for (const m of s.match(/\{[^}]*\}/g) ?? []) expect(['{slug}', '{book}', '{element}', '{chapter}', '{scene}', '{plan}', '{game}', '{level}', '{milestone}']).toContain(m);
         }
     });
 

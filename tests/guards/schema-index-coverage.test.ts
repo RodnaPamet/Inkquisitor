@@ -162,6 +162,7 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
     { model: 'RecombinationRole', fields: ['planId', 'roleKey'], justification: 'a plan’s roles, at most 24 (8.3): the unique key, led by the plan; the order is sorted in memory' },
     { model: 'RecombinationStep', fields: ['planId', 'stepKey'], justification: 'a plan’s steps, at most 60 (8.3): the unique key, led by the plan; the order is sorted in memory' },
     { model: 'RecombinationConstraint', fields: ['planId', 'constraintKey'], justification: 'a plan’s constraints in key order (8.3): the unique key, led by the plan' },
+    { model: 'PatternProposal', fields: ['workspaceId', 'bookId', 'planId', 'createdAt'], justification: 'a plan’s proposals, pending oldest first and decided newest first, at most 60 pending and 100 decided shown (8.4)' },
     { model: 'GameAsset', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a game’s assets, oldest first (Phase 14.1)' },
     { model: 'GameAssetVersion', fields: ['assetId', 'number'], justification: 'an asset’s versions, newest first (its unique key, Phase 14.1)' },
     { model: 'AiCallLog', fields: ['workspaceId', 'bookId'], justification: 'a book’s calls grouped by feature, tier and outcome: the AI-use record (Phase 7.4)' },

@@ -633,21 +633,45 @@ function storableThread(input: Parameters<typeof sanitiseThreadForStorage>[0]): 
     }
 }
 
+/**
+ * THE THREAD CREATE, in the caller's transaction, after its writability seam: a thread's text sanitised, its state
+ * checked, the book's thread lock, its subject and the book's bound. Its audit row is returned, not written, when the
+ * caller still has rows to write ("AUDIT LAST"): a plan's accepted NEW_THREAD proposal (8.4) writes its decision first
+ * and names the plan step and pin in that row, since a thread has no version table (D55).
+ */
+export async function createThreadInTx(
+    db: PrismaTx,
+    ctx: WorkspaceRequestContext,
+    bookId: string,
+    input: unknown,
+    options: { origin?: 'AUTHOR' | 'STORY_PLAN'; deferAudit?: boolean; auditDetails?: Record<string, string | number | boolean | null> } = {},
+): Promise<{ row: Awaited<ReturnType<typeof StoryThreadRepository.create>>; deferredAudit: Parameters<typeof logEvent>[1] | null }> {
+    const parsed = ContinuityThreadInput.parse(input);
+    const state = parsed.state ?? 'OPEN';
+    if (!threadStateAllowed(parsed.kind, state)) throw new ValidationError('That state does not fit this kind of thread.', { reason: 'STATE_NOT_ALLOWED' });
+    const clean = storableThread({ title: parsed.title, note: parsed.note ?? null, dropReason: parsed.dropReason ?? null });
+    const dropReason = dropReasonFor(state, { previousState: null, previousReason: null, given: parsed.dropReason, sanitised: clean.dropReason });
+    await lockThreads(db, bookId);
+    const subject = await requireSubject(db, ctx, bookId, parsed.subjectElementId);
+    if ((await StoryThreadRepository.count(db, ctx.workspaceId, bookId)) >= THREADS_PER_BOOK_MAX) throw new ConflictError('This book holds as many threads as it can.', { reason: 'THREADS_FULL', max: THREADS_PER_BOOK_MAX });
+    const row = await StoryThreadRepository.create(db, ctx.workspaceId, { bookId, kind: parsed.kind, title: clean.title, note: clean.note, state, dropReason, subjectElementId: subject, createdById: ctx.userId });
+    const audit: Parameters<typeof logEvent>[1] = {
+        action: 'STORY_THREAD_CREATED',
+        entityType: 'StoryThread',
+        entityId: row.id,
+        details: { bookId, kind: parsed.kind, state, origin: options.origin ?? 'AUTHOR', droppedOnPurpose: dropReason !== null, ...(options.auditDetails ?? {}) },
+    };
+    if (options.deferAudit) return { row, deferredAudit: audit };
+    await logEvent(ctx, audit, { db });
+    return { row, deferredAudit: null };
+}
+
 /** A thread added by hand (the header). */
 export async function createThread(ctx: WorkspaceRequestContext, bookId: string, input: unknown): Promise<ThreadView> {
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
         await requireWritableBook(db, ctx, bookId);
-        const parsed = ContinuityThreadInput.parse(input);
-        const state = parsed.state ?? 'OPEN';
-        if (!threadStateAllowed(parsed.kind, state)) throw new ValidationError('That state does not fit this kind of thread.', { reason: 'STATE_NOT_ALLOWED' });
-        const clean = storableThread({ title: parsed.title, note: parsed.note ?? null, dropReason: parsed.dropReason ?? null });
-        const dropReason = dropReasonFor(state, { previousState: null, previousReason: null, given: parsed.dropReason, sanitised: clean.dropReason });
-        await lockThreads(db, bookId);
-        const subject = await requireSubject(db, ctx, bookId, parsed.subjectElementId);
-        if ((await StoryThreadRepository.count(db, ctx.workspaceId, bookId)) >= THREADS_PER_BOOK_MAX) throw new ConflictError('This book holds as many threads as it can.', { reason: 'THREADS_FULL', max: THREADS_PER_BOOK_MAX });
-        const row = await StoryThreadRepository.create(db, ctx.workspaceId, { bookId, kind: parsed.kind, title: clean.title, note: clean.note, state, dropReason, subjectElementId: subject, createdById: ctx.userId });
-        await logEvent(ctx, { action: 'STORY_THREAD_CREATED', entityType: 'StoryThread', entityId: row.id, details: { bookId, kind: parsed.kind, state, origin: 'AUTHOR', droppedOnPurpose: dropReason !== null } }, { db });
+        const { row } = await createThreadInTx(db, ctx, bookId, input);
         return threadView(row, new Map());
     });
 }

@@ -8,7 +8,7 @@
  * never a rule hidden in code.
  *
  * THE POPULATION is closed, and is exactly `REVIEWED_TABLES`: the four of 8.0 (built now), aliases and figures (8.2),
- * move to thread (8.4) and substitutions (8.6). A later subphase marks its own table built in its own pull request,
+ * move to thread (8.4, built now) and substitutions (8.6). A later subphase marks its own table built in its own pull request,
  * with its schema and its checks here. A file in `./relations/` outside the built population is refused by a test.
  *
  * LOADED AT MODULE LOAD, like the bible's templates: every built table is parsed with its strict schema and held to
@@ -35,10 +35,12 @@
 import { z } from 'zod';
 import { IDENTIFIER_MAX, IDENTIFIER_PATTERN } from '@/lib/bible/kinds';
 import { getFieldDef, getRelationType, relationAllowed } from '@/lib/bible/templates';
+import { THREAD_KINDS, type ThreadKind } from '@/lib/continuity/vocabulary';
 import { LAUNCH_RECORD_OWNER } from '@/lib/launch/owner';
 import aliasesRaw from './relations/aliases.json';
 import figuresRaw from './relations/figures.json';
 import moveBeatFunctionRaw from './relations/move-beat-function.json';
+import moveThreadRaw from './relations/move-thread.json';
 import roleFieldsRaw from './relations/role-fields.json';
 import roleKindsRaw from './relations/role-kinds.json';
 import tieRelationTypeRaw from './relations/tie-relation-type.json';
@@ -83,7 +85,7 @@ export const REVIEWED_TABLES = [
     { name: 'role-fields', file: 'role-fields.json', subphase: '8.0', built: true, purpose: 'The template fields a role needs of a bound element.' },
     { name: 'aliases', file: 'aliases.json', subphase: '8.2', built: true, purpose: "The catalogue works' reviewed aliases of a name." },
     { name: 'figures', file: 'figures.json', subphase: '8.2', built: true, purpose: 'Which entities of the two works are one figure.' },
-    { name: 'move-thread', file: 'move-thread.json', subphase: '8.4', built: false, purpose: "Each move's thread kind." },
+    { name: 'move-thread', file: 'move-thread.json', subphase: '8.4', built: true, purpose: "Each move's thread kind." },
     { name: 'substitutions', file: 'substitutions.json', subphase: '8.6', built: false, purpose: 'Graded substitution rows between moves.' },
 ] as const satisfies readonly ReviewedTableEntry[];
 
@@ -154,6 +156,8 @@ export const tieRelationTypeTableSchema = tableFile(
     z.object({ tie: tieCode, endA: roleKind, endB: roleKind, relationType: identifier, from: z.enum(['A', 'B']), reason }).strict(),
 );
 
+export const moveThreadTableSchema = tableFile('move-thread', z.object({ move: moveCode, threadKind: z.enum(THREAD_KINDS), reason }).strict());
+
 export const roleFieldsTableSchema = tableFile('role-fields', z.object({ kind: roleKind, fields: z.array(identifier).min(1).max(8), reason }).strict());
 
 /** A name as a translation writes it: one line, no control character. */
@@ -181,6 +185,7 @@ export const figuresTableSchema = tableFile(
 
 export type RoleKindsTable = z.infer<typeof roleKindsTableSchema>;
 export type MoveBeatFunctionTable = z.infer<typeof moveBeatFunctionTableSchema>;
+export type MoveThreadTable = z.infer<typeof moveThreadTableSchema>;
 export type TieRelationTypeTable = z.infer<typeof tieRelationTypeTableSchema>;
 export type RoleFieldsTable = z.infer<typeof roleFieldsTableSchema>;
 export type AliasesTable = z.infer<typeof aliasesTableSchema>;
@@ -193,6 +198,7 @@ export interface ReviewedTables {
     readonly 'role-fields': RoleFieldsTable;
     readonly aliases: AliasesTable;
     readonly figures: FiguresTable;
+    readonly 'move-thread': MoveThreadTable;
 }
 
 /** The raw files, by table (exported for the tests, which plant broken copies). */
@@ -203,6 +209,7 @@ export const RAW_REVIEWED_TABLES: Readonly<Record<BuiltTableName, unknown>> = Ob
     'role-fields': roleFieldsRaw,
     aliases: aliasesRaw,
     figures: figuresRaw,
+    'move-thread': moveThreadRaw,
 });
 
 /** Parse every built table with its schema; a table that does not parse is refused by name. */
@@ -220,9 +227,10 @@ export function parseReviewedTables(raw: Readonly<Record<BuiltTableName, unknown
     const roleFields = parse('role-fields', roleFieldsTableSchema);
     const aliases = parse('aliases', aliasesTableSchema);
     const figures = parse('figures', figuresTableSchema);
-    if (roleKinds === null || moveBeatFunction === null || tieRelationType === null || roleFields === null || aliases === null || figures === null) return { tables: null, problems };
+    const moveThread = parse('move-thread', moveThreadTableSchema);
+    if (roleKinds === null || moveBeatFunction === null || tieRelationType === null || roleFields === null || aliases === null || figures === null || moveThread === null) return { tables: null, problems };
     return {
-        tables: { 'role-kinds': roleKinds, 'move-beat-function': moveBeatFunction, 'tie-relation-type': tieRelationType, 'role-fields': roleFields, aliases, figures },
+        tables: { 'role-kinds': roleKinds, 'move-beat-function': moveBeatFunction, 'tie-relation-type': tieRelationType, 'role-fields': roleFields, aliases, figures, 'move-thread': moveThread },
         problems,
     };
 }
@@ -296,6 +304,7 @@ function reviewProblems(name: string, table: ReviewFields, owner: string | null)
  *     `tableNameKey` folds them (case, accents and spacing), and a name or alias of a work in no other row of that work
  *     (a row of BOTH counts for each); its reason cites at least one passage, every citation written as
  *     `passageLocator` writes one, at a real place (`citedPassageProblems`), in its row's work;
+ *   - move-thread (8.4): a move at most once (a move that opens no thread is not listed), each a thread kind;
  *   - figures (8.2): a figure once; at least two members, each name once in the table for its work and every member
  *     not the same name of the same work as another; its reason cites, as aliases' do, at least one passage of every
  *     work its members name and none of a work they do not.
@@ -370,6 +379,10 @@ export function reviewedTableProblems(tables: ReviewedTables, owner: string | nu
         const n = byKind.get(kind) ?? 0;
         if (n !== 1) out.push(`role-fields: ${kind} has ${n} rows, not one`);
     }
+
+    const threadMoves = new Map<string, number>();
+    for (const r of tables['move-thread'].rows) threadMoves.set(r.move, (threadMoves.get(r.move) ?? 0) + 1);
+    for (const [move, n] of threadMoves) if (n !== 1) out.push(`move-thread: ${move} has ${n} rows, not one`);
 
     out.push(...catalogueTableProblems(tables));
     return out;
@@ -775,6 +788,11 @@ export function beatFunctionOf(move: MoveCode, tables: ReviewedTables = TABLES):
     const row = tables['move-beat-function'].rows.find((r) => r.move === move);
     if (row === undefined) throw new Error(`no beat function for ${move}`);
     return row.beatFunction;
+}
+
+/** The thread a step of `move` proposes (8.4, D55; the author may change its kind), or undefined for a move that opens none. */
+export function threadKindOf(move: MoveCode, tables: ReviewedTables = TABLES): ThreadKind | undefined {
+    return tables['move-thread'].rows.find((r) => r.move === move)?.threadKind;
 }
 
 export interface TieRelation {

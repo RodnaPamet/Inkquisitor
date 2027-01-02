@@ -1,8 +1,8 @@
 /**
- * Subphase 8.3, deploy 1 of 2 (D55, D59, 7.H item 10): the database already holds what 8.4 will write, and this release
- * reads it. A PATTERN version names its plan step and pin, and only it does (on an element's version and a relation's);
- * a stored `generatorsOff` may name PATTERNS, which this release reads and drops; and the two version writers refuse a
- * PATTERN version until 8.4 gives them the columns.
+ * Subphase 8.3, deploy 1 of 2 (D55, D59, 7.H item 10), and 8.4: a PATTERN version names its plan step and pin, and only
+ * it does (on an element's version and a relation's), and the step is one of its own book (8.4's trigger); a stored
+ * `generatorsOff` may name PATTERNS, which this release reads and drops; and the two version writers write a PATTERN
+ * version only with its step and pin, and no other version with either.
  */
 import { randomUUID } from 'node:crypto';
 import { prisma } from '@/lib/db';
@@ -14,6 +14,7 @@ import { createElement } from '@/app-layer/usecases/bible-elements';
 import { addRelation } from '@/app-layer/usecases/bible-relations';
 import { getWorkspaceInterviewDefaults } from '@/app-layer/usecases/interview-defaults';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
+import { seedPlan } from '../helpers/recombination-plans';
 
 
 afterAll(async () => {
@@ -26,7 +27,13 @@ async function fixture() {
     const a = await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Ilse' });
     const b = await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Oren' });
     const relation = await addRelation(ctx, bookId, { fromElementId: a.id, toElementId: b.id, type: 'related_to' });
-    return { ctx, bookId, elementId: a.id, relationId: relation.id };
+    const { planId } = await seedPlan(ctx, bookId, 'readers');
+    const step = await prisma.recombinationStep.findFirstOrThrow({ where: { planId }, select: { id: true } });
+    // A step of another book of the same workspace: a PATTERN version may not name it.
+    const otherBook = (await createBook(ctx, { title: 'Another' })).id;
+    const other = await seedPlan(ctx, otherBook, 'readers-other');
+    const otherStep = await prisma.recombinationStep.findFirstOrThrow({ where: { planId: other.planId }, select: { id: true } });
+    return { ctx, bookId, elementId: a.id, relationId: relation.id, stepId: step.id, otherStepId: otherStep.id };
 }
 
 /** A copy of the newest version of the row `where` names, as the owning role, with `source` and the two columns set. */
@@ -51,22 +58,28 @@ describe('a PATTERN version names its plan step and pin, and only it does (8.3, 
         const f = await fixture();
         const id = owner === 'elementId' ? f.elementId : f.relationId;
         await expect(copyVersion(table, owner, id, 'PATTERN', null, null)).rejects.toThrow(/pattern_names_step/);
-        await expect(copyVersion(table, owner, id, 'PATTERN', 'step-1', null)).rejects.toThrow(/pattern_names_step/);
-        await expect(copyVersion(table, owner, id, 'MANUAL', 'step-1', 'journey@sha256:abc')).rejects.toThrow(/pattern_names_step/);
-        expect(await copyVersion(table, owner, id, 'PATTERN', 'step-1', 'journey@sha256:abc')).toBe(1);
+        await expect(copyVersion(table, owner, id, 'PATTERN', f.stepId, null)).rejects.toThrow(/pattern_names_step/);
+        await expect(copyVersion(table, owner, id, 'MANUAL', f.stepId, 'journey@sha256:abc')).rejects.toThrow(/pattern_names_step/);
+        // 8.4: the step is a plan step of the version's own book, whoever writes it.
+        await expect(copyVersion(table, owner, id, 'PATTERN', 'step-1', 'journey@sha256:abc')).rejects.toThrow(/PATTERN_STEP_OF_BOOK/);
+        await expect(copyVersion(table, owner, id, 'PATTERN', f.otherStepId, 'journey@sha256:abc')).rejects.toThrow(/PATTERN_STEP_OF_BOOK/);
+        expect(await copyVersion(table, owner, id, 'PATTERN', f.stepId, 'journey@sha256:abc')).toBe(1);
         expect(await copyVersion(table, owner, id, 'MANUAL', null, null)).toBe(1);
     });
 
-    it('the element version writer refuses PATTERN until 8.4, writing nothing', async () => {
+    it('the element version writer writes PATTERN only with its step and pin, and no other source with either', async () => {
         const f = await fixture();
         const before = await prisma.bibleEntryVersion.count({ where: { elementId: f.elementId } });
-        await expect(
+        const write = (meta: Parameters<typeof recordVersion>[4]) =>
             runInWorkspaceContext(f.ctx, async (db) => {
                 await BibleElementRepository.lock(db, f.elementId);
-                return recordVersion(db, f.ctx, f.bookId, f.elementId, { source: 'PATTERN' });
-            }),
-        ).rejects.toMatchObject({ details: { reason: 'VERSION_SOURCE_PATTERN' } });
+                return recordVersion(db, f.ctx, f.bookId, f.elementId, meta);
+            });
+        await expect(write({ source: 'PATTERN' })).rejects.toMatchObject({ details: { reason: 'VERSION_SOURCE_PATTERN' } });
+        await expect(write({ source: 'MANUAL', sourcePattern: { stepId: f.stepId, pin: 'Journey@sha256:' + 'a'.repeat(64) } })).rejects.toMatchObject({ details: { reason: 'VERSION_SOURCE_PATTERN' } });
         expect(await prisma.bibleEntryVersion.count({ where: { elementId: f.elementId } })).toBe(before);
+        const v = await write({ source: 'PATTERN', sourcePattern: { stepId: f.stepId, pin: 'Journey@sha256:' + 'a'.repeat(64) } });
+        expect(await prisma.bibleEntryVersion.findUniqueOrThrow({ where: { id: v.id }, select: { source: true, sourcePatternStepId: true, sourcePatternPin: true } })).toEqual({ source: 'PATTERN', sourcePatternStepId: f.stepId, sourcePatternPin: 'Journey@sha256:' + 'a'.repeat(64) });
     });
 });
 

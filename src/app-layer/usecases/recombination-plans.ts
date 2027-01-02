@@ -49,11 +49,11 @@ export interface PlanDeps {
     readonly mount?: () => CatalogueMount;
 }
 
-function mounted(deps: PlanDeps): CatalogueMount {
+export function mounted(deps: PlanDeps): CatalogueMount {
     return deps.mount?.() ?? catalogueMount({ mode: deploymentPackRecordMode() });
 }
 
-function offered(): void {
+export function offered(): void {
     if (!patternsPageOffered()) throw new NotFoundError('Not found.');
 }
 
@@ -76,7 +76,7 @@ function notesOf(raw: string | null | undefined): string | null {
 }
 
 /** The plan, or the 404 every unseen plan gets. */
-async function requirePlan(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, planId: string) {
+export async function requirePlan(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, planId: string) {
     const plan = await RecombinationPlanRepository.find(db, ctx.workspaceId, bookId, planId);
     if (!plan) throw new NotFoundError('Plan not found.');
     return plan;
@@ -153,6 +153,67 @@ function storedToCheck(rows: Awaited<ReturnType<typeof RecombinationPlanReposito
     });
 }
 
+/**
+ * A plan's rows and the book's rows its check reads, by the ids the plan names (the repository's header), in the
+ * caller's transaction. The caller has asked the book (`requireNovel`).
+ */
+export async function readPlanForCheck(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, planId: string) {
+    const plan = await requirePlan(db, ctx, bookId, planId);
+    const [patterns, roles, steps, constraints] = [
+        await RecombinationPlanRepository.patterns(db, ctx.workspaceId, planId),
+        await RecombinationPlanRepository.roles(db, ctx.workspaceId, planId),
+        await RecombinationPlanRepository.steps(db, ctx.workspaceId, planId),
+        await RecombinationPlanRepository.constraints(db, ctx.workspaceId, planId),
+    ];
+    const bound = roles.flatMap((r) => (r.elementId ? [r.elementId] : []));
+    const beats = steps.flatMap((s) => (s.beatId ? [s.beatId] : []));
+    const elements = await RecombinationPlanRepository.elements(db, ctx.workspaceId, bookId, [...new Set([...bound, ...beats])]);
+    const fields = await RecombinationPlanRepository.filledFields(db, ctx.workspaceId, bound);
+    const relations = await RecombinationPlanRepository.relationsAmong(db, ctx.workspaceId, bookId, [...new Set(bound)]);
+    const links = await RecombinationPlanRepository.beatScenes(db, ctx.workspaceId, bookId, [...new Set(beats)]);
+    return { plan, patterns, roles, steps, constraints, elements, fields, relations, links };
+}
+
+export type PlanRead = Awaited<ReturnType<typeof readPlanForCheck>>;
+
+/** The plan's check over what `readPlanForCheck` read: pure, and worked out now. */
+export function checkRead(read: PlanRead): { check: PlanCheck; stored: StoredConstraint[] } {
+    const { patterns, roles, steps, constraints, elements, fields, relations, links } = read;
+    const filled = new Map<string, string[]>();
+    for (const f of fields) filled.set(f.elementId, [...(filled.get(f.elementId) ?? []), f.key]);
+    const stored = storedToCheck(constraints);
+    const check = checkPlan(
+        {
+            patterns: patterns.length,
+            roles: roles.map((r) => ({ key: r.roleKey, kinds: r.kinds as never, elementId: r.elementId, elementLost: r.elementLost })),
+            steps: steps.map((s) => ({ key: s.stepKey, beatId: s.beatId, beatLost: s.beatLost, skipped: s.skipped })),
+            constraints: stored,
+        },
+        {
+            elements: elements.map((e) => ({ id: e.id, kind: e.kind, orderRank: e.orderRank, filled: filled.get(e.id) ?? [] })),
+            relations: relations.slice(0, PLAN_RELATIONS_MAX).map((r) => ({ id: r.id, type: r.type, from: r.fromElementId, to: r.toElementId })),
+            scenes: [...new Map(links.slice(0, PLAN_BEAT_SCENES_MAX).map((l) => [l.sceneId, { id: l.sceneId, place: [l.scene.chapter.part.rank, l.scene.chapter.rank, l.scene.rank] }])).values()],
+            beatScenes: links.slice(0, PLAN_BEAT_SCENES_MAX).map((l) => ({ beat: l.beatElementId, scene: l.sceneId })),
+            // A read cut at its bound claims no absence (the check's header).
+            truncated: relations.length > PLAN_RELATIONS_MAX || links.length > PLAN_BEAT_SCENES_MAX,
+        },
+    );
+    return { check, stored };
+}
+
+/** A check slot of this process (at most `PATTERN_CHECKS_PER_PROCESS`, 429 PATTERN_CHECK_BUSY past it), held while `run` runs. */
+export async function withCheckSlot<T>(run: () => Promise<T>): Promise<T> {
+    if (checksRunning >= PATTERN_CHECKS_PER_PROCESS) {
+        throw new RateLimitedError('The plan check is busy. Try again in a moment.', { reason: 'PATTERN_CHECK_BUSY', retryAfterSeconds: PATTERN_CHECK_RETRY_AFTER_SECONDS });
+    }
+    checksRunning++;
+    try {
+        return await run();
+    } finally {
+        checksRunning--;
+    }
+}
+
 /** The book's plans, oldest first. */
 export async function listPlans(ctx: WorkspaceRequestContext, bookId: string): Promise<{ plans: PlanSummaryView[]; truncated: boolean; canCreate: boolean }> {
     offered();
@@ -172,49 +233,14 @@ export async function listPlans(ctx: WorkspaceRequestContext, bookId: string): P
 export async function getPlan(ctx: WorkspaceRequestContext, bookId: string, planId: string, deps: PlanDeps = {}): Promise<PlanView> {
     offered();
     await assertPermission(ctx, 'bible.view');
-    if (checksRunning >= PATTERN_CHECKS_PER_PROCESS) {
-        throw new RateLimitedError('The plan check is busy. Try again in a moment.', { reason: 'PATTERN_CHECK_BUSY', retryAfterSeconds: PATTERN_CHECK_RETRY_AFTER_SECONDS });
-    }
-    checksRunning++;
-    try {
+    return withCheckSlot(async () => {
         const mount = mounted(deps);
         const read = await runInWorkspaceContext(ctx, async (db) => {
             await requireNovel(db, ctx, bookId);
-            const plan = await requirePlan(db, ctx, bookId, planId);
-            const [patterns, roles, steps, constraints] = [
-                await RecombinationPlanRepository.patterns(db, ctx.workspaceId, planId),
-                await RecombinationPlanRepository.roles(db, ctx.workspaceId, planId),
-                await RecombinationPlanRepository.steps(db, ctx.workspaceId, planId),
-                await RecombinationPlanRepository.constraints(db, ctx.workspaceId, planId),
-            ];
-            const bound = roles.flatMap((r) => (r.elementId ? [r.elementId] : []));
-            const beats = steps.flatMap((s) => (s.beatId ? [s.beatId] : []));
-            const elements = await RecombinationPlanRepository.elements(db, ctx.workspaceId, bookId, [...new Set([...bound, ...beats])]);
-            const fields = await RecombinationPlanRepository.filledFields(db, ctx.workspaceId, bound);
-            const relations = await RecombinationPlanRepository.relationsAmong(db, ctx.workspaceId, bookId, [...new Set(bound)]);
-            const links = await RecombinationPlanRepository.beatScenes(db, ctx.workspaceId, bookId, [...new Set(beats)]);
-            return { plan, patterns, roles, steps, constraints, elements, fields, relations, links };
+            return readPlanForCheck(db, ctx, bookId, planId);
         });
-        const { plan, patterns, roles, steps, constraints, elements, fields, relations, links } = read;
-        const filled = new Map<string, string[]>();
-        for (const f of fields) filled.set(f.elementId, [...(filled.get(f.elementId) ?? []), f.key]);
-        const stored = storedToCheck(constraints);
-        const check = checkPlan(
-            {
-                patterns: patterns.length,
-                roles: roles.map((r) => ({ key: r.roleKey, kinds: r.kinds as never, elementId: r.elementId, elementLost: r.elementLost })),
-                steps: steps.map((s) => ({ key: s.stepKey, beatId: s.beatId, beatLost: s.beatLost, skipped: s.skipped })),
-                constraints: stored,
-            },
-            {
-                elements: elements.map((e) => ({ id: e.id, kind: e.kind, orderRank: e.orderRank, filled: filled.get(e.id) ?? [] })),
-                relations: relations.slice(0, PLAN_RELATIONS_MAX).map((r) => ({ id: r.id, type: r.type, from: r.fromElementId, to: r.toElementId })),
-                scenes: [...new Map(links.slice(0, PLAN_BEAT_SCENES_MAX).map((l) => [l.sceneId, { id: l.sceneId, place: [l.scene.chapter.part.rank, l.scene.chapter.rank, l.scene.rank] }])).values()],
-                beatScenes: links.slice(0, PLAN_BEAT_SCENES_MAX).map((l) => ({ beat: l.beatElementId, scene: l.sceneId })),
-                // A read cut at its bound claims no absence (the check's header).
-                truncated: relations.length > PLAN_RELATIONS_MAX || links.length > PLAN_BEAT_SCENES_MAX,
-            },
-        );
+        const { plan, patterns, roles, steps, elements } = read;
+        const { check, stored } = checkRead(read);
         const byId = new Map(elements.map((e) => [e.id, e]));
         const catalogue = mount.state === 'MOUNTED' ? mount.catalogue.patterns : [];
         const patternOf = (position: number): CataloguePattern | undefined => {
@@ -258,9 +284,7 @@ export async function getPlan(ctx: WorkspaceRequestContext, bookId: string, plan
             check,
             canChange: ctx.permissions.patterns.plan,
         };
-    } finally {
-        checksRunning--;
-    }
+    });
 }
 
 // ─── Changing ───────────────────────────────────────────────────────────────────────────────────────────────────────

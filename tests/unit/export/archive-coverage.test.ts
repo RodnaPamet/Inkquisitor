@@ -223,6 +223,7 @@ const CLASSIFIED: Record<string, Classification> = {
     RecombinationPlanPattern: { carried: { reader: 'book.recombinationPlans', relation: 'patterns' } },
     RecombinationStep: { carried: { reader: 'book.recombinationPlans', relation: 'steps' } },
     RecombinationConstraint: { carried: { reader: 'book.recombinationPlans', relation: 'constraints' } },
+    PatternProposal: { carried: { reader: 'book.recombinationPlans', relation: 'proposals' } },
     RecombinationRole: { read: ['book.recombinationRoles'] },
     RecombinationRoleSource: { carried: { reader: 'book.recombinationRoles', relation: 'sources' } },
     ProjectCheckpoint: { left: 'engineConnections' },

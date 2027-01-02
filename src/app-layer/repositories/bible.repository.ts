@@ -1116,6 +1116,9 @@ export const BibleRelationVersionRepository = {
             authorId: string;
             /** The answers an INTERVIEW version is drawn from; empty for every other source (CHECK). */
             sourceAnswerIds?: string[];
+            /** Phase 8.4 (PATTERN): the plan step and pin the version came from (CHECK; a trigger holds the step to the book). */
+            sourcePatternStepId?: string | null;
+            sourcePatternPin?: string | null;
         },
     ) {
         return db.bibleRelationVersion.create({ data: { ...data, workspaceId }, select: RELATION_VERSION_META_SELECT });
@@ -1189,6 +1192,9 @@ export const BibleVersionRepository = {
             movedInOrder?: boolean;
             /** Phase 5.3 (MANUSCRIPT): the scene the version came from. */
             sourceSceneId?: string | null;
+            /** Phase 8.4 (PATTERN): the plan step and pin the version came from (CHECK; a trigger holds the step to the book). */
+            sourcePatternStepId?: string | null;
+            sourcePatternPin?: string | null;
         },
     ) {
         return db.bibleEntryVersion.create({ data: { ...data, workspaceId }, select: VERSION_META_SELECT });

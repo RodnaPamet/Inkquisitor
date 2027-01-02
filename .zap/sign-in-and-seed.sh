@@ -70,16 +70,17 @@ book="$(send POST "/api/w/$slug/books" '{"title":"The Salt Roads","logline":"A f
 element="$(send POST "/api/w/$slug/books/$book/elements" '{"kind":"CHARACTER","name":"Mara Quell","summary":"A ferrywoman who never crosses at night."}' | json element.id)"
 chapter="$(send POST "/api/w/$slug/books/$book/manuscript/chapters" '{"title":"One"}' | json id)"
 scene="$(send POST "/api/w/$slug/books/$book/manuscript/scenes" "{\"chapterId\":\"$chapter\"}" | json id)"
+plan="$(send POST "/api/w/$slug/books/$book/patterns/plans" '{"title":"The crossing"}' | json plan.id)"
 send PUT "/api/w/$slug/books/$book/manuscript/scenes/$scene/text" '{"html":"<p>Mara waited at the landing until the tide turned.</p>","baseRevision":0}' >/dev/null
 game="$(send POST "/api/w/$slug/books" '{"title":"The Drowned Bell","medium":"GAME"}' | json book.id)"
 level="$(send POST "/api/w/$slug/books/$game/elements" '{"kind":"LEVEL","name":"The Drowned Vault"}' | json element.id)"
 milestone="$(send POST "/api/w/$slug/books/$game/milestones" '{"stage":"CONCEPT","title":"First drawing"}' | json milestone.id)"
-for v in book element chapter scene game level milestone; do
+for v in book element chapter scene plan game level milestone; do
     [ -n "${!v}" ] || { echo "sign-in-and-seed: could not create the $v" >&2; exit 1; }
 done
 
 grep -v '^#' "$HERE/seeds.txt" | grep -v '^[[:space:]]*$' |
-    sed -e "s|{slug}|$slug|g" -e "s|{book}|$book|g" -e "s|{element}|$element|g" -e "s|{chapter}|$chapter|g" -e "s|{scene}|$scene|g" -e "s|{game}|$game|g" -e "s|{level}|$level|g" -e "s|{milestone}|$milestone|g" -e "s|^|$BASE|" \
+    sed -e "s|{slug}|$slug|g" -e "s|{book}|$book|g" -e "s|{element}|$element|g" -e "s|{chapter}|$chapter|g" -e "s|{scene}|$scene|g" -e "s|{plan}|$plan|g" -e "s|{game}|$game|g" -e "s|{level}|$level|g" -e "s|{milestone}|$milestone|g" -e "s|^|$BASE|" \
         >"$OUT/zap-seeds.txt"
 printf '%s\n' "$BASE/api/w/$slug/books" >"$OUT/zap-session-check.url"
 printf '%s\n' "$BASE/w/$slug/books" >"$OUT/zap-target.url"

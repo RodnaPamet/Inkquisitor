@@ -59,7 +59,7 @@ export function isQuestionGenerator(value: unknown): value is QuestionGeneratorK
 
 /**
  * Phase 8.3 (deploy 1 of 2; D59): every generator a stored row may name. PATTERNS is read from 8.3 on and is written
- * by nothing before 8.4 (no question, no `generatorsOff`: tests/guards/pattern-writes-wait-for-8-4.test.ts), so
+ * by nothing before 8.4b (no question, no `generatorsOff`: tests/guards/pattern-version-single-writer.test.ts), so
  * `QUESTION_GENERATORS` stays the list a session runs and a setting may switch off.
  */
 export const STORED_QUESTION_GENERATORS = [...QUESTION_GENERATORS, 'PATTERNS'] as const;
