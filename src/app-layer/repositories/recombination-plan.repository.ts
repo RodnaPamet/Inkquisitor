@@ -112,11 +112,14 @@ export const RecombinationPlanRepository = {
         return db.recombinationPlanPattern.deleteMany({ where: { workspaceId, planId, position } });
     },
 
-    insertRole(db: PrismaTx, workspaceId: string, data: { bookId: string; planId: string; roleKey: string; kinds: string[]; sources: { position: number; patternRole: string }[] }) {
-        return db.recombinationRole.create({
-            data: { workspaceId, bookId: data.bookId, planId: data.planId, roleKey: data.roleKey, kinds: data.kinds, sources: { create: data.sources.map((s) => ({ workspaceId, bookId: data.bookId, ...s })) } },
+    /** A role, then its sources as rows of their own (a nested create cannot name the composite key's columns). */
+    async insertRole(db: PrismaTx, workspaceId: string, data: { bookId: string; planId: string; roleKey: string; kinds: string[]; sources: { position: number; patternRole: string }[] }) {
+        const role = await db.recombinationRole.create({
+            data: { workspaceId, bookId: data.bookId, planId: data.planId, roleKey: data.roleKey, kinds: data.kinds },
             select: { id: true },
         });
+        if (data.sources.length > 0) await db.recombinationRoleSource.createMany({ data: data.sources.map((s) => ({ workspaceId, bookId: data.bookId, roleId: role.id, ...s })) });
+        return role;
     },
 
     /** A role's kinds and sources, rewritten in place (its binding kept when the element is still of one of its kinds). */

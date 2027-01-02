@@ -268,7 +268,8 @@ export async function getPlan(ctx: WorkspaceRequestContext, bookId: string, plan
 /** The writable, planned book's transaction: seam first, then the feature, then the plan's lock and version. */
 async function inPlan<T>(ctx: WorkspaceRequestContext, bookId: string, planId: string, expectedVersion: number | (() => number), body: (db: PrismaTx) => Promise<T>, options: { feature?: boolean } = {}): Promise<T> {
     return runInWritableBook(ctx, bookId, async (db) => {
-        // A game has no story plans (D74): it answers the 404 a book that is not there gets, before anything else.
+        // A game has no story plans (D74), and a deleted book has none: either answers the 404 a book that is not there
+        // gets, before anything else (never a version or catalogue refusal).
         await requireNovel(db, ctx, bookId);
         if (options.feature !== false) await assertFeature(db, ctx, 'PATTERN_PLANS');
         // A version that comes with no body (a DELETE) is read here, after the book: a gone book is the 404 it is.
